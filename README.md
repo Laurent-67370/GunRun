@@ -260,7 +260,8 @@ Plans, not promises. There are no dates, and the order can change.
 
 **Planned for 1.1**
 
-- **Closer to the arcade:** with the Original play area and Arcade speed, checked picture by picture against the originals.
+- **Close to arcade-perfect, 1 to 5 and X:** with every setting on arcade original, we'll compare the games side by side with
+  the [Neo Geo core for MiSTer](https://github.com/MiSTer-devel/NeoGeo_MiSTer) and work through the differences we find.
 - **Boss Rush** and a **boss health bar**, which is off unless you turn it on.
 - **Pictures of the starting places** in Pick a mission, so you see where you'll begin.
 - **One shared engine for 1 to 5 and X:** you won't see it, but new features and fixes reach all of them at once.
