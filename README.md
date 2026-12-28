@@ -60,7 +60,7 @@ This isn't a remake in a new engine. GunRun runs the games' own original code, r
 | Metal Slug 4 | Neo Geo, 2002 | `mslug4.zip` |
 | Metal Slug 5 | Neo Geo, 2003 | `mslug5.zip` |
 | Metal Slug 6 | Atomiswave, 2006 | `mslug6.zip`, and `awbios.zip` if `bios0.ic23` isn't in it |
-| Metal Slug XX | Xbox 360 download version, 2010 | `Metal Slug XX (World) (XBLA).zip` |
+| Metal Slug XX | Xbox 360 download version, 2010 | `Metal Slug XX (World) (XBLA).zip`, the build of 22 or 10 February 2010 |
 
 The Neo Geo games also need **`neogeo.zip`**, the system's own files, in the same folder. The names are those MAME uses.
 
@@ -231,15 +231,15 @@ Everything else comes from Metal Slug 2, so keep `mslug2.zip` in the same folder
 </details>
 
 <details>
-<summary><b>Metal Slug XX</b></summary>
+<summary><b>Metal Slug XX: both builds that work</b></summary>
 
-The Xbox 360 download version (XBLA), usually named `Metal Slug XX (World) (XBLA)`. There are at least two builds of it. They
-have the same size, so compare the SHA-1 of `default.xex`:
+The Xbox 360 download version (XBLA), usually named `Metal Slug XX (World) (XBLA)`. Two builds of it work, from 10 and 22
+February 2010. They have the same size, so compare the SHA-1 of `default.xex`:
 
 | | `default.xex`, SHA-1 | Built on |
 |---|---|---|
-| Works in every version of GunRun | `7270c76955ca66100d79d1bcb0fe0e5e91340da0` | 2010-02-22 |
-| Works from 1.0.2 on | `213ae150bc926b09603886906c8964a36aec20d6` | 2010-02-10 |
+| Works | `7270c76955ca66100d79d1bcb0fe0e5e91340da0` | 2010-02-22 |
+| Works, needs GunRun 1.0.2 or newer | `213ae150bc926b09603886906c8964a36aec20d6` | 2010-02-10 |
 
 With any other build, the launcher tells you that it's a different one. Any of these forms works:
 

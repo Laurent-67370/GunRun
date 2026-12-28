@@ -147,13 +147,13 @@ Everything else comes from Metal Slug 2, so keep `mslug2.zip` in the same folder
 
 ## Metal Slug XX
 
-The Xbox 360 download version (XBLA), usually named `Metal Slug XX (World) (XBLA)`. There are at least two builds of it. They
-have the same size, so compare the SHA-1 of `default.xex`:
+The Xbox 360 download version (XBLA), usually named `Metal Slug XX (World) (XBLA)`. Two builds of it work, from 10 and 22
+February 2010. They have the same size, so compare the SHA-1 of `default.xex`:
 
 | | `default.xex`, SHA-1 | Built on |
 |---|---|---|
-| Works in every version of GunRun | `7270c76955ca66100d79d1bcb0fe0e5e91340da0` | 2010-02-22 |
-| Works from 1.0.2 on | `213ae150bc926b09603886906c8964a36aec20d6` | 2010-02-10 |
+| Works | `7270c76955ca66100d79d1bcb0fe0e5e91340da0` | 2010-02-22 |
+| Works, needs GunRun 1.0.2 or newer | `213ae150bc926b09603886906c8964a36aec20d6` | 2010-02-10 |
 
 With any other build, the launcher tells you that it's a different one. Any of these forms works:
 
