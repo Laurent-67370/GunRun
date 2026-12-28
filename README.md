@@ -15,6 +15,7 @@ shaders, training tools and Score attack.</b></p>
   <a href="../../releases">Download</a> ·
   <a href="https://youtu.be/s2hAoyg3i1Y">Trailer</a> ·
   <a href="#getting-started">Getting started</a> ·
+  <a href="#system-requirements">Requirements</a> ·
   <a href="#the-games">Games</a> ·
   <a href="#widescreen">Widescreen</a> ·
   <a href="#controls">Controls</a> ·
@@ -135,8 +136,22 @@ Proton. On a Steam Deck, do this in Desktop Mode, then use Add to Steam in the l
 **RecompLauncher:** both downloads carry the file [RecompLauncher](https://github.com/elripalda/RecompLauncher) needs to
 start each game by itself. Settings and saves then go into the folder it chooses.
 
-**What your computer needs:** a 64 bit system. XX is the heaviest and needs Direct3D 12 on Windows or Vulkan on Linux. We
-haven't measured a minimum for each game, so please tell us how yours runs.
+### System requirements
+
+| | Minimum, 1 to 6 | Minimum, XX | Recommended, all games with 60fps on |
+| --- | --- | --- | --- |
+| System | Windows 10 or Linux, 64 bit | the same | Windows 11 or a recent Linux, 64 bit |
+| Processor | 64 bit, 2 cores | 4 cores with AVX2 (Intel Core from 2013, AMD Ryzen) | Core i5-10400, Ryzen 5 3600 or better |
+| Graphics | OpenGL 3.3 | Direct3D 12 on Windows, Vulkan on Linux | GeForce GTX 1650, Radeon RX 570 or better |
+| Memory | 4 GB | 8 GB | 8 GB |
+| Free space | 1 GB, plus your ROMs | the same | the same |
+
+- **Tested on:** a Core i5-11400F with a GeForce RTX 3060 Ti at 1920x1080, and a Steam Deck OLED.
+- **The rest is an estimate.** We don't have weaker computers to try. Without AVX2, XX won't start.
+- **Heavy shaders** such as crt-royale, and 4K screens, need a stronger graphics card.
+- **If a game isn't smooth,** turn off 60fps first, then the shader.
+
+Is yours below this and it still runs well, or the other way round? Please tell us in [Issues](../../issues).
 
 The first start of Metal Slug 6 takes about half a minute. The first start of XX unpacks the game and makes the scenery for
 the sides, which can take a few minutes. Both happen only once.
