@@ -79,7 +79,7 @@ in XX's Game settings, under Game file.
 | Windows 10 and 11 | Tested the most |
 | Linux, x86-64 | New, with much less testing than Windows |
 | Mac | In work |
-| Online play | Coming soon, see the [Roadmap](#roadmap) |
+| Online play | Planned for 1.1, see the [Roadmap](#roadmap) |
 
 Please report anything that looks or plays wrong in [Issues](../../issues). Say which game and mission it was, and add the
 log: it's in `user/GunRun/Games/<game>/logs`.
@@ -265,11 +265,11 @@ The game never sees that picture. Its logic, timing and difficulty stay as they 
 
 **Coming soon**
 
-- **Online play**
 - **Mac version**, for Apple silicon first, then Intel
 
 **Planned for 1.1**
 
+- **Online play** with rollback netcode
 - **Close to arcade-perfect, 1 to 5 and X:** with every setting on arcade original, we'll compare the games side by side with
   the [Neo Geo core for MiSTer](https://github.com/MiSTer-devel/NeoGeo_MiSTer) and work through the differences we find.
 - **Boss Rush** and a **boss health bar**, which is off unless you turn it on.
