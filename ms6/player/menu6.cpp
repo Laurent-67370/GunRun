@@ -43,6 +43,7 @@ const std::vector<Row> ROWS = {
 	{"continues", 0, recomp::layout::kGame, "Continues", "Off means a Game Over is really the end." NEXT, {"On", "Off"}},
 	{"play_time", 0, recomp::layout::kGame, "Time limit", "How much time the clock gives you. The machines were set to 60." NEXT, {"60 (normal)", "70", "80", "90"}},
 	{"coins", 1, recomp::layout::kGame, "Free play", "On needs no coins. Off is like the real machine, so put a coin in with Select first.", {"On", "Off"}},
+	{"blood", 0, recomp::layout::kGame, "Blood", "The color of the blood. White is how the arcade machine came. Changes right away.", {"Red", "White"}},
 	{"demo_sound", 0, recomp::layout::kGame, "Demo sound", "Sound while the title screen and demos play on their own." NEXT, {"On", "Off"}},
 	{"game_language", 0, recomp::layout::kGame, "Game language", "The language of the text inside the game. Metal Slug 6 only has English and Japanese. Changing it restarts the game from its title, and you'll be asked first.", {"English", "Japanese"}},
 	{"resume_countdown", 0, recomp::layout::kGame, "Countdown after the menu", "Gives you a countdown to get ready when you close the menu.", {"Off", "1 second", "2 seconds", "3 seconds", "4 seconds", "5 seconds"}},
@@ -90,7 +91,7 @@ int run6(int i) {
 	if (!running) return -1;
 	switch (i) {
 	case S_DIFFICULTY: case S_LIVES: case S_TIME: case S_START: case S_POINT: case S_FAST: case S_INVINCIBLE: case S_AMMO: case S_BOMBS: case S_INFLIVES: case S_CLOCK: case S_MODE: case S_WHERE: case S_FIRST: case S_ARMOR: case S_BOXES: return 0;	// (the arcade's 4, 3 and 60, Hard; no tools)
-	case S_CONTINUE: return 1;	// (Off)
+	case S_CONTINUE: case S_BLOOD: return 1;	// (Off, White)
 	case S_PRESET: case S_SHAPE: case S_AREA: case S_COINS: return set6(i);
 	}
 	return -1;

@@ -436,6 +436,8 @@ GunRun stands on other people's work:
 - [neogeorecomp](https://github.com/sp00nznet/neogeorecomp) by sp00nznet: the base of 1, 2 and X
 - [Flycast](https://github.com/flyinghead/flycast) by flyinghead and its contributors, and
   [Dolphin Blue - Recomp](https://github.com/PocketLucho/Dolphin-Blue---Recomp) by PocketLucho: the base of 6
+- [ner0](https://forums.libretro.com/t/flycast-atomiswave-service-button-transparant-character/25088) on the Libretro
+  forums: found the hidden red blood setting of 6
 - [ReXGlue](https://github.com/rexglue/rexglue-sdk) by Tom Clay, which comes from [Xenia](https://xenia.jp), and
   [FluffyQuack's Metal Slug XX port](https://github.com/FluffyQuack/rexglue-MetalSlugXX): the base of XX
 - [MAME](https://www.mamedev.org), [Neo Geo Launcher](https://github.com/vornoff/neogeo-launcher) and the MiSTer cores:

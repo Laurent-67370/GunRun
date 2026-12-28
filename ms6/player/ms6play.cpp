@@ -237,7 +237,7 @@ static void missionList(unsigned out[10][2], bool own = false) {	// (as the game
 static void gameSettings(unsigned char *ram) {
 	static const int level[] = {3, 0, 1, 2, 4, 5, 6, 7}, lives[] = {3, 1, 2, 4, 5, 6, 7, 8, 9};	// (the usual one comes first in the rows)
 	const struct { int row, v; unsigned menu, now; } o[] = {{S_LIVES, lives[set6(S_LIVES)], 0xE93444, 0x2EF834}, {S_CONTINUE, !set6(S_CONTINUE), 0xE93445, 0x2EF835},
-			{S_DIFFICULTY, level[set6(S_DIFFICULTY)], 0xE93446, 0x2EF836}, {S_TIME, set6(S_TIME), 0xE93447, 0x386910}, {S_DEMO, !set6(S_DEMO), 0x386911, 0x386911},
+			{S_DIFFICULTY, level[set6(S_DIFFICULTY)], 0xE93446, 0x2EF836}, {S_TIME, set6(S_TIME), 0xE93447, 0x386910}, {S_BLOOD, !set6(S_BLOOD), 0xE93449, 0x2EF838}, {S_DEMO, !set6(S_DEMO), 0x386911, 0x386911},
 			{S_LANG, set6(S_LANG) ? 3 : 0, 0x386913, 0x38693F}};
 	for (auto &i : o) if (!slugattack::On() || i.row == S_LANG || i.row == S_COINS) ram[i.menu] = ram[i.now] = (unsigned char)i.v;	// (our rows always count, chosen or as they first are; the test menu keeps what we have no row for)
 	if (slugattack::On()) {	// (a run has the arcade's own: 3 lives, level 4, 60, from Mission 1; the operator's settings are left as they are)
@@ -1485,6 +1485,8 @@ int main(int argc, char **argv) {
 		if (stateAsk == 2 || loadSlot >= 0) setTo = 0;
 		if (!slugattack::On()) easyMission((unsigned char *)((decltype(&::retro_get_memory_data))(void *)GetProcAddress(core, "retro_get_memory_data"))(RETRO_MEMORY_SYSTEM_RAM));
 		if (frameNo >= setFrom && frameNo <= setTo && !runs::playing()) gameSettings((unsigned char *)((decltype(&::retro_get_memory_data))(void *)GetProcAddress(core, "retro_get_memory_data"))(RETRO_MEMORY_SYSTEM_RAM));
+		if (started && frameNo > setTo && runs::doing == runs::kNone && !slugattack::On())	// (the blood's color right away and in loaded saves too; not in a recorded run: with the other color the game goes on a little differently)
+			((unsigned char *)((decltype(&::retro_get_memory_data))(void *)GetProcAddress(core, "retro_get_memory_data"))(RETRO_MEMORY_SYSTEM_RAM))[0x2EF838] = !set6(S_BLOOD);
 		if (frameNo == 2 && loadSlot >= 0) { const char *why = loadState(loadSlot); if (why && loadSlot) tell(why); if (!loadSlot && loadWaits < 0) DeleteFileA(slotFile(0).c_str()); }
 		if (pointAsk && slugattack::On()) tell("NOT IN SCORE ATTACK"), pointAsk = 0;
 		if (pointAsk) {	// 1 set, 2 back, 3 replay

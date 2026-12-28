@@ -10,7 +10,7 @@ inline std::vector<recomp::FeatureInfo> Settings(const std::vector<recomp::Featu
     const unsigned flags = recomp::kFeatureLauncher;
     std::vector<recomp::FeatureInfo> all;
     for (const char *name : {"shape", "area", "picture", "difficulty", "lives", "volume", "continues", "play_time",
-             "coins", "demo_sound", "game_language", "boot", "integer_scale", "pause_unfocused", "autosave",
+             "coins", "blood", "demo_sound", "game_language", "boot", "integer_scale", "pause_unfocused", "autosave",
              "mute_unfocused", "rapid_fire", "hdr", "shader", "late_reading", "early_frame", "input_lag"})
         for (const recomp::FeatureInfo &setting : others)
             if (setting.name == name) all.push_back(setting);
@@ -50,6 +50,8 @@ inline std::vector<recomp::FeatureInfo> Settings(const std::vector<recomp::Featu
             setting.description =
                 "The language of the text inside the game. Metal Slug 6 only has English and Japanese.",
             setting.choices = {"English", "Japanese"};
+        if (setting.name == "blood")
+            setting.description = "The color of the blood. White is how the arcade machine came.";
         if (setting.name == "boot")
             setting.description = "Skips the logos and the opening, and opens the game at its title.";
         if (setting.name == "early_frame")
