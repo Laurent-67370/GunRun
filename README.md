@@ -297,6 +297,8 @@ The game never sees that picture. Its logic, timing and difficulty stay as they 
 
 - **Linux on ARM and Android**
 - **90 and 120fps**, once 60fps is no longer experimental.
+- **A low-latency option for 60fps:** we'll explore predicting the extra frames instead of waiting for the game's next
+  one. That would cut the added delay, but a guessed frame can be slightly off when something turns or stops.
 - **Less slowdown through optimized game code:** we'll look into rewriting the slow parts of the games, as another way to
   get rid of the slowdown. Only if you can still switch back to the original speed.
 - **Content from the home versions** that the arcade games don't have, such as Combat School. You'd need your own copy of
