@@ -1,6 +1,8 @@
 # Building GunRun
 
-So far everything is built on Windows, the Linux programs too.
+The [README](../README.md#building-it) has the steps for the launcher, on Windows and on Linux. This page is about the rest.
+
+So far we build everything on Windows, the Linux programs too.
 
 ## What you need
 

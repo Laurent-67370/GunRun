@@ -21,6 +21,7 @@ shaders, training tools and Score attack.</b></p>
   <a href="#menu">Menu</a> ·
   <a href="#how-it-works">How it works</a> ·
   <a href="#roadmap">Roadmap</a> ·
+  <a href="#common-questions">Questions</a> ·
   <a href="../../issues">Report a bug</a>
 </p>
 
@@ -86,6 +87,8 @@ log: it's in `user/GunRun/Games/<game>/logs`.
 ## Widescreen
 
 <p align="center"><img src="docs/widescreen.png" alt="Six of the games in widescreen: Metal Slug, 2 Turbo, 3, 4, 5 and 6" width="960"></p>
+
+<p align="center"><img src="docs/compare.png" alt="The same moment in Metal Slug X, in 4:3 and in 16:9. The wide picture shows a whole tank, 4:3 only its front" width="960"><br><sub>The same moment in Metal Slug X. In 4:3 you only see the front of the tank on the right.</sub></p>
 
 The arcade games are 4:3. GunRun shows more of the level instead of stretching the picture. The sides are filled with the
 level's own scenery, taken from your copy of the game. Where a game never had anything there, the scenery is continued.
@@ -203,18 +206,27 @@ and a normal compiler turns the result into a PC program. It's called static rec
 download anything. The translated code can be entered at about 34,000 places in Metal Slug 1, 50,000 in 2 and 64,000 in X.
 6 was SH-4 code for the Atomiswave, and XX was PowerPC code for the Xbox 360.
 
-Your ROM set still supplies the graphics, the sound and the game's other data. The rest of the hardware is done by software
-written for that:
+Your ROM set still supplies the graphics, the sound and the game's other data. The translation, and the code that stands in
+for the console's graphics and sound chips, are based on work done by:
 
-- **1, 2, 2 Turbo and X** stand on [neogeorecomp](https://github.com/sp00nznet/neogeorecomp).
-- **3, 4 and 5**, the launcher and all the menus stand on [neogecomp](https://github.com/tmcleroy/neogecomp) and
-  recomp-common.
-- **6** uses parts of [Flycast](https://github.com/flyinghead/flycast) for graphics and sound, by way of
-  [Dolphin Blue - Recomp](https://github.com/PocketLucho/Dolphin-Blue---Recomp).
-- **XX** runs on [ReXGlue](https://github.com/rexglue/rexglue-sdk) and started from
-  [FluffyQuack's port](https://github.com/FluffyQuack/rexglue-MetalSlugXX).
+- **sp00nznet:** [neogeorecomp](https://github.com/sp00nznet/neogeorecomp), for 1, 2, 2 Turbo and X
+- **Tommy McLeroy:** [neogecomp](https://github.com/tmcleroy/neogecomp) and recomp-common, for 3, 4, 5, the launcher and all
+  the menus
+- **PocketLucho, flyinghead and the Flycast contributors:**
+  [Dolphin Blue - Recomp](https://github.com/PocketLucho/Dolphin-Blue---Recomp) and
+  [Flycast](https://github.com/flyinghead/flycast), for 6
+- **FluffyQuack, Tom Clay and the Xenia project:**
+  [the Metal Slug XX port](https://github.com/FluffyQuack/rexglue-MetalSlugXX) and
+  [ReXGlue](https://github.com/rexglue/rexglue-sdk), for XX
 
-A few small pieces of 2, 2 Turbo, 4 and 5 still run through a built-in emulator of the original processor.
+### Why we built on other recomps
+
+People in this community had already worked out how to recompile these games, and they did it well. Starting over would have
+meant spending that time on something that already existed.
+
+So we started from their work and put our time into what we wanted to add: real widescreen, 60fps, training tools, Score
+attack and one launcher for everything. That took a lot of time by itself. The sides of the picture alone were gone through
+game by game, scene by scene. GunRun wouldn't exist without the people above, and we're very grateful to them.
 
 ### Making a 4:3 game wide
 
@@ -287,14 +299,107 @@ Missing something? Suggest it in [Issues](../../issues).
 | `ready/`, `tools/`, `tests/` | building and checking |
 | `docs/` | building instructions |
 
+## Common questions
+
+**GunRun doesn't find my ROMs.** Check the names against [the list](#the-games), and don't unpack or rename the zips. The Neo
+Geo games also need `neogeo.zip` in the same folder. If a set is there but incomplete, GunRun tells you what is missing.
+
+**Can you tell me where to get the ROMs?** No, sorry. Please don't ask for them in Issues either.
+
+**Windows warns me about the program.** That's because it isn't signed. If you got it from this page, choose More info, then
+Run anyway.
+
+**Where are my saves?** In the folder `user`, next to the program, together with your settings. To move to another computer,
+take the whole GunRun folder with you.
+
+**Can I play it like the original?** Yes. Set the screen shape to 4:3 and the speed to Arcade.
+
+**Why do some enemies pop in at the sides?** They appear exactly when they do in the arcade, and the wide picture lets you see
+it happen. Drawing them earlier would show you enemies you can't hit yet.
+
+**Why is 60fps off?** It's still experimental and adds about 17 ms of delay. Turn it on under Display and see if you like it.
+
 ## Building it
 
-[docs/BUILDING.md](docs/BUILDING.md) has the steps. In short:
+If you just want to play, get the finished [download](#download). You don't have to build anything.
 
-- The launcher and the small program that starts the games can be built from this repository and free tools.
-- **The games can't be built from this repository alone.** Their translated code is made from the ROMs, so it is not in
-  here, and neither are the lists of code addresses that were collected by running the games. The translator is.
-- For XX, a part of our changes is missing, too, until its licence is cleared up: see [msxx/README.md](msxx/README.md).
+From this repository you can build the launcher and the small program that starts the games. **The games themselves can't be
+built from it alone**, because their translated code comes from the ROMs and isn't published. The download has them ready to
+play. [docs/BUILDING.md](docs/BUILDING.md) says more about that.
+
+### Windows
+
+1. Install [Git](https://git-scm.com) and [Python](https://www.python.org) 3.12 or newer. Make a new folder and open
+   PowerShell in it.
+2. Get GunRun and the compiler, [llvm-mingw](https://github.com/mstorsjo/llvm-mingw). The compiler has to end up beside the
+   `GunRun` folder:
+
+   ```powershell
+   git clone https://github.com/deaconblue5/GunRun.git
+   curl.exe -LO https://github.com/mstorsjo/llvm-mingw/releases/download/20250613/llvm-mingw-20250613-ucrt-x86_64.zip
+   tar -xf llvm-mingw-20250613-ucrt-x86_64.zip
+   ```
+
+3. Get SDL3 and zlib, and put them into a second folder named `slug-private`:
+
+   ```powershell
+   curl.exe -LO https://github.com/libsdl-org/SDL/releases/download/release-3.4.16/SDL3-devel-3.4.16-mingw.zip
+   curl.exe -LO https://github.com/madler/zlib/releases/download/v1.3.1/zlib131.zip
+   tar -xf SDL3-devel-3.4.16-mingw.zip
+   tar -xf zlib131.zip
+   mkdir slug-private/sdk/zlib
+   Copy-Item -Recurse SDL3-3.4.16/x86_64-w64-mingw32 slug-private/sdk/SDL3
+   $env:PATH = "$PWD\llvm-mingw-20250613-ucrt-x86_64\bin;$env:PATH"
+   mingw32-make -C zlib-1.3.1 -f win32/Makefile.gcc libz.a
+   Copy-Item zlib-1.3.1/libz.a slug-private/sdk/zlib
+   ```
+
+4. Build:
+
+   ```powershell
+   cd GunRun
+   python launcher/build.py
+   ```
+
+`GunRun.exe` and `slug-go.exe` are now in `slug-private/out`. To try them, put `GunRun.exe` into an unpacked GunRun download in
+place of the one there. `slug-go.exe` is the program behind `mslug.exe`, `mslug2.exe` and so on.
+
+### Linux x86-64 and Steam Deck
+
+On a Steam Deck, switch to Desktop Mode and open Konsole. You need Git, Python 3.12 or newer and about 6 GB of free space.
+Everything stays in the folder you start in, and nothing is installed into the system.
+
+1. Get GunRun and the compiler:
+
+   ```bash
+   git clone https://github.com/deaconblue5/GunRun.git
+   curl -LO https://github.com/mstorsjo/llvm-mingw/releases/download/20250613/llvm-mingw-20250613-ucrt-ubuntu-22.04-x86_64.tar.xz
+   tar -xf llvm-mingw-20250613-ucrt-ubuntu-22.04-x86_64.tar.xz
+   ```
+
+2. Get the libraries of Steam Runtime 3 "sniper" (1.2 GB). SDL and zlib are in there:
+
+   ```bash
+   curl -L -o sniper.tar.gz "https://repo.steampowered.com/steamrt3/images/3.0.20261110.268881/com.valvesoftware.SteamRuntime.Sdk-amd64,i386-sniper-sysroot.tar.gz"
+   mkdir -p linux-sdk/sniper slug-private
+   tar -xf sniper.tar.gz -C linux-sdk/sniper
+   ```
+
+3. Build:
+
+   ```bash
+   export SLUG_TARGET=linux
+   export SLUG_LLVM="$PWD/llvm-mingw-20250613-ucrt-ubuntu-22.04-x86_64/bin"
+   export SLUG_SYSROOT="$PWD/linux-sdk/sniper"
+   cd GunRun
+   python3 launcher/build.py
+   ```
+
+`gunrun` and `slug-go` are now in `slug-private/linux/out`. To try them, put `gunrun` into an unpacked GunRun download in place
+of the one there, and start `gunrun.sh`.
+
+Our own Linux programs are made on Windows with the same scripts and the same libraries. We haven't tried these steps on a
+Linux machine yet, so please [tell us](../../issues) if one of them doesn't work.
 
 ## How it's made
 
