@@ -58,7 +58,7 @@ MACHINE_SOURCES = (
 NO_GAME_SOURCES = ('no_blocks68k', 'no_bios68k', 'no_z80_blocks')
 LAUNCHER_SOURCES = (
     'main', 'app', 'big_picture', 'preview', 'clips', 'game_process', 'chime', 'startup', 'steam', 'online', 'covers',
-    'jpeg_to_png', 'flags', 'run_program', 'ui',
+    'jpeg_to_png', 'flags', 'run_program', 'ui', 'update',
 )
 
 
@@ -146,6 +146,8 @@ def build_launcher():
         text_define('LAUNCHER_GAME_NAME', 'GunRun'),
         text_define('LAUNCHER_HOME_ENV', 'SLUG_LAUNCHER_HOME'),
         text_define('LAUNCHER_OLD_NAME', 'Slug Launcher'),
+        text_define('LAUNCHER_PROGRAM', 'gunrun' if LINUX else 'GunRun.exe'),
+        text_define('LAUNCHER_UPDATE_REPO', 'deaconblue5/GunRun'),
         text_define('LAUNCHER_VERSION', version),
         *BASE,
         text_define('RECOMP_MENU_BUTTON_DEFAULT', 'guide'),

@@ -1261,7 +1261,9 @@ App::App(SDL_Window* window, const std::function<void()>& waiting)
         }
     }
 #ifdef LAUNCHER_UPDATE_REPO
-#ifdef _WIN32
+#if defined(LAUNCHER_PROGRAM)
+    const char* launcher_name = LAUNCHER_PROGRAM;
+#elif defined(_WIN32)
     const char* launcher_name = LAUNCHER_GAME_EXE "-launcher.exe";
 #else
     const char* launcher_name = LAUNCHER_GAME_EXE "-launcher";
@@ -3402,7 +3404,8 @@ void App::set_interactive() {
         start_covers(false);
     }
 #ifdef LAUNCHER_UPDATE_REPO
-    if (prefs_.get("update", "check") != "0" && updater_->status().state == launcher::Updater::State::Idle) {
+    // (started by RecompLauncher, which updates GunRun itself: not asked)
+    if (recomp::HostFolder().empty() && prefs_.get("update", "check") != "0" && updater_->status().state == launcher::Updater::State::Idle) {
         updater_->check();
     }
 #endif
@@ -7863,6 +7866,9 @@ void App::log_card(const Slot& one, float width) {
 // is at the top of the first page; otherwise at its end, with the switch for checking when the launcher opens (a
 // collection's Games page has it at the top either way: `always`).
 void App::update_card(float width, bool top, bool always, bool titled) {
+    if (!recomp::HostFolder().empty()) {
+        return;  // (RecompLauncher updates it)
+    }
     using State = launcher::Updater::State;
     const ui::Palette& p = ui::palette();
     const launcher::Updater::Status status = updater_->status();
@@ -7929,7 +7935,7 @@ void App::update_card(float width, bool top, bool always, bool titled) {
     if (!news) {
         inset_separator(width);
         bool on = prefs_.get("update", "check") != "0";
-        row(width, "Check when the launcher opens", "Asks GitHub for the list of releases and any message from the developer, once each time the launcher opens. No update is downloaded until you choose Update.",
+        row(width, "Check when the launcher opens", "Asks GitHub if there is a newer version. Nothing is downloaded until you choose Update.",
             42.0f, 24.0f, [&] {
                 if (ui::toggle("##update-check", on)) {
                     prefs_.set("update", "check", on ? "0" : "1");
@@ -8100,7 +8106,6 @@ float App::message_banner(float width, bool below_another) {
 
 void App::show_update() {
     page_ = 0;
-    update_open_ = true;  // (the Tabs layout's Library: its Update drawer)
 }
 #endif
 
@@ -12423,48 +12428,8 @@ void App::library_grid(float width) {
             ui::text(label, Font::Semibold, ui::size::kSmall, p.secondary);
             line_x = px(78);
         };
-        // A drawer's header: its name and a chevron (down while closed, up while open); `lit`: in the accent colour
-        // (a new version; a filter on while the drawer is closed)
-        // (the drawers' headers side by side on one line: `drawer_x` along it)
-        float drawer_x = 0;
-        const auto drawer = [&](const char* id, const char* label, bool& open, bool lit) {
-            const ImVec2 text = ui::text_size(label, Font::Semibold, ui::size::kDetail);
-            const ImVec2 size(text.x + px(40), px(28));
-            const ImVec2 at = start + ImVec2(drawer_x, line_y);
-            ImGui::SetCursorScreenPos(at);
-            if (ImGui::InvisibleButton(id, size, ImGuiButtonFlags_EnableNav)) {
-                open = !open;
-            }
-            const bool hovered = ImGui::IsItemHovered();
-            list->AddRectFilled(at, at + size, hovered ? p.control_hover : p.control, px(4));
-            if (ImGui::IsItemFocused() && ui::focus_shown()) {
-                list->AddRect(at - ImVec2(px(3), px(3)), at + size + ImVec2(px(3), px(3)), p.accent, px(4), px(2));
-            }
-            if (hovered) {
-                ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
-            }
-            const ImU32 ink = lit ? p.accent : p.text;
-            ImGui::SetCursorScreenPos(at + ImVec2(px(12), (size.y - text.y) / 2));
-            ui::text(label, Font::Semibold, ui::size::kDetail, ink);
-            ui::chevron(at + ImVec2(size.x - px(16), size.y / 2), px(8), ink, !open);
-            drawer_x += size.x + px(8);
-        };
-#ifdef LAUNCHER_UPDATE_REPO
-        drawer("##update-drawer", Tr("Update"), update_open_, update_news());
-#endif
         const bool filtering = library_search_[0] != 0 || !library_series_.empty() || !hardware_chosen().empty() || !orientation_chosen().empty() || library_mods_ || library_favorites_;
         (void)filtering;
-        if (drawer_x > 0) {
-            line_y += px(28 + 10);
-        }
-#ifdef LAUNCHER_UPDATE_REPO
-        if (update_open_) {
-            ImGui::SetCursorScreenPos(start + ImVec2(0, line_y));
-            const float top = ImGui::GetCursorScreenPos().y;
-            update_card(std::min(width, px(kContentMaxWidth)), true, true, false);  // (the drawer's name is its title)
-            line_y += ImGui::GetCursorScreenPos().y - top - px(14);
-        }
-#endif
         if (filter_open_) {
             // The search (by name or series; Esc empties it)
             ImGui::SetCursorScreenPos(start + ImVec2(0, line_y));

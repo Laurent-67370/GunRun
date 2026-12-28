@@ -307,8 +307,8 @@ Not every game has every option. The launcher says which games a setting is for.
 
 | System | What to get |
 | --- | --- |
-| Windows 10 or 11, 64 bit | `GunRun-v1.0.1-Windows-x64.zip` |
-| Linux, x86-64 | `GunRun-v1.0.1-Linux-x64.tar.gz` |
+| Windows 10 or 11, 64 bit | `GunRun-v1.0.2-Windows-x64.zip` |
+| Linux, x86-64 | `GunRun-v1.0.2-Linux-x64.tar.gz` |
 
 **Windows:** unpack it anywhere except Program Files, and start `GunRun.exe`. The programs aren't signed. If Windows warns
 you, choose More info, then Run anyway.
@@ -353,7 +353,8 @@ They all use the same settings and saves, in the folder `user` next to the progr
 - **Add to Steam** and **Add shortcut** start the game through GunRun without opening the launcher's window. If you move
   the folder, add them again.
 - Some settings count from the next start of the game. The menu says so where that is the case.
-- **A newer version:** unpack it over the old folder. Settings and saves stay.
+- **A newer version:** from 1.0.2 on, the launcher tells you when there is one, and Update installs it. You can also
+  unpack it over the old folder. Settings and saves stay either way. To turn the check off, go to Global settings, Updates.
 - Don't start the programs in the folder `engine` yourself. They need the launcher to tell them where your files are.
 
 ## Controls
