@@ -301,6 +301,7 @@ The game never sees that picture. Its logic, timing and difficulty stay as they 
 - **Character select across all the games** ([requested here](../../issues/1)): play as characters from the other games.
   The hard part is the missing artwork, such as vehicles, weapons and being turned into a mummy or a zombie.
 - **4-player mode:** the original games are built for two, so this one needs a lot of work inside each game.
+- **Custom levels** for the Neo Geo games, maybe further down the road.
 
 Missing something? Suggest it in [Issues](../../issues).
 
