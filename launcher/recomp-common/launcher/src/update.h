@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // Copyright (C) 2026 Tommy McLeroy. Part of recomp-common: https://github.com/tmcleroy/recomp-common
+// Modified by deaconblue5 for GunRun, December 2026.
 //
 // Updates: the launcher brings its own folder (the app, or the folder the download was unpacked to) up to the
 // newest release. Built in when the port's launcher/CMakeLists.txt sets LAUNCHER_UPDATE_REPO (owner/name on
@@ -7,7 +8,7 @@
 //
 // What a release carries for it, beside its archives (a port's release script writes it), and nothing else:
 //   update-<platform>.txt   the manifest: that system's archive, and every file in it
-// Platforms: macos, linux-x86_64, linux-arm64, windows-x64. The manifest's lines:
+// Platforms: macos-arm64, macos-x86_64, linux-x86_64, linux-arm64, windows-x64. The manifest's lines:
 //   recomp-update 2
 //   version 0.5.0
 //   archive <sha256> <size> <file name of the archive, among the release's files>

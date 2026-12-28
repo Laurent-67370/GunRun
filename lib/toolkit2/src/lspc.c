@@ -1,3 +1,4 @@
+/* From neogeorecomp by sp00nznet and Danilo P. da Silva's version of it (MIT). Modified by deaconblue5 for GunRun, December 2026. */
 /*
  * lspc.c — the LSPC video controller's CPU-facing side: VRAM access
  * ports, the raster line counter, auto-animation and the timer IRQ.

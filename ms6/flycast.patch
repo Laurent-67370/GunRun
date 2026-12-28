@@ -1,56 +1,76 @@
 Flycast as in https://github.com/PocketLucho/Dolphin-Blue---Recomp, commit 9ec0ce0d741c56e56ac78ad9bc1a3dabe9c4dafd; xbyak (a submodule there) is unpacked in core/deps/xbyak
 
- CMakeLists.txt                     |   19 +-
- core/build.h                       |    4 +
- core/chd.h                         |   60 +-
- core/game_config.h                 |   24 +-
- core/hw/naomi/awcartridge.h        |    1 +
- core/hw/naomi/naomi_cart.cpp       |    4 +-
- core/hw/pvr/spg.cpp                |   11 +-
- core/hw/pvr/ta_vtx.cpp             |  504 ++++++++++++
- core/hw/sh4/aot/aot_boot.cpp       |   12 +-
- core/hw/sh4/aot/aot_dll_api.h      |    6 +-
- core/hw/sh4/aot/aot_executor.cpp   |   70 +-
- core/hw/sh4/dyna/driver.cpp        |   19 +
- core/hw/sh4/modules/tmu.cpp        |    4 +-
- core/imgread/chd.cpp               |  310 +------
- core/input/dreampotato.cpp         |  236 +-----
- core/network/dcnet.cpp             |  822 +------------------
- core/network/picoppp.cpp           | 1551 +-----------------------------------
- core/oslib/i18n.cpp                |  272 +------
- core/rend/gles/gles.cpp            |   30 +
- core/rend/transform_matrix.cpp     |    9 +-
- core/ui/gui.cpp                    |    9 +
- core/ui/vnba/vnba_menu_flycast.cpp |   27 +
- shell/libretro/libretro.cpp        |   11 +
- shell/libretro/link.T              |    2 +-
- vnba/builder/Makefile              |    4 +-
- vnba/tools/mingw-toolchain.cmake   |    6 +-
- 26 files changed, 793 insertions(+), 3234 deletions(-)
+ CMakeLists.txt                     |   39 +-
+ core/build.h                       |    5 +
+ core/chd.h                         |   61 +-
+ core/game_config.h                 |   25 +-
+ core/hw/naomi/awcartridge.h        |    2 +
+ core/hw/naomi/naomi_cart.cpp       |    5 +-
+ core/hw/pvr/spg.cpp                |   12 +-
+ core/hw/pvr/ta_vtx.cpp             |  505 ++++++++++++
+ core/hw/sh4/aot/aot_boot.cpp       |   13 +-
+ core/hw/sh4/aot/aot_dll_api.h      |    9 +-
+ core/hw/sh4/aot/aot_executor.cpp   |   81 +-
+ core/hw/sh4/aot/aot_module.cpp     |   13 +
+ core/hw/sh4/dyna/driver.cpp        |   31 +-
+ core/hw/sh4/modules/tmu.cpp        |    5 +-
+ core/imgread/chd.cpp               |  311 +-------
+ core/input/dreampotato.cpp         |  237 +-----
+ core/network/dcnet.cpp             |  823 +------------------
+ core/network/picoppp.cpp           | 1552 +-----------------------------------
+ core/oslib/i18n.cpp                |  273 +------
+ core/rend/gles/gles.cpp            |   31 +
+ core/rend/transform_matrix.cpp     |   10 +-
+ core/ui/gui.cpp                    |   10 +
+ core/ui/vnba/vnba_menu_flycast.cpp |   28 +
+ shell/libretro/libretro.cpp        |   12 +
+ shell/libretro/libretro.osx.def    |    2 +
+ shell/libretro/link.T              |    3 +-
+ vnba/builder/Makefile              |    5 +-
+ vnba/tools/mingw-toolchain.cmake   |    7 +-
+ 28 files changed, 873 insertions(+), 3237 deletions(-)
 diff --git a/CMakeLists.txt b/CMakeLists.txt
-index 187d6eb..f4ffc91 100644
+index 187d6eb..7e7c963 100644
 --- a/CMakeLists.txt
 +++ b/CMakeLists.txt
-@@ -597,7 +597,17 @@ if(NOT WITH_SYSTEM_ZLIB)
+@@ -1,3 +1,4 @@
++# Modified by deaconblue5 for GunRun, December 2026.
+ if(APPLE AND NOT LIBRETRO)
+ 	# Requirement from SDL
+ 	# Minimum version for $<LINK_LIBRARY:feature,library-list>
+@@ -597,7 +598,30 @@ if(NOT WITH_SYSTEM_ZLIB)
  	set(ZLIB_INCLUDE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/${ZLIB_RELATIVE_PATH}" "${CMAKE_CURRENT_BINARY_DIR}/${ZLIB_RELATIVE_PATH}")
  endif()
  
 -if(PKG_CONFIG_FOUND AND USE_HOST_LIBCHDR)
 +option(MS6_MINIMAL "Build without libchdr, zstd, xbyak (no dynarec)" OFF)
 +if(MS6_MINIMAL)
-+	target_link_options(${PROJECT_NAME} PRIVATE "-Wl,-Map=core.map")
++	if(NOT APPLE)
++		target_link_options(${PROJECT_NAME} PRIVATE "-Wl,-Map=core.map")
++	endif()
 +	target_compile_definitions(${PROJECT_NAME} PRIVATE TARGET_NO_AREC)
++	if(APPLE OR NOT "x86_64" IN_LIST ARCHITECTURE)
++		option(MS6_DSP_CODE "Sound DSP by machine code made while running (else Flycast's interpreter)" OFF)
++	else()
++		option(MS6_DSP_CODE "Sound DSP by machine code made while running (else Flycast's interpreter)" ON)
++	endif()
++	if(MS6_DSP_CODE)
 +	# xbyak: only for the sound DSP code generator, as the reference does
 +	add_subdirectory(core/deps/xbyak EXCLUDE_FROM_ALL)
 +	target_link_libraries(${PROJECT_NAME} PRIVATE xbyak::xbyak)
 +	target_compile_definitions(${PROJECT_NAME} PRIVATE MS6_DSPREC)
++	endif()
++	if("arm64" IN_LIST ARCHITECTURE)
++		# clang joins a * b + c into one rounding on arm64 unless told not to; the PC versions round twice
++		target_compile_options(${PROJECT_NAME} PRIVATE -ffp-contract=off)
++	endif()
 +	target_link_libraries(${PROJECT_NAME} PRIVATE ${ZLIB_LIBRARY})
 +	target_include_directories(${PROJECT_NAME} PRIVATE ${ZLIB_INCLUDE_DIR} core/deps/libretro-common/include)
 +elseif(PKG_CONFIG_FOUND AND USE_HOST_LIBCHDR)
  	pkg_check_modules(LIBCHDR IMPORTED_TARGET libchdr)
  	target_link_libraries(${PROJECT_NAME} PRIVATE PkgConfig::LIBCHDR)
  else()
-@@ -826,6 +836,7 @@ if(NOT LIBRETRO AND NOT NINTENDO_SWITCH)
+@@ -826,6 +850,7 @@ if(NOT LIBRETRO AND NOT NINTENDO_SWITCH)
  	endif()
  endif()
  
@@ -58,7 +78,7 @@ index 187d6eb..f4ffc91 100644
  set(TINYGETTEXT_WO_ICONV ON)
  add_subdirectory(core/deps/tinygettext EXCLUDE_FROM_ALL)
  if(MSVC)
-@@ -838,6 +849,8 @@ endif()
+@@ -838,6 +863,8 @@ endif()
  target_include_directories(${PROJECT_NAME} PRIVATE core/deps/tinygettext/include)
  target_link_libraries(${PROJECT_NAME} PRIVATE tinygettext::tinygettext)
  
@@ -67,16 +87,30 @@ index 187d6eb..f4ffc91 100644
  target_include_directories(${PROJECT_NAME} PRIVATE core/deps/picotcp/include core/deps/picotcp/modules)
  target_sources(${PROJECT_NAME} PRIVATE
  		core/deps/picotcp/include/arch/pico_arm9.h
-@@ -1205,7 +1218,7 @@ if("arm64" IN_LIST ARCHITECTURE)
+@@ -1165,7 +1192,7 @@ if("arm" IN_LIST ARCHITECTURE AND NOT APPLE)
+ 		core/deps/vixl/utils-vixl.cc
  		core/deps/vixl/utils-vixl.h)
- 	target_sources(${PROJECT_NAME} PRIVATE core/rec-ARM64/rec_arm64.cpp core/rec-ARM64/arm64_regalloc.h)
+ endif()
+-if("arm64" IN_LIST ARCHITECTURE)
++if("arm64" IN_LIST ARCHITECTURE AND (NOT MS6_MINIMAL OR MS6_DSP_CODE)) # (vixl: only for code made while running)
+ 	if(MSVC)
+ 		target_compile_options(${PROJECT_NAME} PRIVATE "/Zc:__cplusplus")
+ 	endif()
+@@ -1203,9 +1230,11 @@ if("arm64" IN_LIST ARCHITECTURE)
+ 		core/deps/vixl/pool-manager-impl.h
+ 		core/deps/vixl/utils-vixl.cc
+ 		core/deps/vixl/utils-vixl.h)
+-	target_sources(${PROJECT_NAME} PRIVATE core/rec-ARM64/rec_arm64.cpp core/rec-ARM64/arm64_regalloc.h)
++	if(NOT MS6_MINIMAL)
++		target_sources(${PROJECT_NAME} PRIVATE core/rec-ARM64/rec_arm64.cpp core/rec-ARM64/arm64_regalloc.h)
++	endif()
  endif()
 -if("x86" IN_LIST ARCHITECTURE OR "x86_64" IN_LIST ARCHITECTURE)
 +if(NOT MS6_MINIMAL AND ("x86" IN_LIST ARCHITECTURE OR "x86_64" IN_LIST ARCHITECTURE))
  	add_subdirectory(core/deps/xbyak EXCLUDE_FROM_ALL)
  	target_link_libraries(${PROJECT_NAME} PRIVATE xbyak::xbyak)
  	if(CMAKE_SIZEOF_VOID_P EQUAL 4)
-@@ -1591,5 +1604,5 @@ option(VNBA_PRODUCT "Build the Dolphin Blue Recompiled product (standalone only)
+@@ -1591,5 +1620,5 @@ option(VNBA_PRODUCT "Build the Dolphin Blue Recompiled product (standalone only)
  if(VNBA_PRODUCT AND NOT LIBRETRO)
  	target_compile_definitions(${PROJECT_NAME} PRIVATE VNBA_PRODUCT)
  	target_sources(${PROJECT_NAME} PRIVATE core/vnba_product.cpp)
@@ -84,10 +118,15 @@ index 187d6eb..f4ffc91 100644
 +	set_target_properties(${PROJECT_NAME} PROPERTIES OUTPUT_NAME "MetalSlug6-Recomp")
  endif()
 diff --git a/core/build.h b/core/build.h
-index 6ea5355..1c8eefa 100755
+index 6ea5355..aaba236 100755
 --- a/core/build.h
 +++ b/core/build.h
-@@ -56,8 +56,12 @@
+@@ -1,3 +1,4 @@
++/* Modified by deaconblue5 for GunRun, December 2026. */
+ #pragma once
+ //#define STRICT_MODE
+ #ifndef STRICT_MODE
+@@ -56,8 +57,12 @@
  #if defined(TARGET_NO_AREC)
  #define FEAT_SHREC DYNAREC_JIT
  #define FEAT_AREC DYNAREC_NONE
@@ -101,10 +140,10 @@ index 6ea5355..1c8eefa 100755
  #ifdef __SWITCH__
  #define FEAT_NO_RWX_PAGES
 diff --git a/core/chd.h b/core/chd.h
-index a08ab5d..e0c1bbd 100644
+index a08ab5d..b5be661 100644
 --- a/core/chd.h
 +++ b/core/chd.h
-@@ -1,54 +1,6 @@
+@@ -1,54 +1,7 @@
 -#pragma once
 -
 -#include <utility>
@@ -159,6 +198,7 @@ index a08ab5d..e0c1bbd 100644
 -
 -	return chd_open_core_file(core_file, std::forward<Ts>(args)...);
 -}
++/* Modified by deaconblue5 for GunRun, December 2026. */
 +#pragma once
 +// MS6: libchdr is not available; opening a CHD always fails (not used by Atomiswave).
 +#include <libchdr/chd.h>
@@ -166,10 +206,13 @@ index a08ab5d..e0c1bbd 100644
 +template<typename... Ts>
 +inline chd_error chd_open_file(hostfs::File *file, Ts &&...args) { delete file; return CHDERR_UNSUPPORTED_FORMAT; }
 diff --git a/core/game_config.h b/core/game_config.h
-index 3efc813..f158a4c 100644
+index 3efc813..afff9c7 100644
 --- a/core/game_config.h
 +++ b/core/game_config.h
-@@ -3,13 +3,13 @@
+@@ -1,15 +1,16 @@
++/* Modified by deaconblue5 for GunRun, December 2026. */
+ // DOLPHIN BLUE - RECOMP: everything that ties the recompilation framework (inherited from
+ // Virtua NBA - Recomp, internal prefix "vnba") to this particular game and board.
  #pragma once
  
  // ---- Product ----
@@ -189,7 +232,7 @@ index 3efc813..f158a4c 100644
  
  // ---- Atomiswave board ----
  // Main RAM is 16 MB (NAOMI: 32 MB), sound RAM 8 MB, BIOS 128 KB of flash: the lower 64 KB hold the
-@@ -22,7 +22,7 @@
+@@ -22,7 +23,7 @@
  // to 0xAC010000. The program never runs BIOS code after that point.
  #define GAME_ENTRY          0x0C010000u
  #define GAME_PROG_START     0x0C010000u
@@ -198,7 +241,7 @@ index 3efc813..f158a4c 100644
  
  // FPSCR the game runs with (PR=0, SZ=0, RM=0 round to nearest, DN=1). Virtua NBA used RM=1.
  // The static generator decodes every block with this value and with SZ=1 (64-bit fmov).
-@@ -32,3 +32,13 @@
+@@ -32,3 +33,13 @@
  // (0xAC010000). Virtua NBA ran from P0 (0x0C......). Blocks are keyed by their full address, so
  // the generator emits code for the segment that is actually executed.
  #define GAME_CODE_SEGMENT   0x80000000u
@@ -213,10 +256,15 @@ index 3efc813..f158a4c 100644
 +#define GAME_IDLE_HEAD_HASH 0x7FDCDEE4u
 +#define GAME_IDLE_CYCLES    16
 diff --git a/core/hw/naomi/awcartridge.h b/core/hw/naomi/awcartridge.h
-index 8c07c8f..1a11589 100644
+index 8c07c8f..3c70e0a 100644
 --- a/core/hw/naomi/awcartridge.h
 +++ b/core/hw/naomi/awcartridge.h
-@@ -33,6 +33,7 @@ private:
+@@ -1,3 +1,4 @@
++/* Modified by deaconblue5 for GunRun, December 2026. */
+ /*
+  * awcartridge.h
+  *
+@@ -33,6 +34,7 @@ private:
  	u16 decrypt16(u32 address);
  	void recalc_dma_offset(int mode);
  public:
@@ -225,10 +273,15 @@ index 8c07c8f..1a11589 100644
  private:
  
 diff --git a/core/hw/naomi/naomi_cart.cpp b/core/hw/naomi/naomi_cart.cpp
-index a05157a..61ab88e 100644
+index a05157a..5e56cae 100644
 --- a/core/hw/naomi/naomi_cart.cpp
 +++ b/core/hw/naomi/naomi_cart.cpp
-@@ -247,8 +247,8 @@ static void loadMameRom(const std::string& path, const std::string& fileName, Lo
+@@ -1,3 +1,4 @@
++// Modified by deaconblue5 for GunRun, December 2026.
+ /*
+ 	This file is part of reicast.
+ 
+@@ -247,8 +248,8 @@ static void loadMameRom(const std::string& path, const std::string& fileName, Lo
  			throw NaomiCartException(strprintf(T("Cannot open %s"), fileName.c_str()));
  	}
  
@@ -240,10 +293,15 @@ index a05157a..61ab88e 100644
  	// Now load the cartridge data
  	try {
 diff --git a/core/hw/pvr/spg.cpp b/core/hw/pvr/spg.cpp
-index bd27b9c..58591f5 100755
+index bd27b9c..883a38d 100755
 --- a/core/hw/pvr/spg.cpp
 +++ b/core/hw/pvr/spg.cpp
-@@ -8,7 +8,7 @@
+@@ -1,3 +1,4 @@
++// Modified by deaconblue5 for GunRun, December 2026.
+ #include "spg.h"
+ #include "hw/holly/holly_intc.h"
+ #include "hw/holly/sb.h"
+@@ -8,7 +9,7 @@
  #include "hw/pvr/Renderer_if.h"
  #include "stdclass.h"
  #include <array>
@@ -252,7 +310,7 @@ index bd27b9c..58591f5 100755
  #ifdef TEST_AUTOMATION
  #include "input/gamepad_device.h"
  #endif
-@@ -290,8 +290,13 @@ void spg_Reset(bool hard)
+@@ -290,8 +291,13 @@ void spg_Reset(bool hard)
  	lightgun_hpos = 0;
  }
  
@@ -266,7 +324,7 @@ index bd27b9c..58591f5 100755
  	int cycles = 4096;
  	if (cntx != nullptr)
  	{
-@@ -303,9 +308,11 @@ void scheduleRenderDone(TA_context *cntx)
+@@ -303,9 +309,11 @@ void scheduleRenderDone(TA_context *cntx)
  			int size = 0;
  			for (TA_context *c = cntx; c != nullptr; c = c->nextContext)
  				size += c->tad.thd_data - c->tad.thd_root;
@@ -280,10 +338,15 @@ index bd27b9c..58591f5 100755
  }
  
 diff --git a/core/hw/pvr/ta_vtx.cpp b/core/hw/pvr/ta_vtx.cpp
-index e47eb0e..da11d99 100644
+index e47eb0e..5be9ebb 100644
 --- a/core/hw/pvr/ta_vtx.cpp
 +++ b/core/hw/pvr/ta_vtx.cpp
-@@ -9,11 +9,14 @@
+@@ -1,3 +1,4 @@
++// Modified by deaconblue5 for GunRun, December 2026.
+ 
+ /*
+ 	TA-VTX handling
+@@ -9,11 +10,14 @@
  #include "pvr_mem.h"
  #include "Renderer_if.h"
  #include "cfg/option.h"
@@ -298,7 +361,7 @@ index e47eb0e..da11d99 100644
  float vnba_sprite_squeeze = 1.f;
  float vnba_sprite_keep_z = 0.f;
  bool vnba_sprite_fill_edges = true;
-@@ -1029,6 +1032,25 @@ private:
+@@ -1029,6 +1033,25 @@ private:
  		}
  		const bool full = minx <= 1.f && maxx >= 639.f && minx >= -1.f && maxx <= 641.f;
  		const bool flat = maxz - minz <= std::fabs(maxz) * 1e-4f;
@@ -324,7 +387,7 @@ index e47eb0e..da11d99 100644
  		if (vnbaWideDebug() && maxx - minx >= 500.f)
  			printf("WIDE %s n=%u x %.1f..%.1f y %.1f..%.1f z %g..%g list %d%s\n", sprite ? "sprite" : "strip", count,
  					minx, maxx, miny, maxy, minz, maxz, (int)CurrentList, full && flat ? " -> widen" : "");
-@@ -1331,6 +1353,484 @@ void setTileClipping(rend_context& ctx)
+@@ -1331,6 +1354,484 @@ void setTileClipping(rend_context& ctx)
  	ctx.tileClip.size.y = ymax - ctx.tileClip.origin.y;
  }
  
@@ -809,7 +872,7 @@ index e47eb0e..da11d99 100644
  static void ta_parse_vdrc(TA_context* ctx, bool primRestart)
  {
  	verify(vd_ctx == nullptr);
-@@ -1358,6 +1858,10 @@ static void ta_parse_vdrc(TA_context* ctx, bool primRestart)
+@@ -1358,6 +1859,10 @@ static void ta_parse_vdrc(TA_context* ctx, bool primRestart)
  				break;
  			}
  
@@ -821,10 +884,15 @@ index e47eb0e..da11d99 100644
  		if (pass == 0)
  		{
 diff --git a/core/hw/sh4/aot/aot_boot.cpp b/core/hw/sh4/aot/aot_boot.cpp
-index 212c112..cfba8bf 100644
+index 212c112..02d6a22 100644
 --- a/core/hw/sh4/aot/aot_boot.cpp
 +++ b/core/hw/sh4/aot/aot_boot.cpp
-@@ -34,6 +34,8 @@
+@@ -1,3 +1,4 @@
++// Modified by deaconblue5 for GunRun, December 2026.
+ // BIOS-free boot for the Dolphin Blue recompilation (Atomiswave).
+ //
+ // The Atomiswave BIOS only has to run once: when the game reaches its entry point (GAME_ENTRY,
+@@ -34,6 +35,8 @@
  #include <iterator>
  #include <cmath>
  
@@ -833,7 +901,7 @@ index 212c112..cfba8bf 100644
  namespace {
  
  constexpr u32 MAGIC = 0x544F4244;	// "DBOT"
-@@ -225,6 +227,13 @@ void aot_run_hook(u32 pc, Sh4Context *ctx)
+@@ -225,6 +228,13 @@ void aot_run_hook(u32 pc, Sh4Context *ctx)
  {
  }
  
@@ -847,7 +915,7 @@ index 212c112..cfba8bf 100644
  static void applyGamePatches()
  {
  	extern float vnba_sprite_squeeze;
-@@ -233,11 +242,12 @@ static void applyGamePatches()
+@@ -233,11 +243,12 @@ static void applyGamePatches()
  	// widescreen: 16:9 shows 4/3 times the 4:3 width (super-widescreen: the screen's aspect)
  	vnba_sprite_widen = !wsEnabled() ? 1.f
  			: config::SuperWidescreen && settings.display.height > 0
@@ -862,31 +930,39 @@ index 212c112..cfba8bf 100644
  	NOTICE_LOG(BOOT, "%s: widescreen %s", GAME_SHORT_NAME, wsEnabled() ? "on" : "off");
  }
 diff --git a/core/hw/sh4/aot/aot_dll_api.h b/core/hw/sh4/aot/aot_dll_api.h
-index 4cda024..2d3fba7 100644
+index 4cda024..5617722 100644
 --- a/core/hw/sh4/aot/aot_dll_api.h
 +++ b/core/hw/sh4/aot/aot_dll_api.h
-@@ -1,5 +1,5 @@
+@@ -1,5 +1,6 @@
++/* Modified by deaconblue5 for GunRun, December 2026. */
  // Interface between the engine (DolphinBlue-Recompiled.exe, distributable, contains no game code)
 -// and the game module (dblue_game.dll / libdblue_game.so) that every user builds from their own
 +// and the game module (ms6_game.dll / libms6_game.so) that every user builds from their own
  // ROM with the builder. The module only contains the recompiled SH-4 blocks.
  #pragma once
  #include "aot_runtime.h"
-@@ -43,7 +43,7 @@ typedef const AotBlockEntry *(*VnbaGameInitFn)(const AotHostApi *host, size_t *c
+@@ -43,7 +44,9 @@ typedef const AotBlockEntry *(*VnbaGameInitFn)(const AotHostApi *host, size_t *c
  #define VNBA_GAME_INIT_SYMBOL "vnba_game_init"
  
  #ifdef _WIN32
 -#define VNBA_GAME_MODULE "dblue_game.dll"
 +#define VNBA_GAME_MODULE "ms6_game.dll"
++#elif defined(__APPLE__)
++#define VNBA_GAME_MODULE "libms6_game.dylib"
  #else
 -#define VNBA_GAME_MODULE "libdblue_game.so"
 +#define VNBA_GAME_MODULE "libms6_game.so"
  #endif
 diff --git a/core/hw/sh4/aot/aot_executor.cpp b/core/hw/sh4/aot/aot_executor.cpp
-index 8963d4e..00442c2 100644
+index 8963d4e..90c99b0 100644
 --- a/core/hw/sh4/aot/aot_executor.cpp
 +++ b/core/hw/sh4/aot/aot_executor.cpp
-@@ -6,7 +6,31 @@
+@@ -1,3 +1,4 @@
++// Modified by deaconblue5 for GunRun, December 2026.
+ // SH-4 executor that runs ahead-of-time recompiled blocks (generated C++),
+ // falling back to the interpreter one instruction at a time for any PC that
+ // has no precompiled block. No JIT is involved.
+@@ -6,7 +7,31 @@
  //   VNBA_AOT=1            select this executor
  //   VNBA_AOT_MISSES=path  write the set of PCs that needed the interpreter
  //   VNBA_AOT_STATS=1      print block/fallback statistics on exit
@@ -918,7 +994,20 @@ index 8963d4e..00442c2 100644
  #include "hw/pvr/Renderer_if.h"
  #include "hw/sh4/aot/aot_cputimer.h"
  #include "aot_runtime.h"
-@@ -48,6 +72,7 @@ struct Slot {
+@@ -23,7 +48,12 @@
+ #include <algorithm>
+ #include <map>
+ #include <chrono>
++#if defined(__x86_64__) || defined(__i386__)
+ #include <x86intrin.h>
++#else
++static inline unsigned long long __rdtsc() { return __builtin_readcyclecounter(); }	// (only for VNBA_CPU_TIME's sums, never reached without it)
++#endif
++#line 51
+ #include <unordered_set>
+ #include <vector>
+ #include <cstdlib>
+@@ -48,12 +78,18 @@ struct Slot {
  	std::vector<const AotBlockEntry *> versions;
  	const AotBlockEntry *cur = nullptr;	// version matching guest memory, valid while gen matches
  	u32 gen = 0;
@@ -926,7 +1015,18 @@ index 8963d4e..00442c2 100644
  };
  
  // RAM page tracking (4 KB pages): a generation counter that changes whenever the page is
-@@ -173,6 +198,8 @@ bool aotRamWrite(u32 addr)
+ // written after a block in it was verified. Pages written too often stay unlocked and
+ // their blocks are hash-checked on every execution (like the dynarec's block checks).
++#if defined(__APPLE__) && defined(__aarch64__)
++constexpr u32 AOT_PAGE_SHIFT = 14;	// Apple silicon protects 16 KB at a time: with 4 KB here a write would open three neighbours unnoticed
++#else
+ constexpr u32 AOT_PAGE_SHIFT = 12;
++#endif
++#line 82
+ constexpr u32 MAX_PAGE_FAULTS = 32;
+ std::vector<u32> pageGen;
+ std::vector<u16> pageFaults;
+@@ -173,6 +209,8 @@ bool aotRamWrite(u32 addr)
  
  } // namespace
  
@@ -935,7 +1035,7 @@ index 8963d4e..00442c2 100644
  bool aot_verify_replay;
  u32 aot_hook_pc = 0xFFFFFFFF, aot_hook_pc2 = 0xFFFFFFFF;
  void aot_run_hook(u32 pc, Sh4Context *ctx);
-@@ -285,6 +312,12 @@ public:
+@@ -285,6 +323,12 @@ public:
  			}
  			sp->versions.push_back(&e);
  		}
@@ -948,7 +1048,7 @@ index 8963d4e..00442c2 100644
  		INFO_LOG(DYNAREC, "AOT executor: %zu precompiled blocks at %zu addresses", blockCount, slots.size());
  		trackPages = getenv("VNBA_AOT_NOPROTECT") == nullptr;
  		if (const char *p = getenv("VNBA_AOT_MISSES"))
-@@ -366,7 +399,8 @@ public:
+@@ -366,7 +410,8 @@ public:
  						do
  							step();
  						while (ctx->cycle_counter > 0);
@@ -958,7 +1058,7 @@ index 8963d4e..00442c2 100644
  						if (AOT_UNLIKELY(overlayDir != nullptr))
  							watchOverlay();
  						if (AOT_UNLIKELY(!pokes.empty()))
-@@ -563,6 +597,16 @@ private:
+@@ -563,6 +608,16 @@ private:
  	{
  		blockRuns++;
  		aot_cur_block = e.vaddr;
@@ -975,7 +1075,7 @@ index 8963d4e..00442c2 100644
  		if (AOT_UNLIKELY(e.vaddr == aot_hook_pc || e.vaddr == aot_hook_pc2))
  		{
  			e.fn(ctx);
-@@ -653,9 +697,17 @@ private:
+@@ -653,9 +708,17 @@ private:
  		if (sp != nullptr)
  		{
  			Slot& s = *sp;
@@ -993,7 +1093,7 @@ index 8963d4e..00442c2 100644
  				u32 gen = blockGen(pc, e->size);
  				if (AOT_LIKELY(gen != 0 && gen == s.gen))
  				{
-@@ -685,6 +737,22 @@ private:
+@@ -685,6 +748,22 @@ private:
  		runFallback(pc, fpu);
  	}
  
@@ -1016,11 +1116,69 @@ index 8963d4e..00442c2 100644
  	// Interpret the guest instructions of one block [vaddr, vaddr + size)
  	void interpretBlock(u32 vaddr, u32 size, bool withTrace)
  	{
+diff --git a/core/hw/sh4/aot/aot_module.cpp b/core/hw/sh4/aot/aot_module.cpp
+index 91e8d57..06d8ce9 100644
+--- a/core/hw/sh4/aot/aot_module.cpp
++++ b/core/hw/sh4/aot/aot_module.cpp
+@@ -1,3 +1,4 @@
++// Modified by deaconblue5 for GunRun, December 2026.
+ // Engine side of the game module: finds the recompiled blocks either linked into the
+ // executable (developer builds) or in dblue_game.dll next to it (distributable builds).
+ #include "aot_dll_api.h"
+@@ -11,6 +12,9 @@
+ #include <dlfcn.h>
+ #include <unistd.h>
+ #include <climits>
++#ifdef __APPLE__
++#include <mach-o/dyld.h>
++#endif
+ #endif
+ 
+ static const AotBlockEntry *tableBlocks;
+@@ -31,6 +35,14 @@ static std::string exeDir()
+ 	std::string s(len > 0 ? len - 1 : 0, '\0');
+ 	WideCharToMultiByte(CP_UTF8, 0, w.c_str(), -1, s.data(), len, nullptr, nullptr);
+ 	return s;
++#elif defined(__APPLE__)
++	char buf[PATH_MAX];
++	uint32_t size = sizeof(buf);
++	if (_NSGetExecutablePath(buf, &size) != 0)
++		return ".";
++	std::string s(buf);
++	size_t p = s.find_last_of('/');
++	return p == std::string::npos ? "." : s.substr(0, p);
+ #else
+ 	char buf[PATH_MAX];
+ 	ssize_t n = readlink("/proc/self/exe", buf, sizeof(buf) - 1);
+@@ -42,6 +54,7 @@ static std::string exeDir()
+ #endif
+ }
+ 
++#line 45
+ static bool updateSRHost() { return UpdateSR(); }
+ static void doExceptionHost(u32 epc, Sh4ExceptionCode code) { Do_Exception(epc, code); }
+ 
 diff --git a/core/hw/sh4/dyna/driver.cpp b/core/hw/sh4/dyna/driver.cpp
-index c19e2c1..66f5f73 100644
+index c19e2c1..2c48696 100644
 --- a/core/hw/sh4/dyna/driver.cpp
 +++ b/core/hw/sh4/dyna/driver.cpp
-@@ -30,6 +30,25 @@ static std::unordered_set<u32> smc_hotspots;
+@@ -1,3 +1,4 @@
++// Modified by deaconblue5 for GunRun, December 2026.
+ #include "game_config.h"
+ #include "hw/sh4/aot/aot_cputimer.h"
+ #include "types.h"
+@@ -14,6 +15,10 @@
+ #include "ngen.h"
+ #include "decoder.h"
+ #include "oslib/virtmem.h"
++#if defined(TARGET_NO_AREC) && defined(__APPLE__)
++#include <sys/mman.h>
++#endif
++#line 17
+ 
+ #if FEAT_SHREC != DYNAREC_NONE
+ 
+@@ -30,6 +35,25 @@ static std::unordered_set<u32> smc_hotspots;
  
  static Sh4CodeBuffer codeBuffer;
  Sh4Dynarec *sh4Dynarec;
@@ -1046,11 +1204,34 @@ index c19e2c1..66f5f73 100644
  Sh4Recompiler *Sh4Recompiler::Instance;
  
  void *Sh4CodeBuffer::get()
+@@ -372,11 +396,16 @@ void Sh4Recompiler::Init()
+ 
+ 	// Call the platform-specific magic to make the pages RWX
+ 	CodeCache = nullptr;
+-#ifdef FEAT_NO_RWX_PAGES
++#if defined(TARGET_NO_AREC) && defined(__APPLE__)
++	// MS6: nothing is ever written there to be run. Plain memory, so that macOS needs no permission for it
++	CodeCache = (u8 *)mmap(nullptr, FULL_SIZE, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANON, -1, 0);
++	bool rc = CodeCache != (u8 *)MAP_FAILED;
++#elif defined(FEAT_NO_RWX_PAGES)
+ 	bool rc = virtmem::prepare_jit_block(SH4_TCB, FULL_SIZE, (void**)&CodeCache, &cc_rx_offset);
+ #else
+ 	bool rc = virtmem::prepare_jit_block(SH4_TCB, FULL_SIZE, (void**)&CodeCache);
+ #endif
++#line 399
+ 	verify(rc);
+ 	// Ensure the pointer returned is non-null
+ 	verify(CodeCache != nullptr);
 diff --git a/core/hw/sh4/modules/tmu.cpp b/core/hw/sh4/modules/tmu.cpp
-index 04e103d..f1a6d98 100644
+index 04e103d..dc5bd2b 100644
 --- a/core/hw/sh4/modules/tmu.cpp
 +++ b/core/hw/sh4/modules/tmu.cpp
-@@ -20,8 +20,10 @@ static constexpr InterruptID tmu_intID[3] = { sh4_TMU0_TUNI0, sh4_TMU1_TUNI1, sh
+@@ -1,3 +1,4 @@
++// Modified by deaconblue5 for GunRun, December 2026.
+ /*
+ 	Lovely timers, its amazing how many times this module was bugged
+ */
+@@ -20,8 +21,10 @@ static constexpr InterruptID tmu_intID[3] = { sh4_TMU0_TUNI0, sh4_TMU1_TUNI1, sh
  int tmu_sched[3];
  static s64 tmu_ch_base[3];
  
@@ -1063,10 +1244,11 @@ index 04e103d..f1a6d98 100644
  
  static s64 read_TMU_TCNTch(u32 ch) {
 diff --git a/core/imgread/chd.cpp b/core/imgread/chd.cpp
-index f9af161..af0d2b6 100644
+index f9af161..209c5b3 100644
 --- a/core/imgread/chd.cpp
 +++ b/core/imgread/chd.cpp
-@@ -1,304 +1,10 @@
+@@ -1,304 +1,11 @@
++// Modified by deaconblue5 for GunRun, December 2026.
  #include "common.h"
 -#include "stdclass.h"
 -#include "oslib/storage.h"
@@ -1380,10 +1562,10 @@ index f9af161..af0d2b6 100644
 +chd_error chd_read(chd_file *, UINT32, void *) { return CHDERR_UNSUPPORTED_FORMAT; }
  }
 diff --git a/core/input/dreampotato.cpp b/core/input/dreampotato.cpp
-index 98eede9..826fdab 100644
+index 98eede9..7abf139 100644
 --- a/core/input/dreampotato.cpp
 +++ b/core/input/dreampotato.cpp
-@@ -1,236 +1,4 @@
+@@ -1,236 +1,5 @@
 -/*
 -	This file is part of Flycast.
 -
@@ -1400,6 +1582,7 @@ index 98eede9..826fdab 100644
 -    You should have received a copy of the GNU General Public License
 -    along with Flycast.  If not, see <https://www.gnu.org/licenses/>.
 - */
++// Modified by deaconblue5 for GunRun, December 2026.
  #include "types.h"
 -#include <asio.hpp> // Must be included first to avoid winsock issues on Windows
  #include "dreampotato.h"
@@ -1623,10 +1806,10 @@ index 98eede9..826fdab 100644
 +// MS6: asio not available
 +namespace dreampotato { void update() {} void term() {} }
 diff --git a/core/network/dcnet.cpp b/core/network/dcnet.cpp
-index f33762b..1e61112 100644
+index f33762b..9dac4bd 100644
 --- a/core/network/dcnet.cpp
 +++ b/core/network/dcnet.cpp
-@@ -1,815 +1,11 @@
+@@ -1,815 +1,12 @@
 -/*
 -	Copyright 2025 flyinghead
 -
@@ -1645,6 +1828,7 @@ index f33762b..1e61112 100644
 -    You should have received a copy of the GNU General Public License
 -    along with Flycast.  If not, see <https://www.gnu.org/licenses/>.
 - */
++// Modified by deaconblue5 for GunRun, December 2026.
  #include "types.h"
 -#include <asio.hpp>
 -#include "netservice.h"
@@ -2452,10 +2636,10 @@ index f33762b..1e61112 100644
 +void DCNetService::receiveEthFrame(const u8 *, u32) {}
  }
 diff --git a/core/network/picoppp.cpp b/core/network/picoppp.cpp
-index 52cfc91..ff081e5 100644
+index 52cfc91..0720728 100644
 --- a/core/network/picoppp.cpp
 +++ b/core/network/picoppp.cpp
-@@ -1,1541 +1,18 @@
+@@ -1,1541 +1,19 @@
 -/*
 -	Copyright 2024 flyinghead
 -
@@ -2479,6 +2663,7 @@ index 52cfc91..ff081e5 100644
 -#include <ws2tcpip.h>
 -#endif
 -
++// Modified by deaconblue5 for GunRun, December 2026.
  #include "types.h"
 -
 -//#define BBA_PCAPNG_DUMP
@@ -4012,10 +4197,10 @@ index 52cfc91..ff081e5 100644
  }
 -
 diff --git a/core/oslib/i18n.cpp b/core/oslib/i18n.cpp
-index 4cfa487..0c09e01 100644
+index 4cfa487..b9d26e4 100644
 --- a/core/oslib/i18n.cpp
 +++ b/core/oslib/i18n.cpp
-@@ -1,268 +1,12 @@
+@@ -1,268 +1,13 @@
 -/*
 -	Copyright 2025 flyinghead
 -
@@ -4034,6 +4219,7 @@ index 4cfa487..0c09e01 100644
 -    You should have received a copy of the GNU General Public License
 -    along with Flycast.  If not, see <https://www.gnu.org/licenses/>.
 - */
++// Modified by deaconblue5 for GunRun, December 2026.
 +// MS6: tinygettext is not available; untranslated strings.
  #include "i18n.h"
 -#include "resources.h"
@@ -4293,15 +4479,16 @@ index 4cfa487..0c09e01 100644
 +const char *translatePlural(const char *msg, const char *msgPlural, int num) { return num == 1 ? msg : msgPlural; }
  }
 diff --git a/core/rend/gles/gles.cpp b/core/rend/gles/gles.cpp
-index aaecb6c..5c0e763 100644
+index aaecb6c..b975a0e 100644
 --- a/core/rend/gles/gles.cpp
 +++ b/core/rend/gles/gles.cpp
-@@ -1,3 +1,4 @@
+@@ -1,3 +1,5 @@
++// Modified by deaconblue5 for GunRun, December 2026.
 +#include "../ms6/core/ms6_half.h"
  #include "glcache.h"
  #include "gles.h"
  #include "quad.h"
-@@ -1059,11 +1060,14 @@ void OpenGLRenderer::drawOSD()
+@@ -1059,11 +1061,14 @@ void OpenGLRenderer::drawOSD()
  #endif
  }
  
@@ -4316,7 +4503,7 @@ index aaecb6c..5c0e763 100644
  	if (resetTextureCache) {
  		TexCache.Clear();
  		resetTextureCache = false;
-@@ -1319,7 +1323,33 @@ void OpenGLRenderer::Term()
+@@ -1319,7 +1324,33 @@ void OpenGLRenderer::Term()
  
  bool OpenGLRenderer::Render()
  {
@@ -4351,10 +4538,17 @@ index aaecb6c..5c0e763 100644
  	if (gl.rendContext->isRTT) {
  		restoreCurrentFramebuffer();
 diff --git a/core/rend/transform_matrix.cpp b/core/rend/transform_matrix.cpp
-index 847cbd3..8597480 100644
+index 847cbd3..497155d 100644
 --- a/core/rend/transform_matrix.cpp
 +++ b/core/rend/transform_matrix.cpp
-@@ -18,6 +18,7 @@
+@@ -1,5 +1,6 @@
+ /*
+ 	Copyright 2026 flyinghead
++	Modified by deaconblue5 for GunRun, December 2026.
+ 
+ 	This file is part of Flycast.
+ 
+@@ -18,6 +19,7 @@
  */
  #define GLM_FORCE_SWIZZLE 1
  #include "transform_matrix.h"
@@ -4362,7 +4556,7 @@ index 847cbd3..8597480 100644
  #include <glm/gtx/transform.hpp>
  
  static void getTAViewport(const rend_context& rendCtx, int& width, int& height) {
-@@ -108,8 +109,8 @@ void TransformMatrix::CalcMatrices(const rend_context *renderingContext, int wid
+@@ -108,8 +110,8 @@ void TransformMatrix::CalcMatrices(const rend_context *renderingContext, int wid
  			widescreenShift = 1.f - dcViewport.x / dcViewport.y * renderViewport.y / renderViewport.x;
  			if (config::SuperWidescreen)
  				dcViewport.x *= (float)settings.display.width / settings.display.height / 4.f * 3.f;
@@ -4373,7 +4567,7 @@ index 847cbd3..8597480 100644
  		}
  		else {
  			widescreenShift = 0;
-@@ -269,7 +270,7 @@ void getScaledFramebufferSize(const rend_context& rendCtx, int& width, int& heig
+@@ -269,7 +271,7 @@ void getScaledFramebufferSize(const rend_context& rendCtx, int& width, int& heig
  				if (config::SuperWidescreen)
  					w *= (float)settings.display.width / settings.display.height / 4.f * 3.f;
  				else
@@ -4382,7 +4576,7 @@ index 847cbd3..8597480 100644
  			}
  			if (!config::Rotate90)
  				w = std::round(w / 2.f) * 2.f;
-@@ -317,7 +318,7 @@ float getOutputFramebufferAspectRatio()
+@@ -317,7 +319,7 @@ float getOutputFramebufferAspectRatio()
  			if (config::SuperWidescreen)
  				aspectRatio = (float)settings.display.width / settings.display.height;
  			else
@@ -4392,10 +4586,17 @@ index 847cbd3..8597480 100644
  		else
  		{
 diff --git a/core/ui/gui.cpp b/core/ui/gui.cpp
-index c5b404f..5205e9f 100644
+index c5b404f..d0d741d 100644
 --- a/core/ui/gui.cpp
 +++ b/core/ui/gui.cpp
-@@ -512,6 +512,15 @@ static void getScreenshot(std::vector<u8>& data, int width = 0)
+@@ -1,5 +1,6 @@
+ /*
+ 	Copyright 2019 flyinghead
++	Modified by deaconblue5 for GunRun, December 2026.
+ 
+ 	This file is part of Flycast.
+ 
+@@ -512,6 +513,15 @@ static void getScreenshot(std::vector<u8>& data, int width = 0)
  	stbi_write_png_to_func(appendVectorData, &data, width, height, 3, &rawData[0], 0);
  }
  
@@ -4412,10 +4613,15 @@ index c5b404f..5205e9f 100644
  {
  	// TODO save state async: png compression, savestate file compression/write
 diff --git a/core/ui/vnba/vnba_menu_flycast.cpp b/core/ui/vnba/vnba_menu_flycast.cpp
-index aae2e36..6c2287b 100644
+index aae2e36..cdbb442 100644
 --- a/core/ui/vnba/vnba_menu_flycast.cpp
 +++ b/core/ui/vnba/vnba_menu_flycast.cpp
-@@ -17,6 +17,9 @@
+@@ -1,3 +1,4 @@
++// Modified by deaconblue5 for GunRun, December 2026.
+ // DOLPHIN BLUE - RECOMP: menu host for the current program (Flycast front end).
+ // Supplies the menu's values from Flycast's settings, carries out its actions, reads the keys
+ // from ImGui and shows the menu canvas as an ImGui texture.
+@@ -17,6 +18,9 @@
  #include "hw/sh4/aot/aot_boot.h"
  #include "oslib/i18n.h"
  #include <cmath>
@@ -4425,7 +4631,7 @@ index aae2e36..6c2287b 100644
  #include <vector>
  
  void gui_vnba_savestate();
-@@ -321,6 +324,30 @@ void vnba_menu_test_tick()	// VNBA_MENU_AT=<frames>: open the pause menu once (t
+@@ -321,6 +325,30 @@ void vnba_menu_test_tick()	// VNBA_MENU_AT=<frames>: open the pause menu once (t
  {
  	static int frames;
  	if (gui_state != GuiState::Closed) return;	// count game frames only
@@ -4457,10 +4663,15 @@ index aae2e36..6c2287b 100644
  	if (at > 0 && ++frames == at)
  		gui_open_settings();
 diff --git a/shell/libretro/libretro.cpp b/shell/libretro/libretro.cpp
-index a75be4e..c9317f2 100644
+index a75be4e..08cc1c6 100644
 --- a/shell/libretro/libretro.cpp
 +++ b/shell/libretro/libretro.cpp
-@@ -1370,6 +1370,13 @@ void retro_reset()
+@@ -1,3 +1,4 @@
++// Modified by deaconblue5 for GunRun, December 2026.
+ /*
+     This file is part of Flycast.
+ 
+@@ -1370,6 +1371,13 @@ void retro_reset()
  {
  	std::lock_guard<std::mutex> lock(mtx_serialization);
  
@@ -4474,7 +4685,7 @@ index a75be4e..c9317f2 100644
  	emu.unloadGame();
  
  	config::ScreenStretching = 100;
-@@ -2450,6 +2457,8 @@ bool retro_load_game_special(unsigned game_type, const struct retro_game_info *i
+@@ -2450,6 +2458,8 @@ bool retro_load_game_special(unsigned game_type, const struct retro_game_info *i
  void retro_unload_game()
  {
  	INFO_LOG(COMMON, "Flycast unloading game");
@@ -4483,7 +4694,7 @@ index a75be4e..c9317f2 100644
  	emu.unloadGame();
  	dreampotato::term();
  	game_data.clear();
-@@ -2532,6 +2541,8 @@ bool retro_unserialize(const void * data, size_t size)
+@@ -2532,6 +2542,8 @@ bool retro_unserialize(const void * data, size_t size)
  	try {
  		Deserializer deser(data, size);
  		emu.loadstate(deser);
@@ -4492,22 +4703,38 @@ index a75be4e..c9317f2 100644
  	    retro_audio_flush_buffer();
  		if (!first_run)
  			emu.start();
+diff --git a/shell/libretro/libretro.osx.def b/shell/libretro/libretro.osx.def
+index 53a556a..b125ed0 100644
+--- a/shell/libretro/libretro.osx.def
++++ b/shell/libretro/libretro.osx.def
+@@ -1,3 +1,4 @@
++# Modified by deaconblue5 for GunRun, December 2026.
+ #LIBRARY "libretro"
+ #EXPORTS
+ _retro_set_environment
+@@ -25,3 +26,4 @@ _retro_unload_game
+ _retro_get_region
+ _retro_get_memory_data
+ _retro_get_memory_size
++_ms6_*
 diff --git a/shell/libretro/link.T b/shell/libretro/link.T
-index 9e82b5d..df1b80e 100644
+index 9e82b5d..0c34547 100644
 --- a/shell/libretro/link.T
 +++ b/shell/libretro/link.T
-@@ -1,4 +1,4 @@
+@@ -1,4 +1,5 @@
++/* Modified by deaconblue5 for GunRun, December 2026. */
  {
 -   global: retro_*;
 +   global: retro_*; ms6_*;
     local: *;
  };
 diff --git a/vnba/builder/Makefile b/vnba/builder/Makefile
-index 9ebec84..c02a866 100644
+index 9ebec84..d36972d 100644
 --- a/vnba/builder/Makefile
 +++ b/vnba/builder/Makefile
-@@ -1,10 +1,10 @@
+@@ -1,10 +1,11 @@
 -# Builds dblue_game.dll (the recompiled game code) from the sources generated from YOUR ROM.
++# Modified by deaconblue5 for GunRun, December 2026.
 +# Builds ms6_game.dll (the recompiled game code) from the sources generated from YOUR ROM.
  # Used by build_game.ps1; needs llvm-mingw (downloaded automatically by the script).
  CXX = x86_64-w64-mingw32-clang++
@@ -4520,10 +4747,15 @@ index 9ebec84..c02a866 100644
  vpath %.cpp gen sdk/core/hw/sh4/aot
  
 diff --git a/vnba/tools/mingw-toolchain.cmake b/vnba/tools/mingw-toolchain.cmake
-index eda6224..5505db3 100644
+index eda6224..292c90c 100644
 --- a/vnba/tools/mingw-toolchain.cmake
 +++ b/vnba/tools/mingw-toolchain.cmake
-@@ -5,9 +5,9 @@ if(DEFINED ENV{LLVM_MINGW})
+@@ -1,3 +1,4 @@
++# Modified by deaconblue5 for GunRun, December 2026.
+ set(CMAKE_SYSTEM_NAME Windows)
+ set(CMAKE_SYSTEM_PROCESSOR x86_64)
+ if(DEFINED ENV{LLVM_MINGW})
+@@ -5,9 +6,9 @@ if(DEFINED ENV{LLVM_MINGW})
  else()
  	set(TC /opt/llvm-mingw-20251104-ucrt-ubuntu-22.04-x86_64)
  endif()

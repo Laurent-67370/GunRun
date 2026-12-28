@@ -18,6 +18,7 @@ LIB = slugbuild.S / 'lib'
 PRIVATE = slugbuild.P
 EXPECTED = PRIVATE / 'expected.txt'
 LINUX = slugbuild.LINUX
+MAC = slugbuild.MAC
 
 GAMES = ('mslug', 'mslug2', 'mslug3', 'mslug4', 'mslug5', 'mslug6', 'mslugx', 'mslugxx')
 
@@ -100,7 +101,7 @@ def make_sources(folder):
     folder.mkdir(parents=True, exist_ok=True)
 
     def write(name, text):
-        (folder / name).write_text(text, 'utf8', newline='\n')
+        (folder / name).write_bytes(text.encode())
 
     def config(game):
         return (HERE / f'games/{game}/game.cfg').read_text('utf8')
@@ -146,7 +147,7 @@ def build_launcher():
         text_define('LAUNCHER_GAME_NAME', 'GunRun'),
         text_define('LAUNCHER_HOME_ENV', 'SLUG_LAUNCHER_HOME'),
         text_define('LAUNCHER_OLD_NAME', 'Slug Launcher'),
-        text_define('LAUNCHER_PROGRAM', 'gunrun' if LINUX else 'GunRun.exe'),
+        text_define('LAUNCHER_PROGRAM', 'gunrun' if LINUX else 'GunRun' if MAC else 'GunRun.exe'),
         text_define('LAUNCHER_UPDATE_REPO', 'deaconblue5/GunRun'),
         text_define('LAUNCHER_VERSION', version),
         *BASE,
@@ -162,6 +163,10 @@ def build_launcher():
     own = [build.cc(f'launcher/{name}.cpp', flags) for name in sources]
     own.append(build.cc(made / 'fonts.cpp', flags))
 
+    if MAC:
+        return build.link([
+            *OPTIMIZE, *own, imgui, config, machine, no_game, archive, slugbuild.SDL3 / 'lib/libSDL3.0.dylib', '-lz',
+        ])
     if LINUX:
         return build.link([
             *OPTIMIZE, *own, imgui, '-Wl,--start-group', config, machine, no_game, archive, '-Wl,--end-group',
@@ -180,10 +185,12 @@ def build_launcher():
 def build_starter():
     build = slugbuild.Build('slug-go', slugbuild.OUT)
     flags = [*BASE, *COMMON, *ZLIB, *OPTIMIZE, '-std=gnu++17', *WARNINGS]
-    if LINUX:
+    if LINUX or MAC:
         flags += ['-w', f'-I{slugbuild.SDL3 / "include"}']
     own = [build.cc('launcher/' + name, flags) for name in ('slug/go.cpp', 'recomp-common/settings.cpp')]
     archive = build_archive(build)
+    if MAC:
+        return build.link([*OPTIMIZE, *own, archive, '-lz'])
     if LINUX:
         return build.link([*OPTIMIZE, *own, archive, '-lz', '-lpthread', '-ldl'])
     return build.link([

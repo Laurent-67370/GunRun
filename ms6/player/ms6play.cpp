@@ -8,10 +8,21 @@
 #include <windows.h>
 #define LIB_CORE "flycast_libretro.dll"
 #define LIB_GAME "ms6_game.dll"
+#elif defined(__APPLE__)
+#include "win_linux.h"
+#define LIB_CORE "flycast_libretro.dylib"
+#define LIB_GAME "libms6_game.dylib"
 #else
 #include "win_linux.h"
 #define LIB_CORE "flycast_libretro.so"
 #define LIB_GAME "libms6_game.so"
+#endif
+#ifdef __APPLE__
+#define GLSL "#version 150"	// (the oldest a core profile takes there)
+#define FINE SDL_WINDOW_HIGH_PIXEL_DENSITY	// (a Retina screen's own pixels, not half of them made larger)
+#else
+#define GLSL "#version 130"
+#define FINE 0
 #endif
 #include <cstdarg>
 #include <cstdio>
@@ -781,7 +792,7 @@ static bool savePng(const std::string &path, int w, int h, std::vector<unsigned 
 	if (flip)
 		for (int y = 0; y < h / 2; y++)
 			for (int x = 0; x < w * 3; x++) std::swap(px[y * w * 3 + x], px[(h - 1 - y) * w * 3 + x]);
-#ifdef __linux__	// check.sh: MS6_SUMS=file: "name whole middle", the picture's sums (middle: the 4:3 part), to compare with Windows whatever the PNG's packing
+#if defined(__linux__) || defined(__APPLE__)	// check.sh: MS6_SUMS=file: "name whole middle", the picture's sums (middle: the 4:3 part), to compare with Windows whatever the PNG's packing
 	if (static FILE *sums = getenv("MS6_SUMS") ? fopen(getenv("MS6_SUMS"), "w") : nullptr; sums) {
 		const int four = std::min(w, h * 4 / 3), left = (w - four) / 2; uLong middle = crc32(0, nullptr, 0);
 		for (int y = 0; y < h; y++) middle = crc32(middle, &px[(size_t)(y * w + left) * 3], four * 3);
@@ -824,7 +835,7 @@ static SDL_Window *remakeWindow(bool plain) {
 	if (!aside) aside = SDL_CreateWindow("", 16, 16, SDL_WINDOW_OPENGL | SDL_WINDOW_HIDDEN);
 	if (!aside || !SDL_GL_MakeCurrent(aside, c)) return window;
 	int x, y, w, h; SDL_GetWindowPosition(window, &x, &y); SDL_GetWindowSize(window, &w, &h); const SDL_WindowFlags f = SDL_GetWindowFlags(window);
-	SDL_Window *n = SDL_CreateWindow(SDL_GetWindowTitle(window), w, h, (plain ? 0 : SDL_WINDOW_OPENGL) | SDL_WINDOW_RESIZABLE | (f & (SDL_WINDOW_HIDDEN | SDL_WINDOW_FULLSCREEN | SDL_WINDOW_MAXIMIZED)));
+	SDL_Window *n = SDL_CreateWindow(SDL_GetWindowTitle(window), w, h, (plain ? 0 : SDL_WINDOW_OPENGL) | SDL_WINDOW_RESIZABLE | FINE | (f & (SDL_WINDOW_HIDDEN | SDL_WINDOW_FULLSCREEN | SDL_WINDOW_MAXIMIZED)));
 	if (!n) fail(std::string("Window: ") + SDL_GetError());
 	if (!(f & SDL_WINDOW_FULLSCREEN)) SDL_SetWindowPosition(n, x, y);
 	SDL_DestroyWindow(window); window = n;
@@ -998,8 +1009,8 @@ static void layOver(const std::vector<uint32_t> &px, int w, int h, bool changed,
 	if (!program) {
 		L(glCreateShader); L(glShaderSource); L(glCompileShader); L(glCreateProgram); L(glAttachShader); L(glLinkProgram); L(glUseProgram); L(glActiveTexture); L(glBlendFuncSeparate); L(glDrawArrays); L(glViewport); L(glGetIntegerv);
 		L(glGetBooleanv); L(glGenVertexArrays); L(glBindVertexArray); L(glTexParameteri); L(glBindSampler);
-		static const char *const V = "#version 130\nout vec2 at; void main() { at = vec2(gl_VertexID & 1, gl_VertexID >> 1); gl_Position = vec4(at.x * 2.0 - 1.0, 1.0 - at.y * 2.0, 0.0, 1.0); }";
-		static const char *const F = "#version 130\nin vec2 at; out vec4 c; uniform sampler2D t; void main() { c = texture(t, at); }";
+		static const char *const V = GLSL "\nout vec2 at; void main() { at = vec2(gl_VertexID & 1, gl_VertexID >> 1); gl_Position = vec4(at.x * 2.0 - 1.0, 1.0 - at.y * 2.0, 0.0, 1.0); }";
+		static const char *const F = GLSL "\nin vec2 at; out vec4 c; uniform sampler2D t; void main() { c = texture(t, at); }";
 		program = p_glCreateProgram();
 		for (auto &s : {std::pair(0x8B31u, V), std::pair(0x8B30u, F)}) { const unsigned o = p_glCreateShader(s.first); p_glShaderSource(o, 1, &s.second, nullptr); p_glCompileShader(o); p_glAttachShader(program, o); }
 		p_glLinkProgram(program); p_glGenTextures(1, &tex); p_glGenVertexArrays(1, &array); changed = true;
@@ -1027,8 +1038,8 @@ static unsigned look() {
 	if (!program) {
 		L(glCreateShader); L(glShaderSource); L(glCompileShader); L(glCreateProgram); L(glAttachShader); L(glLinkProgram); L(glUseProgram); L(glActiveTexture); L(glDrawArrays); L(glViewport);
 		L(glGetBooleanv); L(glGenVertexArrays); L(glBindVertexArray); L(glTexParameteri); L(glBindSampler); L(glGetFramebufferAttachmentParameteriv);
-		static const char *const V = "#version 130\nvoid main() { gl_Position = vec4((gl_VertexID & 1) * 2.0 - 1.0, 1.0 - (gl_VertexID >> 1) * 2.0, 0.0, 1.0); }";
-		static const char *const F = "#version 130\nout vec4 c; uniform sampler2D t; void main() { vec3 p = texelFetch(t, ivec2(gl_FragCoord.xy), 0).rgb * (255.0 / 192.0); c = vec4(p - 0.25 * max(max(p.r, max(p.g, p.b)) - 1.0, 0.0), 1.0); }";
+		static const char *const V = GLSL "\nvoid main() { gl_Position = vec4((gl_VertexID & 1) * 2.0 - 1.0, 1.0 - (gl_VertexID >> 1) * 2.0, 0.0, 1.0); }";
+		static const char *const F = GLSL "\nout vec4 c; uniform sampler2D t; void main() { vec3 p = texelFetch(t, ivec2(gl_FragCoord.xy), 0).rgb * (255.0 / 192.0); c = vec4(p - 0.25 * max(max(p.r, max(p.g, p.b)) - 1.0, 0.0), 1.0); }";
 		program = p_glCreateProgram();
 		for (auto &s : {std::pair(0x8B31u, V), std::pair(0x8B30u, F)}) { const unsigned o = p_glCreateShader(s.first); p_glShaderSource(o, 1, &s.second, nullptr); p_glCompileShader(o); p_glAttachShader(program, o); }
 		p_glLinkProgram(program); p_glGenVertexArrays(1, &array);
@@ -1331,10 +1342,14 @@ int main(int argc, char **argv) {
 		else if (a == "--nopace") pace = false;
 		else { fprintf(stderr, "%s", USAGE); return a == "--help" ? 0 : 1; }
 	}
-#ifdef __linux__
+#if defined(__linux__) || defined(__APPLE__)
 	if (getenv("MS6_VISIBLE") && !getenv("SLUG_QUIET")) hidden = false;	// check.sh: a run of --frames pictures as it is played, in a window with sound
 #endif
+#ifdef __APPLE__
+	const std::string exeDir = programFolder();
+#else
 	const std::string exeDir = slashes(SDL_GetBasePath() ? SDL_GetBasePath() : "./");
+#endif
 	if (roms.empty()) roms = exeDir + "roms";
 	roms = slashes(roms);
 	const std::string zip = roms + "/mslug6.zip";
@@ -1368,13 +1383,18 @@ int main(int argc, char **argv) {
 	SDL_GL_SetAttribute(SDL_GL_DEPTH_SIZE, 24);
 	SDL_GL_SetAttribute(SDL_GL_STENCIL_SIZE, 8);
 	SDL_GL_SetAttribute(SDL_GL_DOUBLEBUFFER, 1);
+#ifdef __APPLE__	// (macOS has OpenGL 2.1, or 3.2 and later only as a core profile: it then gives its newest, 4.1)
+	SDL_GL_SetAttribute(SDL_GL_CONTEXT_PROFILE_MASK, SDL_GL_CONTEXT_PROFILE_CORE);
+	SDL_GL_SetAttribute(SDL_GL_CONTEXT_MAJOR_VERSION, 3); SDL_GL_SetAttribute(SDL_GL_CONTEXT_MINOR_VERSION, 2);
+	SDL_GL_SetAttribute(SDL_GL_CONTEXT_FLAGS, SDL_GL_CONTEXT_FORWARD_COMPATIBLE_FLAG);
+#endif
 	window = SDL_CreateWindow("Metal Slug 6 (recomp)", wide && !ten ? 1281 : 1280, ten ? 800 : wide ? 720 : 960,
-			SDL_WINDOW_OPENGL | SDL_WINDOW_RESIZABLE | (hidden ? SDL_WINDOW_HIDDEN : 0) | (fullscreen && !hidden ? SDL_WINDOW_FULLSCREEN : 0));
+			SDL_WINDOW_OPENGL | SDL_WINDOW_RESIZABLE | FINE | (hidden ? SDL_WINDOW_HIDDEN : 0) | (fullscreen && !hidden ? SDL_WINDOW_FULLSCREEN : 0));
 	if (!window || !SDL_GL_CreateContext(window)) fail(std::string("Window/OpenGL: ") + SDL_GetError());
 	SDL_GL_SetSwapInterval(vsync && !hidden ? 1 : 0);
 	if (!hidden) SDL_HideCursor();
 	loadGl();
-#ifdef __linux__	// (for the short log every normal start leaves)
+#if defined(__linux__) || defined(__APPLE__)	// (for the short log every normal start leaves)
 	if (const auto ask = (const unsigned char *(*)(unsigned))SDL_GL_GetProcAddress("glGetString")) {
 		const char *by = SDL_GetCurrentVideoDriver(); const unsigned char *card = ask(0x1F01); // GL_RENDERER
 		fprintf(stderr, "screen: by %s, OpenGL %s\n", by ? by : "?", card ? (const char *)card : "?");

@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // Copyright (C) 2026 Tommy McLeroy. Part of recomp-common: https://github.com/tmcleroy/recomp-common
+// Modified by deaconblue5 for GunRun, December 2026.
 // The launcher's and the in-game menu's words in Spanish (i18n.h): each English text, then what it is in Spanish.
 // Include i18n.h, not this. A text left out stays in English; {} in a text is filled in (Format), {1} {2} by place.
 #pragma once

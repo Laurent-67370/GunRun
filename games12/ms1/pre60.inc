@@ -65,7 +65,7 @@ static void end60(uint32_t *last);
 static void mark60(int line, int k);
 static void outer60(uint32_t *row, int line, int n);
 // Pieces that have just left the picture, for the halfway one.
-__attribute__((section(".p60"))) static int outs60 = 0;
+STAYS60 static int outs60 = 0;
 #define outer60(row, line, n)                                                                                          \
     do {                                                                                                               \
         if (in60 && outs60) outer60(row, line, n);                                                                     \

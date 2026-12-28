@@ -337,7 +337,11 @@ struct VulkanHdr::Impl {
 };
 
 VulkanHdr::VulkanHdr(const VulkanDevice* device, VkDescriptorSetLayout image_layout) : impl_(std::make_unique<Impl>(device, image_layout)) {
+#ifdef __APPLE__
+  Report(std::string("screen: by Metal, Vulkan ") + device->properties().deviceName);
+#else
   Report(std::string("screen: by x11, Vulkan ") + device->properties().deviceName);  // (main_posix.cpp asks GTK for x11, under Wayland too)
+#endif
 }
 VulkanHdr::~VulkanHdr() { g_shown = false; }
 bool VulkanHdr::IsOpen() const { return impl_->open; }
@@ -347,6 +351,14 @@ VkImage VulkanHdr::picture() const { return impl_->pictures[0].image; }
 
 bool VulkanHdr::Wanted(VkSurfaceKHR surface) {
   Impl& m = *impl_;
+#ifdef __APPLE__
+  // MoltenVK offers HDR10 whatever the screen is, so nobody here knows yet if it would look right: as in the other games, not on a Mac
+  if (m.on != REXCVAR_GET(hdr)) {
+    m.on = REXCVAR_GET(hdr);
+    Say(m.on ? "HDR doesn't work on a Mac yet. The picture stays the normal one." : "");
+  }
+  return false;
+#endif
   const bool on = REXCVAR_GET(hdr);
   static int before = -1;  // for the check's lines: what the setting was
   if (before != int(on)) {
@@ -379,6 +391,9 @@ bool VulkanHdr::Wanted(VkSurfaceKHR surface) {
 bool VulkanHdr::Pick(VkPhysicalDevice card, const std::vector<VkSurfaceFormatKHR>& formats, VkSurfaceFormatKHR& format) {
   Impl& m = *impl_;
   m.picked = false;
+#ifdef __APPLE__
+  return false;  // (see Wanted)
+#endif
   if (!REXCVAR_GET(hdr) || (m.on && m.broken)) return false;
   m.on = true;
   if (!m.told) {  // (once, for the check on a Deck: who could offer it, and what is offered)

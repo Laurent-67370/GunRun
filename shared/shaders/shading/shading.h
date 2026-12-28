@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // Copyright (C) 2026 Tommy McLeroy. Part of neogecomp; from cps2recomp's port/shading.h.
+// Modified by deaconblue5 for GunRun, December 2026.
 //
 // Shaders: the picture drawn through a RetroArch shader preset (a .slangp: CRT, scanlines, xBRZ, ScaleFX and the
 // rest), by librashader (https://github.com/SnowflakePowered/librashader), through OpenGL. librashader is a library

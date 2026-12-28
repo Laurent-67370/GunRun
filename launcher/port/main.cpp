@@ -2,6 +2,7 @@
 #include "../machine/warm.h"
 // SPDX-License-Identifier: GPL-3.0-only
 // Copyright (C) 2026 Tommy McLeroy. Part of neogecomp.
+// Modified by deaconblue5 for GunRun, December 2026.
 // The game in a window: the board's picture each frame, the keyboard and gamepads as the cabinet's controls.
 // What is the board's own way (its picture, its training tools' memory, its battery RAM and sound) is in
 // port/hw_neogeo.h. The picture is the GPU renderer's (port/gpu_neo.h); --software shows the software renderer's

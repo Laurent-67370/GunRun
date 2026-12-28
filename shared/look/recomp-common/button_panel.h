@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // Copyright (C) 2026 Tommy McLeroy. Part of recomp-common: https://github.com/tmcleroy/recomp-common
+// Modified by deaconblue5 for GunRun, December 2026.
 //
 // "Set up buttons" in the game, at any time from its menu: an arcade panel drawn as the menu draws (arrow keys for the
 // lever, two rows of three buttons LP MP HP over LK MK HK, Coin and Start) over the stopped game, one lit at a time, and the player presses whatever button on

@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // Copyright (C) 2026 Tommy McLeroy. Part of recomp-common: https://github.com/tmcleroy/recomp-common
+// Modified by deaconblue5 for GunRun, December 2026.
 // Which of a gamepad's buttons open the in-game menu: the player's choice on the launcher's Controllers page, kept in
 // launcher.ini ([launcher] menu_button) and given to the games it starts in RECOMP_MENU_BUTTON, as the language is.
 //

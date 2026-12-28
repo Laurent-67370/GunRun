@@ -1,3 +1,4 @@
+/* From neogeorecomp by sp00nznet and Danilo P. da Silva's version of it (MIT). Modified by deaconblue5 for GunRun, December 2026. */
 /*
  * window_sdl.c — the SDL2 window: presentation, sound, keyboard, gamepads,
  * frame pacing, and the pause menu with the player's settings.
@@ -174,7 +175,7 @@ static void lay(
 // it.
 static void display_draw(const SDL_Rect *at, int ow, int oh, int menu) {
     int w = 0, h = 0, changed = 0;
-    const uint32_t *px = menu ? NULL : display_words(ng_screen_w == 320 ? 304 : ng_screen_w, &w, &h, &changed);
+    const uint32_t *px = menu ? NULL : display_words(display_width(), &w, &h, &changed);
     lay(&s_words_tex, &s_words_w, &s_words_h, px, w, h, changed, at);
     px = display_layer(at, ow, oh, menu, &changed);
     lay(&s_layer_tex, &s_layer_w, &s_layer_h, px, ow, oh, changed, NULL);

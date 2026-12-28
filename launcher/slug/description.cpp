@@ -59,7 +59,7 @@ const std::vector<uint32_t> kNeogeo = {0x9036d879, 0xc2ea0cfd, 0x94416d67, 0x5a8
 // GunRun's own roms folder
 fs::path RomsFolder() {
     const char *base = SDL_GetBasePath();
-    return recomp::InstallFolder(fs::u8path(base ? base : "")) / "roms";
+    return recomp::RomsBeside(fs::u8path(base ? base : ""), "GunRun");
 }
 
 // neogeo.zip (or .7z) in the first of the folders that has it. One that is complete comes before one that isn't.

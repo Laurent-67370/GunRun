@@ -1,3 +1,4 @@
+/* From neogeorecomp by sp00nznet and Danilo P. da Silva's version of it (MIT). Modified by deaconblue5 for GunRun, December 2026. */
 /*
  * window_sdl.c — the SDL2 window: presentation, sound, keyboard, gamepads,
  * frame pacing, and the pause menu with the player's settings.

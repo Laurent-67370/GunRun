@@ -1,3 +1,4 @@
+// From neogecomp by Tommy McLeroy (GPL-3.0). Modified by deaconblue5 for GunRun, December 2026.
 #include <algorithm>
 #include <array>
 #include <atomic>

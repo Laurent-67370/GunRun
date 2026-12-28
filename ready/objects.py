@@ -41,7 +41,7 @@ class Set:
             b=B.Build(self.name+'-'+k,B.OUT/'ready');o=[]
             for m,s,f in todo:
                 if not lib and late():left+=1;continue
-                o.append(resource(s,b.obj/m) if s.suffix=='.rc' else b.cc(s,[*f,*Q],m))
+                steps,wraps=B.X.ready(self.name,m) if B.MAC else ((),None);o.append(resource(s,b.obj/m) if s.suffix=='.rc' else b.cc(s,[*f,*Q],m,steps,wraps))
             b.wait();n['read'].update({q:sha(q) for q in sorted({name(x) for x in b.read}) if q[:4] in('src/','own/')})
             if lib:o=[b.lib(lib,o)]
             for x in o:os.replace(x,self.dir/x.name)
@@ -53,7 +53,7 @@ def engine(*defines,o='-O3',extra=(),before=(),std=True,warn=()):return ['-DNEOG
 def neogecomp():
     t=Set('neogecomp');port=['-DNEOGECOMP_INTERPRETED_BUILD=1','-DRECOMP_MENU_BUTTON_DEFAULT="guide"','-DRECOMP_VERSION="0.4.0-beta.1"'];x=inc(B.SDL3/'include',N/'third_party',L/'faac/include',L/'switchres')
     t.add([N/f'port/{f}.cpp' for f in 'match_replay user_cheats scene video_record crash_log gpu_base gpu_neo netplay touch soundtrack'.split()]+[N/f'recomp-common/{f}.cpp' for f in('launcher/src/online','launcher/src/run_program','arcade_screen')],engine(*port,extra=x))
-    t.add([N/'port/decoders.cpp'],engine(*port,extra=x,warn=['-w']));B.LINUX or t.add([H/'345/icon.rc'],[])
+    t.add([N/'port/decoders.cpp'],engine(*port,extra=x,warn=['-w']));B.LINUX or B.MAC or t.add([H/'345/icon.rc'],[])
     t.add([N/'games/mslug3/src/game.cpp',*[N/f'runtime/{f}.cpp' for f in 'features board_settings fight beat shmup runngun sports'.split()],N/'recomp-common/settings.cpp'],engine(),'neogecomp_game')
     t.add([N/'runtime/romset.cpp',*[N/f'machine/{f}.cpp' for f in 'm68k neogeo neogeo_cart neogeo_video neogeo_sound soundtrack z80'.split()]],engine(),'neogecomp_machine');t.add([N/f'third_party/{f}.cpp' for f in('ymfm_opn','ymfm_ssg','ymfm_adpcm')],engine(warn=['-w']),'neogecomp_machine');t.add([N/'runtime/recomp68k.cpp',N/'runtime/recomp_z80.cpp'],engine(),'neogecomp_machine')
     t.add([N/f'runtime/{f}.cpp' for f in('no_blocks68k','no_bios68k','no_z80_blocks')],engine(),'neogecomp_gen')
@@ -63,7 +63,7 @@ def neogecomp():
     t.add([N/f'recomp-common/lzma/{f}.c' for f in '7zAlloc 7zArcIn 7zBuf 7zCrc 7zCrcOpt 7zDec 7zStream Bcj2 Bra Bra86 BraIA64 CpuArch Delta Lzma2Dec LzmaDec Ppmd7 Ppmd7Dec'.split()],a([]),'recomp_archive')
     t.add([N/'port/encoders.c',N/'port/encoders_mp4.c',*[L/f'faac/libfaac/{f}.c' for f in 'bitstream blockswitch channels cpu_compute faac fft filtbank frame huff2 huffdata quantize ratecontrol resample sbr sbr_analysis sbr_bitstream sbr_tables stereo tns util'.split()]],
         ['-DH264E_SVC_API=0','-DH264E_VUI_BT709=1','-DNDEBUG','-DNEOGECOMP_68K',*inc(N/'third_party',L/'faac/include',L/'faac/libfaac'),'-O3','-DNDEBUG','-w','-include',N/'port/faac_config.h'],'video_encoders')
-    if not B.LINUX:t.add([L/f'switchres/{f}.cpp' for f in 'monitor modeline switchres display custom_video log edid switchres_wrapper display_windows custom_video_ati_family custom_video_ati custom_video_adl custom_video_pstrip resync_windows'.split()],['-DNEOGECOMP_68K','-DSR_WIN32_STATIC','-O3','-DNDEBUG','-std=gnu++20','-w'],'switchres')
+    if not(B.LINUX or B.MAC):t.add([L/f'switchres/{f}.cpp' for f in 'monitor modeline switchres display custom_video log edid switchres_wrapper display_windows custom_video_ati_family custom_video_ati custom_video_adl custom_video_pstrip resync_windows'.split()],['-DNEOGECOMP_68K','-DSR_WIN32_STATIC','-O3','-DNDEBUG','-std=gnu++20','-w'],'switchres')
     return t
 MU='-DMUSASHI_CNF="ng_musashi_conf.h"'
 def kit(n):K=L/f'toolkit{n}';return K,L/f'toolkit{n}-gen',K/'ext/musashi'

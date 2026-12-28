@@ -6,6 +6,10 @@
 #include <sys/types.h>
 #include <sys/wait.h>
 #include <unistd.h>
+#ifdef __APPLE__
+#include <crt_externs.h>
+#include <sys/sysctl.h>
+#endif
 
 #include <algorithm>
 #include <cerrno>
@@ -19,9 +23,10 @@
 #include <thread>
 #include <vector>
 
+#include <rex/filesystem.h>
 #include <rex/runtime.h>
 
-namespace rex::ui { bool KeyHeld(int windows_key); int ScreenSize(bool height); }  // (window_gtk.cpp)
+namespace rex::ui { bool KeyHeld(int windows_key); int ScreenSize(bool height); }  // (window_gtk.cpp; on the Mac window_sdl.cpp)
 
 int GetAsyncKeyState(int key) { return rex::ui::KeyHeld(key) ? 0x8000 : 0; }
 int GetSystemMetrics(int what) { return rex::ui::ScreenSize(what == SM_CYSCREEN); }
@@ -30,6 +35,45 @@ int _putenv_s(const char* name, const char* value) { return setenv(name, value, 
 unsigned GetCurrentProcessId() { return unsigned(getpid()); }
 
 namespace {
+// This program, and the words it was started with
+std::filesystem::path Self() {
+#ifdef __APPLE__
+  return rex::filesystem::GetExecutablePath();
+#else
+  std::error_code none;
+  return std::filesystem::read_symlink("/proc/self/exe", none);
+#endif
+}
+std::vector<std::string> Words() {
+#ifdef __APPLE__
+  return {*_NSGetArgv(), *_NSGetArgv() + *_NSGetArgc()};
+#else
+  std::ifstream in("/proc/self/cmdline", std::ios::binary);
+  const std::string all((std::istreambuf_iterator<char>(in)), {});
+  std::vector<std::string> words;
+  for (size_t at = 0; at < all.size();) {
+    const size_t end = std::min(all.find('\0', at), all.size());
+    words.push_back(all.substr(at, end - at));
+    at = end + 1;
+  }
+  return words;
+#endif
+}
+// Ended, but whoever started it hasn't asked yet
+bool Zombie(int process) {
+#ifdef __APPLE__
+  int what[] = {CTL_KERN, KERN_PROC, KERN_PROC_PID, process};
+  kinfo_proc info{};
+  size_t size = sizeof(info);
+  return !sysctl(what, 4, &info, &size, nullptr, 0) && size && info.kp_proc.p_stat == SZOMB;
+#else
+  std::ifstream in("/proc/" + std::to_string(process) + "/stat");  // "pid (name) Z"
+  std::string line;
+  std::getline(in, line);
+  const size_t at = line.rfind(") ");
+  return at != line.npos && at + 2 < line.size() && line[at + 2] == 'Z';
+#endif
+}
 // Starts a program that lives on by itself (its parent is gone at once: nobody has to wait for it)
 bool Start(std::vector<std::string> words) {
   std::vector<char*> argv;
@@ -56,17 +100,9 @@ void Put(const std::filesystem::path& from, wchar_t* to, unsigned size) {
 
 const wchar_t* GetCommandLineW() { return L""; }
 bool CreateProcessW(const wchar_t*, wchar_t*, void*, void*, bool, DWORD, void*, const wchar_t*, STARTUPINFOW*, PROCESS_INFORMATION*) {
-  std::ifstream in("/proc/self/cmdline", std::ios::binary);
-  const std::string all((std::istreambuf_iterator<char>(in)), {});
-  std::vector<std::string> words;
-  for (size_t at = 0; at < all.size();) {
-    const size_t end = std::min(all.find('\0', at), all.size());
-    words.push_back(all.substr(at, end - at));
-    at = end + 1;
-  }
-  std::error_code none;
-  const auto self = std::filesystem::read_symlink("/proc/self/exe", none);
-  if (none || words.empty()) return false;
+  std::vector<std::string> words = Words();
+  const auto self = Self();
+  if (self.empty() || words.empty()) return false;
   words[0] = self.string();
   return Start(std::move(words));
 }
@@ -76,20 +112,16 @@ DWORD WaitForSingleObject(HANDLE handle, DWORD ms) {
   const int process = int(reinterpret_cast<uintptr_t>(handle));
   for (DWORD i = 0; i < ms / 50; ++i) {
     if (kill(process, 0) && errno == ESRCH) return 0;
-    // (ended, but whoever started it hasn't asked yet: "pid (name) Z")
-    std::ifstream in("/proc/" + std::to_string(process) + "/stat");
-    std::string line;
-    std::getline(in, line);
-    if (const size_t at = line.rfind(") "); at != line.npos && at + 2 < line.size() && line[at + 2] == 'Z') return 0;
+    if (Zombie(process)) return 0;
     std::this_thread::sleep_for(std::chrono::milliseconds(50));
   }
   return 258;
 }
 
 unsigned GetModuleFileNameW(void*, wchar_t* name, unsigned size) {
-  std::error_code none;
-  Put(std::filesystem::read_symlink("/proc/self/exe", none), name, size);
-  return none ? 0 : unsigned(std::wcslen(name));
+  const auto self = Self();
+  Put(self, name, size);
+  return self.empty() ? 0 : unsigned(std::wcslen(name));
 }
 int MultiByteToWideChar(unsigned, unsigned, const char* from, int, wchar_t* to, int size) {
   Put(std::filesystem::path(reinterpret_cast<const char8_t*>(from)), to, unsigned(size));
@@ -101,7 +133,12 @@ unsigned GetFullPathNameW(const wchar_t* name, unsigned size, wchar_t* full, wch
   return unsigned(std::wcslen(full));
 }
 void* ShellExecuteW(void*, const wchar_t*, const wchar_t* folder, const wchar_t*, const wchar_t*, int) {
-  return Start({"xdg-open", std::filesystem::path(folder).string()}) ? reinterpret_cast<void*>(uintptr_t(33)) : nullptr;
+#ifdef __APPLE__
+  constexpr char kOpen[] = "/usr/bin/open";
+#else
+  constexpr char kOpen[] = "xdg-open";
+#endif
+  return Start({kOpen, std::filesystem::path(folder).string()}) ? reinterpret_cast<void*>(uintptr_t(33)) : nullptr;
 }
 
 // The tests' controls and records (metalslugxx_test.h, metalslugxx_proof.cpp) are not in the Linux game.

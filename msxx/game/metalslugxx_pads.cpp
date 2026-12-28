@@ -15,7 +15,7 @@
 #include <rex/runtime.h>
 #include <rex/system/kernel_state.h>
 #include <SDL3/SDL.h>
-#if defined(_WIN32) || defined(__linux__)
+#if defined(_WIN32) || defined(__linux__) || defined(__APPLE__)
 #include <windows.h>
 #endif
 

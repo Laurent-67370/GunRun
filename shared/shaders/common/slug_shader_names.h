@@ -26,6 +26,8 @@ constexpr SlugShader kSlugShaders[] = {
     {"scanlines-strong", "Scanlines: strong", "interpolation/sharp-bilinear-scanlines.slangp"},
     {"scanlines-ossc", "Scanlines: OSSC", "slug/scanlines-ossc.slangp"},
     {"scanlines-dark", "Scanlines: dark", "slug/scanlines-dark.slangp"},
+    {"sharp-bilinear", "Sharp bilinear", "slug/sharp-bilinear.slangp"},
+    {"bilinear", "Bilinear", "slug/bilinear.slangp"},
     {"xbrz", "xBRZ", "xbrz/xbrz-freescale-multipass.slangp"},
     {"scalefx", "ScaleFX", "scalefx/scalefx.slangp"},
     {"your-own", "Your own", ""},
@@ -58,7 +60,8 @@ inline recomp::FeatureInfo SlugShaderFeature(const char *category = "Display", u
         "Makes the picture look like an old monitor, using RetroArch's shaders. CRT Geom is a curved arcade monitor. "
         "CRT Lottes is bright and slightly curved. CRT Guest is flat and sharp. CRT Royale is the closest to a real monitor's glass, and "
         "the slowest. CRT Light suits slower computers. CRT Newpixie adds ghosting, a slight curve and color fringes. "
-        "Scanlines adds only the lines. xBRZ and ScaleFX smooth out the pixels instead. Your own uses a .slangp preset "
+        "Scanlines adds only the lines. Bilinear softens the whole picture, and Sharp bilinear only the edges of the pixels. "
+        "xBRZ and ScaleFX smooth out the pixels instead. Your own uses a .slangp preset "
         "from the shaders folder, which you pick under Your own preset.",
         flags | recomp::kFeatureMenuChoices, SlugShaderNames(), {kShaderIds, kShaderIds + kShaderCount},
         {std::begin(kShaderNumbered), std::end(kShaderNumbered)}};

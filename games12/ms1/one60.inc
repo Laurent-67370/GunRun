@@ -1,7 +1,7 @@
 // Included at the end of 1's video.c. The same as 60/fps60.inc for 2 and X, but with 1's own layers and objects. 1 has
 // no lists of the sides: everything stands in the sprite slots, and the lists in video.c say which call of the game's
 // drawing routine each slot came from.
-#define KEPT60 __attribute__((section(".p60")))
+#define KEPT60 STAYS60
 KEPT60 static FILE *csv60 = NULL;
 
 static void start60(void) {
@@ -196,7 +196,7 @@ static int call60add(void) {
 }
 
 // KEPT: not among the variables that are put back.
-#define KEPT __attribute__((section(".p60")))
+#define KEPT STAYS60
 KEPT static short col60[381] = {0}; // From slot to column of that list, + 1
 
 static unsigned r16(uint32_t a) { return k60.ram[a & 65535] << 8 | k60.ram[(a + 1) & 65535]; }

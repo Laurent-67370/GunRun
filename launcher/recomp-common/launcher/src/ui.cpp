@@ -1,3 +1,4 @@
+// From neogecomp by Tommy McLeroy (GPL-3.0). Modified by deaconblue5 for GunRun, December 2026.
 // SPDX-License-Identifier: GPL-3.0-or-later
 // From the launcher of wiiparty-recomp by arelkair (https://github.com/arelkair/wiiparty-recomp,
 // launcher/src/ui.cpp), which is licensed GPL-3.0-or-later; as it was there but for the ring round what the

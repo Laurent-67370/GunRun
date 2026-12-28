@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // Copyright (C) 2026 Tommy McLeroy. Part of recomp-common: https://github.com/tmcleroy/recomp-common
+// Modified by deaconblue5 for GunRun, December 2026.
 //
 // Big Picture: a collection's games full screen, for a TV or a cabinet, worked with a stick and buttons alone. One row
 // of games; left and right choose a game, up and down (or the second button) its version, the first button, Start,

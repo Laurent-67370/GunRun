@@ -33,7 +33,8 @@ static const std::pair<const char *, const char *> kWords[] = {
         "Makes the picture look like an old monitor, using RetroArch's shaders. CRT Geom is a curved arcade monitor. "
         "CRT Lottes is bright and slightly curved. CRT Guest is flat and sharp. CRT Royale is the closest to a real monitor's glass, and "
         "the slowest. CRT Light suits slower computers. CRT Newpixie adds ghosting, a slight curve and color fringes. "
-        "Scanlines adds only the lines. xBRZ and ScaleFX smooth out the pixels instead. Your own uses a .slangp preset "
+        "Scanlines adds only the lines. Bilinear softens the whole picture, and Sharp bilinear only the edges of the pixels. "
+        "xBRZ and ScaleFX smooth out the pixels instead. Your own uses a .slangp preset "
         "from the shaders folder, which you pick under Your own preset."},
     {"run_ahead",
         "Cuts input lag. These games take a few frames to react to a button. Run-ahead works those frames out in "
@@ -88,9 +89,7 @@ static const std::pair<const char *, const char *> kWords[] = {
     {"aspect",
         "The shape of the picture. As the cabinet matches the arcade's 4:3 monitor. Square pixels makes every pixel "
         "square, so the picture is a little wider than it was in the arcade."},
-    {"overscan",
-        "The Neo Geo draws 8 extra pixels on each side that an arcade monitor hid. Some games, Metal Slug 5 for one, "
-        "flicker black there. Cropped hides them, and Full shows them."},
+    {"overscan", SLUG_OVERSCAN_WORDS " Changes right away."},
     {"renderer",
         "What draws the picture. GPU uses your graphics chip and Software uses the processor. They look exactly the "
         "same. Try Software if you have weak built-in graphics. It takes effect the next time you start the game."},

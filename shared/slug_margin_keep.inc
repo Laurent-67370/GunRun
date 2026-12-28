@@ -7,12 +7,17 @@
 #include <cstdio>
 #include <cstdlib>
 extern "C" {     // __thread: no wrapper round it. slug_tls_lo.c, slug_keep_lo.c and their ends
+#ifdef __APPLE__ // As on Linux; the linker names the ends itself: tools/mac.py
+extern char slug_tls_lo[16] __asm("section$start$__DATA$slugtls"), slug_tls_hi[16] __asm("section$end$__DATA$slugtls");
+extern char lag_bss_lo[] __asm("section$start$__DATA$slugkeepb"), lag_bss_hi[] __asm("section$end$__DATA$slugkeepb");
+#else
 #ifdef __linux__ // ordinary ones: games345/slug_one_copy.h
 extern char slug_tls_lo[16], slug_tls_hi[16];
 #else
 extern __thread char slug_tls_lo[16], slug_tls_hi[16];
 #endif
 extern char lag_bss_lo[], lag_bss_hi[];
+#endif
 }
 
 namespace ms3edge {

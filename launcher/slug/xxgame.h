@@ -56,6 +56,8 @@ inline Chosen Open(const fs::path &file) {
             bool has_game = false;
             for (size_t i = 0; i < package->files.size(); ++i) has_game |= package->PathOf(i) == "default.xex";
             xxcopy::Need(has_game, "The game isn't in this package.");
+            const std::string other = package->OtherGame();
+            xxcopy::Need(other.empty(), other.c_str());
             chosen.inside = std::move(package);
             chosen.found = {xxcopy::Kind::kPackage, file, "Metal Slug XX"};
             return chosen;

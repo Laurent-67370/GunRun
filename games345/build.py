@@ -19,7 +19,7 @@ sys.path[:0] = [str(HERE), str(HERE.parent / 'tools')]
 import slugbuild
 import calls
 
-LINUX = slugbuild.LINUX
+LINUX, MAC = slugbuild.LINUX, slugbuild.MAC
 SOURCE = slugbuild.S
 PRIVATE = slugbuild.P
 OBJECTS = slugbuild.OBJECTS
@@ -67,6 +67,7 @@ WINDOWS_LIBRARIES = [
 ]
 # The SDK's libSDL3.so.0 goes beside the programs
 LINUX_LIBRARIES = ['-lSDL3', '-lz', '-lpthread', '-ldl', '-lm']
+MAC_LIBRARIES = [slugbuild.SDL3 / 'lib/libSDL3.0.dylib', '-lz'] if MAC else []
 
 
 def engine_objects(names):
@@ -96,6 +97,8 @@ def margin_folders(number):
 
 def build_game(number):
     build = slugbuild.Build(f'mslug{number}', slugbuild.OUT)
+    if MAC:
+        build.steps = ['sides-weak']
     game = f'games345/ms{number}'
     normal, sixty, margin = margin_folders(number)
 
@@ -108,11 +111,12 @@ def build_game(number):
         *include(SHADING, SHADERS, ENGINE / 'port'), *PLAYER_FLAGS,
     ])
     video = build.cc('games345/video_lag.cpp', [f'-DSLUG_GAME={number}', *normal, *OWN_FLAGS], 'video.obj', ['sides'])
-    # For less input lag: what lies before and behind a game's state in memory
-    sides_begin = build.cc('shared/slug_tls_lo.c', ['-O2'])
-    sides_end = build.cc('shared/slug_tls_hi.c', ['-O2'])
-    state_begin = build.cc('shared/slug_keep_lo.c', ['-O2'], None, ['gather-lo'])
-    state_end = build.cc('shared/slug_keep_hi.c', ['-O2'], None, ['gather-hi'])
+    if not MAC:
+        # For less input lag: what lies before and behind a game's state in memory
+        sides_begin = build.cc('shared/slug_tls_lo.c', ['-O2'])
+        sides_end = build.cc('shared/slug_tls_hi.c', ['-O2'])
+        state_begin = build.cc('shared/slug_keep_lo.c', ['-O2'], None, ['gather-lo'])
+        state_end = build.cc('shared/slug_keep_hi.c', ['-O2'], None, ['gather-hi'])
     neogeo = build.cc('games345/neogeo.cpp', [*margin, *OWN_FLAGS])
     features = build.cc('games345/features.cpp' if number == '3' else f'{game}/features{number}.cpp', [
         '-DSLUG_HAS60', *include(SHADERS, ENGINE / 'runtime', ENGINE / 'port'), *OWN_FLAGS,
@@ -157,6 +161,13 @@ def build_game(number):
             *engine_objects(ENGINE_SECOND), video, sides_end, state_end, *ours,
             '-Wl,--start-group', library('neogecomp_game'), *machine, library('neogecomp_game_config'),
             library('video_encoders'), library('recomp_archive'), '-Wl,--end-group', *LINUX_LIBRARIES,
+        ])
+    if MAC:
+        # No marks, and nothing hangs on the order: tools/mac.py
+        return build.link([
+            *OPTIMIZE, main, *engine_objects(ENGINE_FIRST), shading, *engine_objects(ENGINE_SECOND), video, *ours,
+            library('neogecomp_game'), *machine, library('neogecomp_game_config'), library('video_encoders'),
+            library('recomp_archive'), *MAC_LIBRARIES,
         ])
     return build.link([
         *OPTIMIZE, '-static', main, *engine_objects(ENGINE_FIRST), shading,

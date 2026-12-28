@@ -1,6 +1,6 @@
 // Included at the end of video.c. Draws a picture again from copies of the memory as it was at its first line, with
 // everything that moves halfway between its last place and its new one.
-#define KEPT60 __attribute__((section(".p60")))
+#define KEPT60 STAYS60
 KEPT60 static FILE *csv60 = NULL;
 static void gone60(int b);
 
@@ -450,7 +450,7 @@ static void side60(int b, int i) {
 #endif
 
 // KEPT: not among the variables that are put back.
-#define KEPT __attribute__((section(".p60")))
+#define KEPT STAYS60
 KEPT static short col60[381] = {0}; // From slot to column of that list, + 1
 
 static unsigned r16(uint32_t a) { return k60.ram[a & 65535] << 8 | k60.ram[(a + 1) & 65535]; }

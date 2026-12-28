@@ -11,7 +11,14 @@ extern uint8_t *ram60;   // The work memory of a halfway picture
 #define first60 __start_slugv6
 #define last60 __stop_slugv6
 #endif
+// On a Mac too (tools/mac.py), and there the names of the ends are said so.
+#ifdef __APPLE__
+extern char first60[] __asm("section$start$__DATA$slugv6"), last60[] __asm("section$end$__DATA$slugv6");
+#define STAYS60 __attribute__((section("__DATA,p60")))
+#else
 extern char first60[], last60[]; // The two ends of video.c's variables
+#define STAYS60 __attribute__((section(".p60"))) // A variable of video.c's that is not one of them
+#endif
 
 // Every change of the video memory, in order: a picture is drawn again with its changes at the same lines.
 typedef struct {

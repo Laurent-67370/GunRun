@@ -28,6 +28,12 @@
     "Normal is as big as fits with the right proportions. Stretch to fill covers the whole screen, which can look "    \
     "wider. Integer scale keeps every pixel the same size, with a frame around the picture."
 #define SLUG_BORDER_ONLY "Only shows with 4:3 and Picture size on Normal."
+// Display: the outer 8 pixels on each side. It is only offered with 4:3
+#define SLUG_OVERSCAN "Overscan"
+#define SLUG_OVERSCAN_CHOICES "Cropped (304x224)", "Full (320x224)"
+#define SLUG_OVERSCAN_WORDS                                                                                            \
+    "Only for 4:3. The Neo Geo draws 8 extra pixels on each side that arcade monitors usually hid. Cropped hides "    \
+    "them too. Full shows them, and with them the rough edges some games have there. Metal Slug 5 can flicker black."
 // Controls: the page of the input lag options
 #define SLUG_LESS_LAG "Less input lag"
 #define SLUG_LESS_LAG_WORDS                                                                                            \

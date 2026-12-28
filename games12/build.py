@@ -30,6 +30,7 @@ NEOGECOMP = LIB / 'neogecomp'
 OBJECTS = slugbuild.OBJECTS
 EXPECTED = slugbuild.P / 'expected.txt'
 LINUX = slugbuild.LINUX
+MAC = slugbuild.MAC  # (tools/mac.py)
 SDL = slugbuild.SDL2 / 'include/SDL2'
 
 
@@ -105,7 +106,7 @@ def build_board(build, key):
         bus = build.step(objects / 'bus.o', 'gather')
         native = build.step(objects / 'native.o', 'gather')
         return [
-            '-Wl,--wrap=io_read8', sound, execute, board_main, video, lspc, fps60, window, folder, bus, native,
+            *([] if MAC else ['-Wl,--wrap=io_read8']), sound, execute, board_main, video, lspc, fps60, window, folder, bus, native,
             objects / 'm68kops.o', *translated, table,
         ]
     controls = compile_c('io', 'gather')
@@ -121,12 +122,12 @@ def board_libraries(build, key):
     arcade = 'libarcade1.a' if key == '1' else 'libneogeorecomp.a'
     return [
         build.step(board / arcade, 'gather-lib'),
-        '-ldbghelp',
+        *([] if MAC else ['-ldbghelp']),
         build.step(board / 'libmusashi.a', 'gather-lib'),
         '-lm',
         board / 'libz80core.a',
         board / 'libymfm.a',
-        *([] if LINUX else [slugbuild.SDL2 / 'lib/libSDL2.dll.a']),
+        *([] if LINUX else [slugbuild.SDL2 / 'lib/libSDL2-2.0.0.dylib', '-lz'] if MAC else [slugbuild.SDL2 / 'lib/libSDL2.dll.a']),
     ]
 
 
@@ -178,10 +179,15 @@ def build_extras(build):
 def build_game(key):
     """One program. True: as expected"""
     build = slugbuild.Build(GAMES[key].program, slugbuild.OUT)
+    if MAC:
+        # What --wrap does elsewhere is done to each object here
+        build.wraps = ('fwrite', 'fread', 'fseek', *(['io_read8'] if key == 'x' else []))
     board = build_board(build, key)
     libraries = board_libraries(build, key)
     practice = build_practice(build, key)
     extras = build_extras(build)
+    if MAC:
+        return build.link([*board, *practice, *extras, *libraries])
     # The marks before and behind the gathered variables
     low = build.cc('shared/slug_keep_lo.c', ['-O2'], steps=['gather-lo'])
     high = build.cc('shared/slug_keep_hi.c', ['-O2'], steps=['gather-hi'])

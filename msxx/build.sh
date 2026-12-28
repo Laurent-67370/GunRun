@@ -8,7 +8,8 @@
 #                   Its first lines say which commit it belongs to and how to put it in
 #   ../metalslugxx/generated   the game's translated code, made here from the player's own copy (../Assets/58410972); never in the source folder
 #   linux/          what cmake needs to know to build for Linux here on Windows
-# SYSTEM=windows (the one that is shipped, Direct3D 12) | windows-vulkan (a test of the Vulkan half, never shipped) | linux.
+# SYSTEM=windows (the one that is shipped, Direct3D 12) | windows-vulkan (a test of the Vulkan half, never shipped) | linux | mac.
+#   mac is built on a Mac (ARCH=arm64, or x86_64 for an Intel one); cmake, ninja and python3 are taken from the PATH there.
 #   Each has its own folder for half-made files and its own src/out/PLATFORM.
 # HIDE_PATHS=1: no folder names of this computer in the program (always so on Linux). On Windows still off: it changes the bytes.
 # KEEP="-k 0": goes on after a file that does not compile, to see all of them.
@@ -18,6 +19,7 @@ HERE=$(cd "$(dirname "$0")" && (pwd -W 2>/dev/null || pwd)); SRC=$(dirname "$HER
 OUT=${1:?where to}; case $OUT in /*|?:*) ;; *) OUT=$PWD/$OUT ;; esac; shift; PARTS=${*:-libs engine translate game}
 
 SYSTEM=${SYSTEM:-windows}
+if [ $SYSTEM = mac ]; then CMAKE=${CMAKE:-cmake} NINJA=${NINJA:-ninja} PYTHON=${PYTHON:-python3} JOBS=${JOBS:-$(sysctl -n hw.ncpu)} ARCH=${ARCH:-arm64}; fi
 
 # What differs from system to system
 TOOLS=${TOOLS:-$W/llvm-mingw-20250613-ucrt-x86_64}; CMAKE=${CMAKE:-$W/cmake-3.31.6-windows-x86_64/bin/cmake.exe}; NINJA=${NINJA:-$W/ninja.exe}
@@ -28,17 +30,19 @@ case $SYSTEM in
 	linux) PLATFORM=linux-amd64; EXE=; SO=so; O=objlinux; HIDE_PATHS=1
 		export XX_SDK=${XX_SDK:-../linux-sdk/sniper} XX_RT=$XX/$O/rt XX_PKG=$XX/$O/pkg-config.bat
 		ON=("-DCMAKE_TOOLCHAIN_FILE=$HERE/linux/toolchain.cmake") ;;
+	mac) PLATFORM=mac-${ARCH/x86_64/amd64}; EXE=; SO=dylib; O=objmac-$ARCH; HIDE_PATHS=1	# (13.3: the first whose own C++ library writes numbers as text)
+		ON=(-DCMAKE_OSX_ARCHITECTURES=$ARCH -DCMAKE_OSX_DEPLOYMENT_TARGET=${MACOS:-13.3}) ;;
 	*) echo "SYSTEM=$SYSTEM?"; exit 1 ;;
 esac
 B=${TMPDIRXX:-$XX/$O}	# half-made files; may be thrown away
 PYTHON=${PYTHON:-$W/py/python.exe}
 export SOURCE_DATE_EPOCH=${SOURCE_DATE_EPOCH:-1798254300}	# 26 December 2026, 11:05
-export PATH="$(cygpath "$TOOLS")/bin:$PATH"
+[ $SYSTEM = mac ] || export PATH="$(cygpath "$TOOLS")/bin:$PATH"
 MADE=$SRC/out/$PLATFORM; GAME=$SRC/metalslugxx; GEN=$GAME/generated
 
 configure() {
 	mkdir -p "$B" "$GEN"; [ -f "$B/kernel.def" ] || echo EXPORTS > "$B/kernel.def"; [ -f "$B/noexport.rsp" ] || : > "$B/noexport.rsp"
-	[ -f "$GEN/rexglue.cmake" ] || sed -E 's/\{\{ cmake_var\("(\w+)"\) \}\}/${\1}/g; s/\{\{ entrypoint_out_dir \}\}/generated\/default/g; s/\{\{ names.snake_case \}\}/metalslugxx/g; s/\{\{ sdk_version \}\}/0.8.0/g' \
+	[ -f "$GEN/rexglue.cmake" ] || sed -E 's/\{\{ cmake_var\("([A-Za-z0-9_]+)"\) \}\}/${\1}/g; s/\{\{ entrypoint_out_dir \}\}/generated\/default/g; s/\{\{ names.snake_case \}\}/metalslugxx/g; s/\{\{ sdk_version \}\}/0.8.0/g' \
 		"$SRC/resources/templates/init/rexglue_cmake.inja" > "$GEN/rexglue.cmake"
 	# The same source gives the same program to the byte, wherever it is built: the places named in error messages stay those of
 	# before our files had their own folder, and the date in the version is a fixed one (SOURCE_DATE_EPOCH, at the top)
@@ -51,6 +55,15 @@ configure() {
 		cp "$XX_SDK/usr/lib/gcc/x86_64-linux-gnu/10/libgcc_eh.a" "$XX_RT/"; cp "$XX_SDK/lib/x86_64-linux-gnu/libgcc_s.so.1" "$XX_RT/libgcc_s.so"
 		printf '@"%s" "%s" %%*\r\n' "$PYTHON" "$HERE/linux/pkgconfig.py" > "$XX_PKG"
 	fi
+	if [ $SYSTEM = mac ]; then	# (of compat/ only the one header Apple's C++ library lacks as well)
+		mkdir -p "$B/compat"; cp "$HERE/compat/libcxx_clock_cast.h" "$B/compat/"; L=(); local NEWCXX=
+		# Old Command Line Tools leave their C++ headers behind, and clang looks there before the SDK: then the SDK's own are named (as slug-src/tools/mac.py)
+		[ ! -d /Library/Developer/CommandLineTools/usr/include/c++/v1 ] || NEWCXX="-nostdinc++ -cxx-isystem $(xcrun --show-sdk-path)/usr/include/c++/v1"
+		X="$NEWCXX -include $HERE/linux/first.h"
+		F="-I$B/compat -I$HERE/engine/include -ffile-prefix-map=$W/= -ffile-prefix-map=$XX/="; [ $ARCH != x86_64 ] || F="-march=x86-64-v2 $F"	# (Rosetta has no AVX2 before macOS 15)
+		[ -e "$SRC/.git" ] || git init -q "$SRC"	# (thirdparty/ puts its patch into FFmpeg with git)
+		"$PYTHON" "$HERE/mac/init_h.py" "$GEN/default/metalslugxx_init.h" || exit 1
+	fi
 	"$CMAKE" -S "$GAME" -B "$B" -G Ninja -DCMAKE_MAKE_PROGRAM="$NINJA" -DCMAKE_BUILD_TYPE=Release -DCMAKE_C_COMPILER=clang -DCMAKE_CXX_COMPILER=clang++ \
 		"${ON[@]}" "${L[@]}" -DPython3_EXECUTABLE="$PYTHON" \
 		"-DCMAKE_C_FLAGS=$F" "-DCMAKE_CXX_FLAGS=$F $X -DREXGLUE_ENABLE_PERF_COUNTERS" \
@@ -58,10 +71,11 @@ configure() {
 }
 make() { nice -n 19 "$NINJA" -C "$B" -j$JOBS $KEEP "$@" > "$B/last.txt" 2>&1 || { grep -m5 "error\|FAILED" "$B/last.txt"; exit 1; }; }
 objects() {	# objects TARGET: compiles what TARGET is made of, a few files at a time
+	[ $SYSTEM != mac ] || { make "$1"; return; }	# (all at once: its bash 3.2 has no mapfile)
 	local L; L=$("$NINJA" -C "$B" -t inputs "$1" | tr '\\' '/' | grep '\.obj$\|\.o$\|\.res$' | sort -u)
 	echo "$L" | while mapfile -n 12 -t S && [ ${#S[@]} -gt 0 ]; do [ $SECONDS -lt ${LIMIT:-999999} ] || exit 75; make "${S[@]}"; done
 }
-libs() {	[ $SYSTEM != linux ] || return 0	# the libraries, and the list of their names that the engine must not hand on
+libs() {	case $SYSTEM in linux|mac) return 0 ;; esac	# the libraries, and the list of their names that the engine must not hand on
 	local L="spdlog fmt SDL3 aes128 libavcodec libavutil mspack o1heap snappy xxhash" a f; local T=(); for a in $L; do
 		f=$("$NINJA" -C "$B" -t targets all | sed -n "s/^\([^ ]*lib$a\.a\): .*/\1/p" | head -1); T+=("$f"); done
 	for f in "${T[@]}"; do objects "$f"; make "$f"; done
@@ -70,7 +84,7 @@ libs() {	[ $SYSTEM != linux ] || return 0	# the libraries, and the list of their
 }
 engine() {	# librexruntime; the console's 360 system functions are called __imp__NAME, which the linker hands on only by name
 	objects rexruntime
-	[ $SYSTEM != linux ] || { make rexruntime; return; }
+	case $SYSTEM in linux|mac) make rexruntime; return ;; esac
 	{ echo EXPORTS; find "$B/rexglue-sdk/src" -name '*.obj' | while read o; do llvm-nm --defined-only --extern-only "$o"; done | awk '$2=="T" && $3 ~ /^__imp_/ {print "  " $3}' | sort -u; } > "$B/kernel.new"
 	keep kernel.def; make rexruntime
 }

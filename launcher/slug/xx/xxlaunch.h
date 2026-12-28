@@ -17,7 +17,10 @@ struct Folders {
     fs::path OptionsTxt() const { return player / "options.txt"; }
 };
 
-inline bool HasGame(const Folders &folders) { return xxcopy::IsGameFolder(folders.game); }
+// A copy of another version, unpacked by an earlier GunRun, doesn't count.
+inline bool HasGame(const Folders &folders) {
+    return xxcopy::IsGameFolder(folders.game) && xxcopy::LookInFolder(folders.game).kind != xxcopy::Kind::kNothing;
+}
 
 // Which tables the scenery was made from: names and sizes, kept in wide/ready. An update with other tables makes it again
 inline std::string TablesMark(const Folders &folders) {

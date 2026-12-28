@@ -1,3 +1,4 @@
+/* From metalslug by sp00nznet (MIT). Modified by deaconblue5 for GunRun, December 2026. */
 /*
  * game.c — the Metal Slug (NGH-201) ROM set, shared by the player and the
  * generator so both load the program identically.

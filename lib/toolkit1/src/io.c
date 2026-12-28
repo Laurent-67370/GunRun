@@ -1,3 +1,4 @@
+/* From neogeorecomp by sp00nznet and Danilo P. da Silva's version of it (MIT). Modified by deaconblue5 for GunRun, December 2026. */
 /*
  * io.c — the $300000-$3BFFFF I/O block: controllers, DIP switches, status
  * ports, the system latch, and the MVS calendar chip (uPD4990A).

@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: GPL-3.0-only
 # Copyright (C) 2026 Tommy McLeroy. Part of neogecomp; from cps2recomp: https://github.com/tmcleroy/cps2recomp
+# Modified by deaconblue5 for GunRun, December 2026.
 """Translates the game's 68000 program to C++.
 
   recomp.py --program work/<id>/program.bin --entries work/<id>/entries.txt --out work/<id>/gen

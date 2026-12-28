@@ -3,7 +3,7 @@
 // screen, the work goes on without a window, and only stderr shows the progress.
 #pragma once
 #include <SDL3/SDL.h>
-#ifdef __linux__
+#ifndef _WIN32
 #include <dlfcn.h>
 #endif
 
@@ -42,7 +42,9 @@ private:
     // Loads the library while running, so that slug-go also starts where there is none. (The Windows branch is for
     // tests.)
     static void *Library() {
-#ifdef __linux__
+#ifdef __APPLE__
+        return nullptr; // A window belongs to the main thread there, and that one is at work: stderr shows the progress.
+#elif defined(__linux__)
         std::error_code ignored;
         const auto beside = std::filesystem::read_symlink("/proc/self/exe", ignored).parent_path() / "libSDL3.so.0";
         void *sdl = dlopen(beside.c_str(), RTLD_NOW | RTLD_LOCAL);
@@ -53,7 +55,7 @@ private:
     }
 
     static void *Name(void *sdl, const char *name) {
-#ifdef __linux__
+#ifndef _WIN32
         return dlsym(sdl, name);
 #else
         return reinterpret_cast<void *>(GetProcAddress(static_cast<HMODULE>(sdl), name));

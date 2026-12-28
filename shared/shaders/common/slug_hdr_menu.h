@@ -114,6 +114,9 @@ public:
 
     std::string Description() const {
         const std::string what = SlugHdrFeature()[0].description;
+#ifdef __APPLE__
+        return "HDR doesn't work on a Mac yet, so the picture is the normal one.";
+#endif
         if (offer_ == slughdr::Offer::No) {
             return "This screen has no HDR, so the picture is the normal one. " + what;
         }

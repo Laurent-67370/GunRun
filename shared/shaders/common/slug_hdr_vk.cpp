@@ -169,6 +169,22 @@ Offer Offered(void *) {
 float UsualPaper() { return 400.0f; }
 
 bool OfferStale(void *) { return false; }
+#else // (macOS: not yet. The menu's row says so and stays on Off)
+namespace {
+constexpr const char *kSurfaceExtension = VK_KHR_SURFACE_EXTENSION_NAME;
+
+PFN_vkGetInstanceProcAddr Library() { return nullptr; }
+
+VkResult MakeSurface(PFN_vkGetInstanceProcAddr, VkInstance, void *, VkSurfaceKHR *) {
+    return VK_ERROR_EXTENSION_NOT_PRESENT;
+}
+} // namespace
+
+Offer Offered(void *) { return Offer::No; }
+
+float UsualPaper() { return 200.0f; }
+
+bool OfferStale(void *) { return false; }
 #endif
 // ---- /OS
 

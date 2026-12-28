@@ -27,6 +27,7 @@ inline const void *gamefill60() { return neogecomp::fill60(); }
 #include "margin/leavers.inc"
 // SPDX-License-Identifier: GPL-3.0-only
 // Copyright (C) 2026 Tommy McLeroy. Part of neogecomp.
+// Modified by deaconblue5 for GunRun, December 2026.
 // The line renderer and its timing are from vornoff's Neo Geo Launcher (MIT): see neogeo_video.h.
 #include "neogeo_video.h"
 #include "neogeo.h"
@@ -37,8 +38,8 @@ inline const void *gamefill60() { return neogecomp::fill60(); }
 #include <algorithm>
 
 namespace neogecomp {
-#ifndef __linux__                       // there: slug_one_copy.h
-extern thread_local NeoGeo *slugRedraw; // neogeo.cpp: Redraw
+#if !defined(__linux__) && !defined(__APPLE__) // there: slug_one_copy.h
+extern thread_local NeoGeo *slugRedraw;        // neogeo.cpp: Redraw
 #endif
 
 namespace {

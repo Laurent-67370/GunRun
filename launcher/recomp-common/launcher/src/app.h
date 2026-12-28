@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // Copyright (C) 2026 Tommy McLeroy. Part of recomp-common: https://github.com/tmcleroy/recomp-common
+// Modified by deaconblue5 for GunRun, December 2026.
 // The launcher's pages: the player's game file, the optional features, controllers, Play. What is about one
 // port comes from launcher::describe() (launcher.h) and the LAUNCHER_* definitions; a collection's launcher
 // (LAUNCHER_COLLECTION) has several games, from launcher::describe_collection().

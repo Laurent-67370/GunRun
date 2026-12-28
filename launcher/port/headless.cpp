@@ -2,6 +2,7 @@
 #include "../machine/warm.h"
 // SPDX-License-Identifier: GPL-3.0-only
 // Copyright (C) 2026 Tommy McLeroy. Part of neogecomp.
+// Modified by deaconblue5 for GunRun, December 2026.
 // The board with no window: the checks' runner. Runs the game's set for some frames and writes what it is asked for.
 //   --rom FOLDER                       where the sets are (default: rom)
 //   --config FILE                      a game.cfg (default: the one built in)

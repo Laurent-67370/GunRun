@@ -2,7 +2,8 @@
 
     python tools/update_list.py GunRun-v1.0.2-Windows-x64.zip GunRun-v1.0.2-Linux-x64.tar.gz
 
-makes update-windows-x64.txt and update-linux-x86_64.txt. They go into the same release as the downloads. A release
+makes update-windows-x64.txt and update-linux-x86_64.txt (and from GunRun-v1.0.2-macOS-arm64.zip and -macOS-x86_64.zip,
+which have GunRun.app at their top, update-macos-arm64.txt and update-macos-x86_64.txt). They go into the same release as the downloads. A release
 without them isn't offered by the update checker. (The format: launcher/recomp-common/launcher/src/update.h)
 """
 import hashlib
@@ -20,8 +21,11 @@ def files_of(archive):
     if archive.suffix == '.zip':
         with zipfile.ZipFile(archive) as package:
             for entry in package.infolist():
-                if not entry.is_dir():
-                    yield entry.filename, package.read(entry), False
+                mode = entry.external_attr >> 16  # (0 when the file was packed on Windows)
+                if mode & 0o170000 == 0o120000:
+                    sys.exit(f'{archive.name}: {entry.filename} is a link, and an update only knows files')
+                if not entry.is_dir() and not entry.filename.startswith('__MACOSX/'):
+                    yield entry.filename, package.read(entry), bool(mode & 0o100)
     else:
         with tarfile.open(archive) as package:
             for entry in package:
@@ -32,11 +36,14 @@ def files_of(archive):
 
 
 def write_list(archive):
-    platform = 'windows-x64' if archive.suffix == '.zip' else 'linux-x86_64'
+    mac = re.search(r'-macOS-(arm64|x86_64)\.zip$', archive.name)
+    platform = f'macos-{mac.group(1)}' if mac else 'windows-x64' if archive.suffix == '.zip' else 'linux-x86_64'
     version = re.search(r'-v([0-9][^-]*)-', archive.name).group(1)
     data = archive.read_bytes()
     entries, tops = [], set()
     for name, content, executable in files_of(archive):
+        if mac and name.startswith(LEFT_ALONE):
+            continue  # (beside the app)
         top, path = name.split('/', 1)
         tops.add(top)
         if not path.startswith(LEFT_ALONE):
@@ -46,7 +53,7 @@ def write_list(archive):
     lines = ['recomp-update 2', f'version {version}', f'archive {hashlib.sha256(data).hexdigest()} {len(data)} {archive.name}',
              f'top {tops.pop()}', *sorted(entries, key=lambda line: line.split(' ', 4)[4])]
     target = archive.with_name(f'update-{platform}.txt')
-    target.write_text('\n'.join(lines) + '\n', encoding='utf8', newline='\n')
+    target.write_bytes(('\n'.join(lines) + '\n').encode('utf8'))  # (write_text's newline is new in Python 3.10; the Mac has 3.9)
     print(f'{target.name}: {version}, {len(entries)} files')
 
 

@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // Copyright (C) 2026 Tommy McLeroy. Part of recomp-common: https://github.com/tmcleroy/recomp-common
+// Modified by deaconblue5 for GunRun, December 2026.
 // The arcade monitor's SDL 3 calls (arcade_sdl.h, arcade_screen.h/.cpp), on SDL 2, for a port that has not moved to
 // SDL 3 (a port still on SDL 2). The three headers beside this one (sdl2/SDL3/SDL.h, SDL_stdinc.h, SDL_video.h) are
 // what those files include as <SDL3/...>; a port with SDL 2 puts recomp-common/sdl2 on its include path (before

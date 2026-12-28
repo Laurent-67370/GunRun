@@ -26,4 +26,8 @@ class NeoGeo;
 extern thread_local NeoGeo *slugRedraw;
 } // namespace neogecomp
 
+#ifdef __APPLE__ // tools/mac.py
+#define thread_local __attribute__((section("__DATA,slugtls")))
+#else
 #define thread_local __attribute__((section("slugtls"))) // between slug_tls_lo and slug_tls_hi: tools/linux.py
+#endif

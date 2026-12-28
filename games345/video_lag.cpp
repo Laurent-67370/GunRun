@@ -1,6 +1,6 @@
 #define wide60 wide60now
 #define compose slugComposeNow
-#ifdef __linux__
+#if defined(__linux__) || defined(__APPLE__)
 #include "slug_one_copy.h"
 #endif
 #if SLUG_GAME == 3

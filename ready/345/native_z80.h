@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // Copyright (C) 2026 Tommy McLeroy. Part of neogecomp; from cps2recomp: https://github.com/tmcleroy/cps2recomp
+// Modified by deaconblue5 for GunRun, December 2026.
 //
 // What the Z80's translated code is written in terms of (tools/z80/recompz80.py writes the code), and the tables that
 // say where it is. The scheme is cps2recomp's: routines over the Z80's state, entered at the block the PC names, left

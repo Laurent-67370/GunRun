@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-only
-// The few Windows functions that go.cpp, go6.h and goxx.h use, for Linux and under the same names. So those files are
-// the same on both. Texts are converted to UTF-8 and back. A started program ends when this one ends, like with the job
-// object on Windows (PR_SET_PDEATHSIG).
+// The few Windows functions that go.cpp, go6.h and goxx.h use, for Linux and macOS and under the same names. So those files
+// are the same everywhere. Texts are converted to UTF-8 and back. A started program ends when this one ends, like with the job
+// object on Windows (PR_SET_PDEATHSIG; on a Mac a small process watches both).
 #pragma once
-#ifndef __linux__
-#error "Linux only"
+#if !defined(__linux__) && !defined(__APPLE__)
+#error "Linux and macOS only"
 #endif
 #include <algorithm>
 #include <cerrno>
@@ -17,14 +17,22 @@
 #include <fcntl.h>
 #include <filesystem>
 #include <string>
-#include <sys/prctl.h>
 #include <sys/wait.h>
 #include <unistd.h>
 #include <vector>
+#ifdef __APPLE__
+#include <crt_externs.h>
+#include <mach-o/dyld.h>
+#include <sys/event.h>
+#else
+#include <sys/prctl.h>
+#endif
 
 using DWORD = uint32_t;
 using HANDLE = void *;
+#ifndef __APPLE__ // (there <mach-o/dyld.h> has both, with the same values)
 constexpr int TRUE = 1, FALSE = 0;
+#endif
 constexpr DWORD INFINITE = ~0u, MB_ICONERROR = 0x10, CREATE_NO_WINDOW = 0x08000000, CREATE_SUSPENDED = 4,
                 STARTF_USESTDHANDLES = 0x100;
 constexpr DWORD STD_INPUT_HANDLE = 0, STD_OUTPUT_HANDLE = 1, STD_ERROR_HANDLE = 2,
@@ -61,10 +69,46 @@ struct Child {
     int code = -1;
 };
 
+#ifdef __APPLE__
+inline std::string Self() {
+    char given[4096];
+    uint32_t size = sizeof given;
+    if (_NSGetExecutablePath(given, &size) != 0) return "";
+    std::error_code error;
+    return std::filesystem::canonical(given, error).string();
+}
+
+constexpr const char *kSdl = "engine/libSDL3.0.dylib";
+
+// In GunRun.app the launcher is in Contents/MacOS, and this program in Contents/Resources.
+inline std::string Launcher() {
+    std::error_code error;
+    const auto app = std::filesystem::path(Self()).parent_path().parent_path() / "MacOS/GunRun";
+    return std::filesystem::exists(app, error) ? app.string() : "GunRun";
+}
+
+// Ends the game when this program ends first. Only system calls: it runs after a fork.
+inline void Watch(pid_t parent, pid_t game) {
+    if (fork() != 0) return;
+    for (int file = 0; file < 64; file++) close(file);
+    const int queue = kqueue();
+    struct kevent ends[2], first;
+    EV_SET(&ends[0], parent, EVFILT_PROC, EV_ADD, NOTE_EXIT, 0, nullptr);
+    EV_SET(&ends[1], game, EVFILT_PROC, EV_ADD, NOTE_EXIT, 0, nullptr);
+    const bool gone = kevent(queue, &ends[1], 1, nullptr, 0, nullptr) < 0; // The game has ended already.
+    if (!gone && (kevent(queue, &ends[0], 1, nullptr, 0, nullptr) < 0 ||
+                     (kevent(queue, nullptr, 0, &first, 1, nullptr) == 1 && first.ident == static_cast<uintptr_t>(parent))))
+        kill(game, SIGTERM);
+    _exit(0);
+}
+#else
 inline std::string Self() {
     std::error_code error;
     return std::filesystem::read_symlink("/proc/self/exe", error).string();
 }
+
+constexpr const char *kSdl = "libSDL3.so.0";
+#endif
 
 // Splits a command line into its arguments again (go.cpp's Quote made it), by the rules of CommandLineToArgvW.
 inline std::vector<std::string> Apart(const std::wstring &line) {
@@ -130,6 +174,9 @@ inline const wchar_t *GetCommandLineW() { return nullptr; }
 inline wchar_t **CommandLineToArgvW(const wchar_t *, int *count) {
     static std::vector<std::wstring> list;
     static std::vector<wchar_t *> at;
+#ifdef __APPLE__
+    for (int i = 0; i < *_NSGetArgc(); i++) list.push_back(golinux::Wide((*_NSGetArgv())[i]));
+#else
     if (FILE *file = fopen("/proc/self/cmdline", "rb")) {
         std::string argument;
         for (int c; (c = fgetc(file)) != EOF;) {
@@ -142,6 +189,7 @@ inline wchar_t **CommandLineToArgvW(const wchar_t *, int *count) {
         }
         fclose(file);
     }
+#endif
     for (std::wstring &argument : list) at.push_back(argument.data());
     at.push_back(nullptr);
     *count = static_cast<int>(list.size());
@@ -151,9 +199,9 @@ inline wchar_t **CommandLineToArgvW(const wchar_t *, int *count) {
 // Uses SDL's message box, if its library is beside this program (it is in the package). go.cpp also writes the text to
 // stderr.
 inline int MessageBoxW(void *, const wchar_t *words, const wchar_t *title, DWORD) {
-    const std::string beside = (std::filesystem::path(golinux::Self()).parent_path() / "libSDL3.so.0").string();
+    const std::string beside = (std::filesystem::path(golinux::Self()).parent_path() / golinux::kSdl).string();
     void *sdl = dlopen(beside.c_str(), RTLD_NOW | RTLD_LOCAL);
-    if (!sdl) sdl = dlopen("libSDL3.so.0", RTLD_NOW | RTLD_LOCAL);
+    if (!sdl) sdl = dlopen(golinux::kSdl, RTLD_NOW | RTLD_LOCAL);
     const auto show = sdl ? reinterpret_cast<bool (*)(uint32_t, const char *, const char *, void *)>(
                                 dlsym(sdl, "SDL_ShowSimpleMessageBox"))
                           : nullptr;
@@ -185,11 +233,18 @@ int CreateProcessW(const char *program, const wchar_t *line, void *, void *, int
     args.push_back(nullptr);
     // The child writes the error into this pipe if the program can't be started.
     int error_pipe[2];
+#ifdef __APPLE__
+    if (pipe(error_pipe) != 0) return 0;
+    for (int end : error_pipe) fcntl(end, F_SETFD, FD_CLOEXEC);
+#else
     if (pipe2(error_pipe, O_CLOEXEC) != 0) return 0;
+#endif
     fflush(nullptr);
     const pid_t parent = getpid(), child = fork();
     if (child == 0) {
+#ifndef __APPLE__
         prctl(PR_SET_PDEATHSIG, SIGTERM);
+#endif
         if (getppid() == parent && chdir(in.c_str()) == 0) execv(program, args.data());
         const int error = errno;
         [[maybe_unused]] const ssize_t length = write(error_pipe[1], &error, sizeof error);
@@ -207,6 +262,9 @@ int CreateProcessW(const char *program, const wchar_t *line, void *, void *, int
         waitpid(child, nullptr, 0);
         return 0;
     }
+#ifdef __APPLE__
+    golinux::Watch(parent, child);
+#endif
     process->hProcess = new golinux::Child{child};
     process->dwProcessId = static_cast<DWORD>(child);
     return 1;

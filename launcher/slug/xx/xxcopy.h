@@ -112,6 +112,36 @@ inline std::array<uint8_t, 20> Sha1(const uint8_t *data, size_t size) {
     return result;
 }
 
+constexpr uint32_t kXexStart = 0x8000; // Enough for all that OtherVersion reads
+
+// The start of a default.xex, looked at before anything is unpacked: the translated code fits only one version of the
+// game. Returns nothing for that one, else a text for the player.
+inline std::string OtherVersion(const Bytes &start) {
+    constexpr uint32_t kEntry = 0x8242CF68, kVersion = 0x00000101; // 0.0.1.1, the first code that runs
+    Need(start.size() >= 24 && !std::memcmp(start.data(), "XEX2", 4), "The game's program (default.xex) is damaged.");
+    uint32_t entry = 0, version = 0;
+    for (uint32_t i = 0, count = Be(&start[20]); i < count && 32 + uint64_t(i) * 8 <= start.size(); ++i) {
+        const uint32_t key = Be(&start[24 + i * 8]), value = Be(&start[28 + i * 8]);
+        if (key == 0x10100) entry = value;
+        if (key == 0x40006 && uint64_t(value) + 8 <= start.size()) version = Be(&start[value + 4]);
+    }
+    if (entry == kEntry && (!version || version == kVersion)) return {};
+    std::string shown;
+    if (version && version != kVersion)
+        shown = " (" + std::to_string(version >> 28) + "." + std::to_string(version >> 24 & 15) + "." +
+            std::to_string(version >> 8 & 0xFFFF) + "." + std::to_string(version & 255) + ")";
+    return "This is a different version of Metal Slug XX" + shown +
+        ". GunRun needs the original Xbox Live Arcade release, version 0.0.1.1, without an update in it.";
+}
+
+inline std::string OtherVersion(const fs::path &xex) {
+    std::ifstream file(xex, std::ios::binary);
+    Bytes start(kXexStart);
+    file.read(reinterpret_cast<char *>(start.data()), std::streamsize(start.size()));
+    start.resize(size_t(file.gcount()));
+    return OtherVersion(start);
+}
+
 // ---- The package --------------------------------------------------------------------------------
 class Package {
 public:
@@ -141,6 +171,21 @@ public:
     uint32_t type() const { return type_; } // 2 = an add-on
 
     const std::string &id() const { return id_; } // 40 hex digits, the start of its file name on the console
+
+    // Whether the game is in it, and in which version: empty for the right one, else a text for the player
+    std::string OtherGame() {
+        for (size_t i = 0; i < files.size(); ++i)
+            if (const File &file = files[i]; !file.folder && PathOf(i) == "default.xex") {
+                Bytes start;
+                for (uint32_t block = file.start; start.size() < std::min(file.size, kXexStart);
+                     block = file.straight ? block + 1 : Next(block)) {
+                    const Bytes data = Data(block);
+                    start.insert(start.end(), data.begin(), data.end());
+                }
+                return OtherVersion(start);
+            }
+        return "The game isn't in this package.";
+    }
 
     // The contents of one small file. most: the largest size that is accepted.
     Bytes Contents(size_t index, uint32_t most) {
@@ -324,10 +369,21 @@ inline bool IsGameFolder(const fs::path &folder) {
         fs::is_regular_file(folder / "media" / "xui.xzp", error);
 }
 
+inline Found LookInFolder(const fs::path &folder) {
+    try {
+        const std::string why = OtherVersion(folder / "default.xex");
+        if (!why.empty()) return {Kind::kNothing, {}, why};
+    } catch (const std::exception &problem) {
+        return {Kind::kNothing, {}, problem.what()};
+    }
+    return {Kind::kFolder, folder, "Metal Slug XX, unpacked"};
+}
+
 inline Found Look(const fs::path &path) {
     std::error_code error;
     if (fs::is_directory(path, error)) {
-        if (IsGameFolder(path)) return {Kind::kFolder, path, "Metal Slug XX, unpacked"};
+        if (IsGameFolder(path)) return LookInFolder(path);
+        std::string why = "No Metal Slug XX in this folder.";
         // Also look where a console keeps it: 58410972/000D0000/<package>.
         for (const char *sub : {"", "000D0000", "58410972/000D0000", "Content/0000000000000000/58410972/000D0000"}) {
             const fs::path folder = *sub ? path / sub : path;
@@ -337,18 +393,20 @@ inline Found Look(const fs::path &path) {
                 if (!entry.is_regular_file(ignored) || entry.file_size(ignored) < 0x2000) continue;
                 const Found found = Look(entry.path());
                 if (found.kind != Kind::kNothing) return found;
+                if (found.text.find("different version") != std::string::npos) why = found.text;
             }
         }
-        return {Kind::kNothing, {}, "No Metal Slug XX in this folder."};
+        return {Kind::kNothing, {}, why};
     }
     if (path.filename() == "default.xex" && IsGameFolder(path.parent_path()))
-        return {Kind::kFolder, path.parent_path(), "Metal Slug XX, unpacked"};
+        return LookInFolder(path.parent_path());
     try {
         Package package(path);
         if (package.title() != kTitle) return {Kind::kNothing, {}, "This is the package of another game."};
         bool has_game = false;
         for (size_t i = 0; i < package.files.size(); ++i) has_game |= package.PathOf(i) == "default.xex";
         if (!has_game) return {Kind::kNothing, {}, "This package does not hold the game (an add-on?)."};
+        if (const std::string why = package.OtherGame(); !why.empty()) return {Kind::kNothing, {}, why};
         return {Kind::kPackage, path, "Metal Slug XX, Xbox 360 package"};
     } catch (const std::exception &problem) {
         return {Kind::kNothing, {}, problem.what()};

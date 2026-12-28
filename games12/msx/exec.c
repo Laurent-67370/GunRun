@@ -1,3 +1,4 @@
+/* From neogeorecomp by sp00nznet and Danilo P. da Silva's version of it (MIT). Modified by deaconblue5 for GunRun, December 2026. */
 extern int on60;
 void next60x(const unsigned *, const unsigned *);
 void made60x(unsigned, unsigned, unsigned);

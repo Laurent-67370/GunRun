@@ -43,6 +43,8 @@ void shade_follow(int again);
 void display_place(int ow, int oh, int w, int stretch, SDL_Rect *at);
 /* The part of the game's picture that is shown: at 4:3 without the outer 8 pixels, as in 3, 4 and 5 (*w: 320 -> 304).
  * Good until the next call */
+/* How many columns of the picture are shown: 304 or, with Overscan on Full, 320 in 4:3. */
+int display_width(void);
 const uint32_t *display_crop(const uint32_t *argb, int *w);
 /* The training overlay (w x h, three times the game's 320, 360 or 400) for the next shade_show, which lays it over the
  * shaders. NULL: none */

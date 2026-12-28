@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // Copyright (C) 2026 Tommy McLeroy. Part of recomp-common: https://github.com/tmcleroy/recomp-common
+// Modified by deaconblue5 for GunRun, December 2026.
 // The in-game menu shared by recomp ports (native ports of games made by static recompilation): save states
 // (save, load, slot), the speed the game runs at, what the game itself offers (rows the host names, and its
 // optional features and commands, a page for each of their categories), and leaving the game.

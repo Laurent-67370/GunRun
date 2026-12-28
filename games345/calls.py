@@ -15,7 +15,7 @@ def patch(n):
         s=(B.P/f'translated/{n}/68k/native_{f}.cpp').read_text('utf8');m=list(re.finditer(r'    // %06X: [^\n]*\n    \{\n'%at,s))
         if len(m)!=1:raise SystemExit(f'{n}, native_{f}.cpp: {at:06X} found {len(m)} times')
         s='#include "leavers.h"\n'+('#include "fps60.h"\n' if MADE in call else '')+s[:m[0].end()]+call+s[m[0].end():]
-        t=B.MADE/f'patched/{n}/native_{f}.cpp';t.parent.mkdir(parents=True,exist_ok=True);t.write_text(s,'utf8',newline='\n');out.append(t)
+        t=B.MADE/f'patched/{n}/native_{f}.cpp';t.parent.mkdir(parents=True,exist_ok=True);t.write_bytes(s.encode());out.append(t)
     return out
 if __name__=='__main__':
     for n in sys.argv[1:] or '345':print(n,*(f.name for f in patch(n)))

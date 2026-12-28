@@ -1,3 +1,4 @@
+/* From neogeorecomp by sp00nznet and Danilo P. da Silva's version of it (MIT). Modified by deaconblue5 for GunRun, December 2026. */
 /*
  * video.c — palette RAM and the per-scanline renderer.
  *
@@ -362,18 +363,18 @@ typedef struct {
 } margin_layer;
 /* Inline map identity and world origin are supplied by the scroll manager.
  * The external strip contains palette indices, never a captured screen. */
-__attribute__((section(".p60"))) static uint16_t wreck[48][136] = {0};
-__attribute__((section(".p60"))) static int have_wreck = {0};
-__attribute__((section(".p60"))) static uint16_t pass[2][48][1360] = {0};
-__attribute__((section(".p60"))) static uint16_t woods[2][48][264] = {0};
+STAYS60 static uint16_t wreck[48][136] = {0};
+STAYS60 static int have_wreck = {0};
+STAYS60 static uint16_t pass[2][48][1360] = {0};
+STAYS60 static uint16_t woods[2][48][264] = {0};
 // Edge strips in map coordinates. Zero is transparent, remaining entries use the current layer palette.
-__attribute__((section(".p60"))) static uint16_t zones[5][48][320] = {0};
+STAYS60 static uint16_t zones[5][48][320] = {0};
 #include "scenery_rom.inc"
 
 // All the strips are made once, from the player's ROM, when first needed. If the data they are made from isn't there,
 // there are none.
 static int scenery(void) {
-    __attribute__((section(".p60"))) static int status = 0;
+    STAYS60 static int status = 0;
     if (!status) {
         status = scenery_rom() ? 1 : -1;
         have_wreck = status > 0;

@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // Copyright (C) 2026 Tommy McLeroy. Part of neogecomp.
+// Modified by deaconblue5 for GunRun, December 2026.
 // Metal Slug X: its songs for a custom soundtrack (runtime/game.h, Song), in their numbers' order.
 // Metal Slug X plays Metal Slug 2's 17 pieces of music under the same numbers, so the titles are those of SNK's soundtrack
 // of Metal Slug 2. Each number was matched by the screens it is asked for on (each mission's parts and bosses, the

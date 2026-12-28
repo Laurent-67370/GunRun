@@ -2,6 +2,7 @@
 #include "streams.inc"
 // SPDX-License-Identifier: GPL-3.0-only
 // Copyright (C) 2026 Tommy McLeroy. Part of neogecomp.
+// Modified by deaconblue5 for GunRun, December 2026.
 // The line renderer and its timing are from vornoff's Neo Geo Launcher (MIT): see neogeo_video.h.
 #include "neogeo_video.h"
 

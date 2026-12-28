@@ -21,7 +21,7 @@
 #include <rex/logging.h>
 #include <rex/options.h>
 #include <rex/system/kernel_state.h>
-#if defined(_WIN32) || defined(__linux__)
+#if defined(_WIN32) || defined(__linux__) || defined(__APPLE__)
 #include <windows.h>
 #endif
 
@@ -75,7 +75,7 @@ void W16(uint32_t a, uint16_t v) {
 }
 
 bool Down(int key) {
-#if defined(_WIN32) || defined(__linux__)
+#if defined(_WIN32) || defined(__linux__) || defined(__APPLE__)
   return key > 0 && key < 256 && !rex::options::away && (GetAsyncKeyState(key) & 0x8000);
 #else
   return false;

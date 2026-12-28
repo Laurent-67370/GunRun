@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // Copyright (C) 2026 Tommy McLeroy. Part of neogecomp.
+// Modified by deaconblue5 for GunRun, December 2026.
 // Metal Slug 2: Super Vehicle-001/II (1998, SNK): facts for the run-and-gun toolkit (runtime/runngun.h). Metal Slug's
 // engine (games/mslug), much of it rewritten and every address moved.
 //

@@ -1,3 +1,4 @@
+/* From metalslug by sp00nznet (MIT). Modified by deaconblue5 for GunRun, December 2026. */
 /*
  * main.c — the Metal Slug player.
  *

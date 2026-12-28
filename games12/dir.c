@@ -22,14 +22,23 @@ int deck_dir(void) {
 #include <stdlib.h>
 #include <string.h>
 #include <unistd.h>
+#ifdef __APPLE__
+#include <mach-o/dyld.h>
+#endif
 
 int deck_dir(void) {
     const char *home = getenv("SLUG_HOME");
     if (home && *home) return chdir(home);
     char exe[PATH_MAX];
+#ifdef __APPLE__
+    char given[PATH_MAX];
+    uint32_t size = sizeof given;
+    if (_NSGetExecutablePath(given, &size) || !realpath(given, exe)) return -1;
+#else
     ssize_t n = readlink("/proc/self/exe", exe, sizeof exe - 1);
     if (n <= 0) return -1;
     exe[n] = 0;
+#endif
     char *s = strrchr(exe, '/');
     if (!s) return -1;
     s[s == exe] = 0;

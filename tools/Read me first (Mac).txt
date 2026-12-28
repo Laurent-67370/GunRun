@@ -1,0 +1,10 @@
+GunRun for the Mac
+
+1. Drag GunRun into the Applications folder in this window.
+2. Open GunRun from your Applications folder. macOS blocks it the first time: click Done.
+3. Open System Settings, Privacy & Security, scroll down and click Open Anyway next to GunRun.
+4. GunRun asks where your ROMs are. Choose your folder, or let GunRun open its own and put them there.
+
+You need your own ROMs. For Metal Slug 1 to 5 and X, neogeo.zip has to be in the same folder.
+
+Your settings and saves are kept in your Library, not in the app. In GunRun, the Files page shows you the folder.

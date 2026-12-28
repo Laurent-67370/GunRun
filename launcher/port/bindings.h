@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // Copyright (C) 2026 Tommy McLeroy. Part of neogecomp; its shape is cps2recomp's.
+// Modified by deaconblue5 for GunRun, December 2026.
 //
 // Which key and which gamepad button does what, for each player: the launcher's Controllers page writes the player's
 // choices to settings.ini and the game reads them (the format and its reading are the recomp ports' own:

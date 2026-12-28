@@ -150,7 +150,7 @@ static void leave_log(const char *f, ...) {
 #endif
 unsigned leave_a6(void);
 static short leave_of[LEAVE_ROOM]; // What each value is: list, thing, column
-#define LEAVE_STAYS __attribute__((section(".p60")))
+#define LEAVE_STAYS STAYS60
 // pre60.inc is included, so 60fps is part of this program.
 #ifdef lspc_vram
 static int leave_half(void) { return in60 && k60.half; }

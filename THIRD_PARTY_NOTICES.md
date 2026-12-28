@@ -189,7 +189,9 @@ settings, the launcher), kept by tools/sync-common.sh. Its own notices apply and
 ## The base of Metal Slug 1, 2, 2 Turbo and X: neogeorecomp (MIT)
 
 The programs of these games stand on [neogeorecomp](https://github.com/sp00nznet/neogeorecomp), Copyright (c) 2026
-sp00nznet, MIT License (`licenses/neogeorecomp-MIT.txt`), in two versions and with changes for this project. In it:
+sp00nznet, MIT License (`licenses/neogeorecomp-MIT.txt`), in two versions and with changes for this project. We started from
+[Danilo P. da Silva's version of it](https://github.com/danilopaulinodasilva/neogeorecomp), which has additions of Danilo's
+own. The player also has parts of [metalslug](https://github.com/sp00nznet/metalslug) by sp00nznet (MIT). In it:
 
 - **[Musashi](https://github.com/kstenerud/Musashi)**, the 68000 emulator, Copyright (c) 1998-2001 Karl Stenerud, MIT
   License, with John R. Hauser's **SoftFloat** 2b (`licenses/Musashi-MIT.txt` has both texts).

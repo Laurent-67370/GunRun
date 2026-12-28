@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // Copyright (C) 2026 Tommy McLeroy. Part of recomp-common: https://github.com/tmcleroy/recomp-common
+// Modified by deaconblue5 for GunRun, December 2026.
 #include "app.h"
 #include "state_slots.h"
 #include <fstream>
@@ -23,6 +24,7 @@
 
 #ifdef __APPLE__
 #include <mach-o/dyld.h>
+#include <sys/mount.h>
 #include <sys/sysctl.h>
 #endif
 #ifdef __ANDROID__
@@ -121,7 +123,9 @@ std::filesystem::path base_path() {
     if (_NSGetExecutablePath(buffer, &size) == 0) {
         std::filesystem::path program = std::filesystem::canonical(buffer, error);
         if (!error) {
-            return program.parent_path();
+            // (GunRun.app: what is beside the launcher elsewhere is in Contents/Resources, tools/mac_app.py)
+            const std::filesystem::path inside = program.parent_path().parent_path() / "Resources";
+            return std::filesystem::exists(inside / "engine", error) ? inside : program.parent_path();
         }
     }
 #endif
@@ -266,7 +270,7 @@ std::string kept_file(const std::string& path) {
 // The folder beside the launcher that is looked in for the games' files (and the folders in it), for a game whose file
 // is not found: a collection's sets carried with it ("roms", as in the download's folder)
 std::filesystem::path roms_beside() {
-    return recomp::InstallFolder(base_path()) / "roms";
+    return recomp::RomsBeside(base_path(), LAUNCHER_GAME_NAME);
 }
 
 // A folder as a file:// URL, for the system to open
@@ -490,6 +494,18 @@ bool prepare_folders(bool ask) {
     if (const char* home = std::getenv(LAUNCHER_HOME_ENV); home && *home) {
         return true;  // (a test's folder)
     }
+#ifdef __APPLE__
+    // macOS runs a downloaded app from a random read-only folder (App Translocation) until it was moved by itself in Finder, and
+    // a disk image is read-only too: portable.txt, user/ and roms/ aren't beside it there, and an update can't be put in place
+    struct statfs disk {};
+    const bool read_only = statfs(base_path().c_str(), &disk) == 0 && (disk.f_flags & MNT_RDONLY);
+    if (recomp::HostFolder().empty() && (read_only || base_path().u8string().find("/AppTranslocation/") != std::string::npos)) {
+        say(SDL_MESSAGEBOX_INFORMATION, LAUNCHER_GAME_NAME,
+            "Drag " LAUNCHER_GAME_NAME " into your Applications folder, then open it from there.\n\nIt can't run properly from the disk "
+            "image or straight from your downloads. This is needed only once.");
+        return false;
+    }
+#endif
     const std::filesystem::path portable = recomp::PortableFolder(base_path());
     if (portable.empty()) {
         return true;
@@ -1268,7 +1284,13 @@ App::App(SDL_Window* window, const std::function<void()>& waiting)
 #else
     const char* launcher_name = LAUNCHER_GAME_EXE "-launcher";
 #endif
-    updater_ = std::make_unique<launcher::Updater>(program_folder_, launcher_name, LAUNCHER_VERSION, LAUNCHER_UPDATE_REPO, wake);
+#ifdef __APPLE__
+    // (GunRun.app: the program itself is in MacOS, base_path)
+    const std::filesystem::path launcher_folder = program_folder_.filename() == "Resources" ? program_folder_.parent_path() / "MacOS" : program_folder_;
+#else
+    const std::filesystem::path& launcher_folder = program_folder_;
+#endif
+    updater_ = std::make_unique<launcher::Updater>(launcher_folder, launcher_name, LAUNCHER_VERSION, LAUNCHER_UPDATE_REPO, wake);
     if (std::getenv("RECOMP_UPDATE_RELEASES")) {
         updater_->check();  // (a test's list of releases: checked for pictures too)
     }
@@ -2504,7 +2526,11 @@ void App::look_beside() {
                     break;
                 }
                 std::error_code error;
+#ifdef __APPLE__
+                if (!std::filesystem::exists(one, error)) {  // (a folder too, as in find_in: XX unpacked, 58410972)
+#else
                 if (!std::filesystem::is_regular_file(one, error)) {
+#endif
                     continue;
                 }
                 launcher::FileCheck file = about->check(one.u8string());
@@ -10264,7 +10290,7 @@ static std::string slug_group(const recomp::FeatureInfo& f) {
     if (f.category != "Game") return f.category;
     if (f.name == "xx_rumble") return "Controls";
     for (const char* n :
-        {"shape", "area", "picture", "integer_scale", "hdr", "shader", "fps60", "input_lag", "shader_driver"})
+        {"shape", "area", "picture", "integer_scale", "overscan", "hdr", "shader", "fps60", "input_lag", "shader_driver"})
         if (f.name == n) return "Display";
     if (f.name == "volume") return "Audio";
     for (const char* n : {"speed", "boot", "system_mode"}) if (f.name == n) return "System";
@@ -10347,11 +10373,14 @@ void App::feature_list(float width, const std::vector<FeatureRow>& given, const 
     if (whole) {
         ui::gap(20);
     }
+    // Overscan: only with 4:3
+    const bool wide = named("shape") != rows.end() && named("shape")->value != 2;
     // What draws the shaders: only while there is one
     const auto none_chosen = std::any_of(
         rows.begin(), rows.end(), [](const FeatureRow& r) { return r.info->name == "shader" && r.value == 0; });
     for (size_t i = 0; i < rows.size(); i++) {
-        shown[i] = shown[i] && !(none_chosen && rows[i].info->name == "shader_driver");
+        shown[i] = shown[i] && !(none_chosen && rows[i].info->name == "shader_driver") &&
+            !(wide && rows[i].info->name == "overscan");
     }
     std::vector<std::string> categories;
     for (size_t i = 0; i < rows.size(); i++) {

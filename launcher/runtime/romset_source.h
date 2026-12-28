@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // Copyright (C) 2026 Tommy McLeroy. Part of neogecomp.
+// Modified by deaconblue5 for GunRun, December 2026.
 // What the ROM set loaders share (runtime/romset.cpp): a set's files found by checksum in a
 // folder or a zip or 7z.
 #pragma once

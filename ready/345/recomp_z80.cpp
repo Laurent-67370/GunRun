@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // Copyright (C) 2026 Tommy McLeroy. Part of neogecomp; from cps2recomp: https://github.com/tmcleroy/cps2recomp
+// Modified by deaconblue5 for GunRun, December 2026.
 //
 // Running the Z80: the loop around the sound driver's translated code and the interpreter (Z80::Run with a mode). It
 // does what Z80::Step does, in the same order, so a run on translated code and one on the interpreter go the same way

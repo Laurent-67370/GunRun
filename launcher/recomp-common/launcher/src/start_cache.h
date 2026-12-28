@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // Copyright (C) 2026 Tommy McLeroy. Part of recomp-common: https://github.com/tmcleroy/recomp-common
+// Modified by deaconblue5 for GunRun, December 2026.
 //
 // Disk caches for launcher startup:
 //   - FeatureCache (features-cache.txt): each game binary's `--list-features` output, keyed by the binary's path,

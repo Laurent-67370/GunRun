@@ -11,7 +11,11 @@
 #else
 #include "go_linux.h"
 #define SLUG_EXE ""
+#ifdef __APPLE__
+#define LAUNCHER_FILE golinux::Launcher()
+#else
 #define LAUNCHER_FILE "gunrun"
+#endif
 #endif
 #include "archive.h"
 #include "settings.h"
@@ -25,6 +29,12 @@
 #include <fstream>
 #include <string>
 #include <vector>
+#ifdef __APPLE__ // GunRun.app lies beside the roms folder, not round it, or the folder is in the Library (folders.h)
+#include "../recomp-common/folders.h"
+#define ROMS_IN(here) (recomp::RomsBeside(here, "GunRun"))
+#else
+#define ROMS_IN(here) (here / "roms")
+#endif
 namespace fs = std::filesystem;
 
 // The settings that are read by their place in the list below. The operator's settings (SLUG_OP_...) follow after
@@ -108,12 +118,17 @@ static const std::vector<recomp::FeatureInfo> &Settings() {
         for (recomp::FeatureInfo &one : all)
             if (one.name == "run_ahead") one.ids = {SLUG_RUN_AHEAD_IDS}, one.numbered = {SLUG_RUN_AHEAD_NUMBERS};
         all.push_back({"hdr", "Game", "HDR",
+#ifdef __APPLE__
+            "HDR doesn't work on a Mac yet. The picture stays the normal one.",
+#else
             "Brighter highlights on an HDR screen, like the Steam Deck OLED's. On any other screen the picture stays "
             "as it is. Set the brightness in the game's own menu, under Display.",
+#endif
             flags, {"Off", "On"}});
         // New settings go here at the end: the ones above are read by their place in the list.
         all.push_back(neogecomp::SlugShaderFeature("Game", flags));
         all.push_back(neogecomp::SlugShaderDriver("Game", flags));
+        all.push_back({"overscan", "Game", SLUG_OVERSCAN, SLUG_OVERSCAN_WORDS, flags, {SLUG_OVERSCAN_CHOICES}});
         return all;
     }();
     return list;
@@ -275,7 +290,7 @@ static void TakeOldSaves(const fs::path &saves) {
 // neogeo.zip: beside the game's file, or in GunRun's roms folder. For the archives a game is unpacked from.
 static std::vector<std::string> Neogeo(const fs::path &rom, const fs::path &here) {
     std::vector<std::string> all;
-    for (const fs::path &folder : {rom.parent_path(), here / "roms"})
+    for (const fs::path &folder : {rom.parent_path(), ROMS_IN(here)})
         for (const char *name : {"neogeo.zip", "neogeo.7z"}) all.push_back((folder / name).u8string());
     return all;
 }
@@ -287,7 +302,7 @@ static fs::path Together(const fs::path &rom, const fs::path &here, const fs::pa
     for (const char *name : {"neogeo.zip", "neogeo.7z"})
         if (fs::exists(rom.parent_path() / name, error)) return rom;
     for (const char *name : {"neogeo.zip", "neogeo.7z"}) {
-        const fs::path neogeo = here / "roms" / name;
+        const fs::path neogeo = ROMS_IN(here) / name;
         if (!fs::exists(neogeo, error)) continue;
         fs::create_directories(files, error);
         for (const fs::path &from : {rom, neogeo}) {

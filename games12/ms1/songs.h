@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // Copyright (C) 2026 Tommy McLeroy. Part of neogecomp.
+// Modified by deaconblue5 for GunRun, December 2026.
 // Metal Slug: its songs for a custom soundtrack (runtime/game.h, Song), in their numbers' order.
 // Titles are VGMRips' for the game's music. Each number was matched to its title by its length (the sound program run on
 // its own, the song's intro and loop timed) and by the screens it is asked for in, where those were seen; songs of the

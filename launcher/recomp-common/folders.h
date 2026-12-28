@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // Copyright (C) 2026 Tommy McLeroy. Part of recomp-common: https://github.com/tmcleroy/recomp-common
+// Modified by deaconblue5 for GunRun, December 2026.
 //
 // Where a port keeps the player's things (settings, save states, the board's memory, logs). Usually the system's
 // folder for them, a folder for each game (SDL_GetPrefPath: ~/Library/Application Support/<name>/ on macOS,
@@ -63,6 +64,19 @@ inline std::filesystem::path PortableFolder(const std::filesystem::path &program
     const std::filesystem::path install = InstallFolder(program_folder);
     std::error_code error;
     return std::filesystem::is_regular_file(install / kPortableMarker, error) ? install / kPortableFolder : std::filesystem::path();
+}
+
+// The folder looked in for the games' files without asking: roms/ beside the launcher. On macOS only in portable mode: an app in
+// Applications has nothing beside it, so there it is roms/ in the player's folder (~/Library/Application Support/<name>).
+inline std::filesystem::path RomsBeside(const std::filesystem::path &program_folder, const std::string &name) {
+#ifdef __APPLE__
+    if (const char *home = std::getenv("HOME"); home && *home && PortableFolder(program_folder).empty()) {
+        return std::filesystem::path(home) / "Library" / "Application Support" / name / "roms";
+    }
+#else
+    (void)name;
+#endif
+    return InstallFolder(program_folder) / "roms";
 }
 
 #ifdef _WIN32

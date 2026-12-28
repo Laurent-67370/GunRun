@@ -1,7 +1,7 @@
-// Linux: the few Windows calls ms6play.cpp makes, by their own names, so that the file stays as it is (the go-between does the same: go_linux.h)
+// Linux and macOS: the few Windows calls ms6play.cpp makes, by their own names, so that the file stays as it is (the go-between does the same: go_linux.h)
 #pragma once
-#ifndef __linux__
-#error "Linux only"
+#if !defined(__linux__) && !defined(__APPLE__)
+#error "Linux and macOS only"
 #endif
 #include <cstdio>
 #include <cstdlib>
@@ -10,7 +10,18 @@
 #include <string>
 #include <sys/resource.h>
 #include <sys/stat.h>
+#ifdef __APPLE__
+#include <climits>
+#include <mach-o/dyld.h>
+#include <pthread/qos.h>
+// The program's own folder. SDL_GetBasePath gives an app bundle's Resources folder for a program in it
+inline std::string programFolder() {
+	char at[PATH_MAX], real[PATH_MAX]; uint32_t size = sizeof at; if (_NSGetExecutablePath(at, &size) != 0 || !realpath(at, real)) return "./";
+	const std::string s = real; return s.substr(0, s.rfind('/') + 1);
+}
+#else
 #include <sys/syscall.h>
+#endif
 #include <unistd.h>
 
 using HMODULE = void *;
@@ -43,7 +54,12 @@ inline void SystemTimeToTzSpecificLocalTime(void *, const SYSTEMTIME *from, SYST
 inline void _putenv_s(const char *name, const char *value) { setenv(name, value, 1); }
 inline void SetEnvironmentVariableA(const char *name, const char *value) { value ? setenv(name, value, 1) : unsetenv(name); }
 inline void SetProcessDPIAware() {}
+#ifdef __APPLE__
+inline int GetCurrentThread() { return 0; }
+inline void SetThreadPriority(int, int) { pthread_set_qos_class_self_np(QOS_CLASS_UTILITY, 0); }	// (only ever asked for by a thread for itself)
+#else
 inline int GetCurrentThread() { return (int)syscall(SYS_gettid); }
 inline void SetThreadPriority(int thread, int) { setpriority(PRIO_PROCESS, thread, 5); }	// (below normal; Linux keeps this for each thread)
+#endif
 inline int GetCurrentProcess() { return 0; }
 [[noreturn]] inline void TerminateProcess(int, int code) { _exit(code); }

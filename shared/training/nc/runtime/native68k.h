@@ -1,3 +1,4 @@
+/* From neogecomp by Tommy McLeroy (GPL-3.0). Modified by deaconblue5 for GunRun, December 2026. */
 // What neogecomp's game facts use of runtime/native68k.h: the CPU at a hook, and hooks by address (slug_nc.cpp runs
 // them from the players' interpreter).
 #pragma once

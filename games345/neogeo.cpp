@@ -1,6 +1,7 @@
 #include "fps60.h"
 // SPDX-License-Identifier: GPL-3.0-only
 // Copyright (C) 2026 Tommy McLeroy. Part of neogecomp.
+// Modified by deaconblue5 for GunRun, December 2026.
 // The map, the latches and the watchdog after MAME's src/mame/snk/neogeo.cpp (BSD-3-Clause); the line loop and the
 // raster timer after vornoff's Neo Geo Launcher's src/main.c (MIT). See neogeo.h.
 #include "neogeo.h"

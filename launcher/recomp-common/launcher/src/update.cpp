@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // Copyright (C) 2026 Tommy McLeroy. Part of recomp-common: https://github.com/tmcleroy/recomp-common
+// Modified by deaconblue5 for GunRun, December 2026.
 #include "update.h"
 
 #include "i18n.h"
@@ -233,8 +234,10 @@ int android_install(const fs::path& apk) {
 // ---- the parts the tests see too ---------------------------------------------------------------
 
 const char* Updater::platform() {
-#if defined(__APPLE__)
-    return "macos";
+#if defined(__APPLE__) && defined(__aarch64__)
+    return "macos-arm64";  // (two apps, one for each kind of Mac)
+#elif defined(__APPLE__)
+    return "macos-x86_64";
 #elif defined(_WIN32)
     return "windows-x64";
 #elif defined(__ANDROID__)

@@ -9,11 +9,13 @@
 #include "hud.h"
 #include "slug_display_names.h"
 #include "slug_shade.h"
+#include "../slug_tabs.h"
 extern "C" { // slug_lag12.h
 int lag_late(void);
 const char *lag_words(void);
 const char *lag_note(void);
 extern int lag_speed_wanted;
+extern int ng_screen_w;
 }
 #include "slug_shader_menu.h"
 
@@ -260,9 +262,14 @@ int shade_show_window(const uint32_t *pixels, int w, int h) {
 }
 
 // ---- Integer scale, FPS counter and Border
+int display_width(void) {
+    Shaders();
+    return ng_screen_w != 320 ? ng_screen_w : display.values[2] ? 320 : 304;
+}
+
 const uint32_t *display_crop(const uint32_t *argb, int *w) {
     static uint32_t part[304 * 224];
-    if (*w != 320) {
+    if (*w != 320 || display_width() == 320) {
         return argb;
     }
     for (int y = 0; y < 224; y++) {
@@ -277,7 +284,7 @@ void shade_overlay(const uint32_t *rgba, int w, int h) {
     if (!rgba) {
         return;
     }
-    const int side = w == 960 ? 24 : 0; // 4:3: the outer 8 pixels are not shown
+    const int side = w == 960 && display_width() == 304 ? 24 : 0; // 4:3: the outer 8 pixels
     laidW = w - 2 * side;
     laidH = h;
     laid.resize(static_cast<size_t>(laidW) * h);
@@ -408,7 +415,8 @@ void AddShaderRows(recomp::MenuConfig &mc, recomp::Menu &menu) {
     Shaders();
     std::vector<recomp::MenuFeature> ours{{feature.category, feature.title, feature.description, feature.choices}};
     for (const recomp::FeatureInfo &d : display.features) {
-        ours.push_back({d.category, d.title, d.description, d.choices});
+        const bool absent = d.name == "overscan" && ng_screen_w != 320; // 4:3 only
+        ours.push_back({absent ? kAbsent : d.category, d.title, d.description, d.choices});
     }
     const size_t count = ours.size();
     // Stretch to fill or Integer scale, never both: slug_either.h

@@ -1,3 +1,4 @@
+/* From metalslug by sp00nznet (MIT). Modified by deaconblue5 for GunRun, December 2026. */
 /*
  * recomp_main.c — mslug_recomp, the generator: reads the user's ROM files
  * and writes the recompiled C into the build tree.

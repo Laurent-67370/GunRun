@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // Copyright (C) 2026 Tommy McLeroy. Part of neogecomp.
+// Modified by deaconblue5 for GunRun, December 2026.
 // The cartridges with more than ROM on them: Garou's, with SNK's CMC42 (its sprites and fix tiles encrypted) and the
 // SMA chip (its program scrambled, its own banking and a random number generator); KOF '98's, its program scrambled and
 // an ALTERA chip (EPM7128S) beside 242-P1 that lays other words over 000100-000103 when told to; and Matrimelee's, with

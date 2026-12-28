@@ -43,6 +43,7 @@ void remember60(int i, void *p, size_t n) { mem60[i] = {p, n}; }
 #include "margin/leavers.inc"
 // SPDX-License-Identifier: GPL-3.0-only
 // Copyright (C) 2026 Tommy McLeroy. Part of neogecomp.
+// Modified by deaconblue5 for GunRun, December 2026.
 // The line renderer and its timing are from vornoff's Neo Geo Launcher (MIT): see neogeo_video.h.
 #include "neogeo_video.h"
 #include "neogeo.h"
@@ -53,8 +54,8 @@ void remember60(int i, void *p, size_t n) { mem60[i] = {p, n}; }
 #include <algorithm>
 
 namespace neogecomp {
-#ifndef __linux__                       // there: slug_one_copy.h
-extern thread_local NeoGeo *slugRedraw; // neogeo.cpp: Redraw
+#if !defined(__linux__) && !defined(__APPLE__) // there: slug_one_copy.h
+extern thread_local NeoGeo *slugRedraw;        // neogeo.cpp: Redraw
 #endif
 
 namespace {
@@ -1173,7 +1174,8 @@ fps60::Place ring60(uint64_t **t) {
 }
 
 // On the second copy's thread `streams` is that thread's own: it is given the sky of the picture asked about
-#ifdef __linux__ // `streams` is the game's thread's, and there is no helper to ask: warm.inc
+// There `streams` is the game's thread's, and there is no helper to ask: warm.inc
+#if defined(__linux__) || defined(__APPLE__)
 int right60(void *, int, int, const void *) { return 0; }
 #else
 int right60(void *r, int i, int pad, const void *sky) {

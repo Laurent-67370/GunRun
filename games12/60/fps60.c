@@ -8,8 +8,8 @@
 #include <stdlib.h>
 #include <stdio.h>
 #include <string.h>
-#define S(n) __attribute__((section(n), aligned(16)))
 #ifdef _WIN32
+#define S(n) __attribute__((section(n), aligned(16)))
 S(".v6$a") char first60[16] = {1};
 S(".v6$z") char last60[16] = {1};
 #endif
@@ -216,7 +216,11 @@ static void rest60(double until) {
 static void rest60(double until) {
     double left = until - clock60();
     if (left > .8) sleep60(left - .6);
+#ifdef __aarch64__
+    while (clock60() < until) __asm__ volatile("yield");
+#else
     while (clock60() < until) __builtin_ia32_pause();
+#endif
 }
 #endif
 static void even60(void) {

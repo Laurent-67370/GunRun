@@ -1,4 +1,4 @@
-#ifdef __linux__ // preclip.h: one copy, as video_lag.cpp
+#if defined(__linux__) || defined(__APPLE__) // preclip.h: one copy, as video_lag.cpp
 #include "../slug_one_copy.h"
 #endif
 #include "../margin/leavers.h"
@@ -9,6 +9,7 @@
 #include "../margin/early.h"
 // SPDX-License-Identifier: GPL-3.0-only
 // Copyright (C) 2026 Tommy McLeroy. Part of neogecomp; from cps2recomp: https://github.com/tmcleroy/cps2recomp
+// Modified by deaconblue5 for GunRun, December 2026.
 
 #include "m68k.h"
 

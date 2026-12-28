@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // Copyright (C) 2026 Tommy McLeroy. Part of neogecomp.
+// Modified by deaconblue5 for GunRun, December 2026.
 // Metal Slug 2: its songs for a custom soundtrack (runtime/game.h, Song), in their numbers' order.
 // Titles are those of SNK's soundtrack of the game's 17 pieces of music. Each number was matched to its title by the
 // screen it is asked for on (each mission's parts and bosses, the soldiers' choice, the operation explanation, game

@@ -1,3 +1,4 @@
+/* From neogecomp by Tommy McLeroy (GPL-3.0). Modified by deaconblue5 for GunRun, December 2026. */
 // SPDX-License-Identifier: GPL-3.0-only
 // SDL 3's SDL.h for port/shading.cpp on SDL 2: recomp-common/sdl2's, and the few calls the shaders need besides
 #pragma once

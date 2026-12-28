@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // Copyright (C) 2026 Tommy McLeroy. Part of recomp-common: https://github.com/tmcleroy/recomp-common
+// Modified by deaconblue5 for GunRun, December 2026.
 //
 // The tabbed menu's look (its window look and its CRT look: sizes, colours, the host's font or the dot font), shared
 // with what draws over the game in the menu's place (button_panel.h) so that it looks like the menu. Header only.

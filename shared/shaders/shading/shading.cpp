@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // Copyright (C) 2026 Tommy McLeroy. Part of neogecomp; from cps2recomp's port/shading.cpp.
+// Modified by deaconblue5 for GunRun, December 2026.
 
 #include "shading.h"
 

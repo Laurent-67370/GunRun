@@ -1,3 +1,4 @@
+/* From neogecomp by Tommy McLeroy (GPL-3.0). Modified by deaconblue5 for GunRun, December 2026. */
 // Score attack (slug_attack.cpp) draws through a "hud": here straight into the menu's picture
 #pragma once
 #include <cstdint>

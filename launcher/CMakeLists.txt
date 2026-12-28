@@ -1,5 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-only
 # Copyright (C) 2026 Tommy McLeroy. Part of neogecomp.
+# Modified by deaconblue5 for GunRun, December 2026.
 cmake_minimum_required(VERSION 3.20)
 project(neogecomp CXX)
 # (Windows: the programs' icon, a resource script, recomp_icon below)

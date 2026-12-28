@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // Copyright (C) 2026 Tommy McLeroy. Part of neogecomp.
+// Modified by deaconblue5 for GunRun, December 2026.
 // Metal Slug 5: its addresses (all of them here, none in the toolkit), filled into runngun::Facts (runtime/runngun.h).
 // The engine is Metal Slug 3's (games/mslug3), moved about in the program and its work RAM: the same objects (0xB0
 // bytes each), a5 at 108000, missions played in parts. Each address was found from the game's own code and RAM as it runs.

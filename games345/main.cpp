@@ -10,6 +10,7 @@ static int PRESET60(int shape, int area, int speed, int stretch, bool has60, int
 static bool narrow60() { return ms3edge::width() == 320 && fps60::get(); }
 // SPDX-License-Identifier: GPL-3.0-only
 // Copyright (C) 2026 Tommy McLeroy. Part of neogecomp.
+// Modified by deaconblue5 for GunRun, December 2026.
 // The game in a window: the board's picture each frame, the keyboard and gamepads as the cabinet's controls.
 // What is the board's own way (its picture, its training tools' memory, its battery RAM and sound) is in
 // port/hw_neogeo.h. The picture is the GPU renderer's (port/gpu_neo.h); --software shows the software renderer's
@@ -193,6 +194,10 @@ constexpr const char *kInBoth[] = {"shader", "slowdown", "start_in", "online_sta
 #include "../shared/slug_operator.h"
 
 bool InSlugMenu(const std::string &name, const std::string &category) {
+    if (name == "overscan") { // 4:3 only, which SLUG_NOW begins with
+        const char *now = std::getenv("SLUG_NOW");
+        return now && *now == '2';
+    }
     static const char *const kShared[] = {"capture_keep", "replay_slot", "shader", "integer_scale", "fps_counter",
         "overlay_opacity", "fullscreen", "resume_countdown", "vulcan_fix", "slug_preset", "shape", "area", "picture",
         "volume", "speed", "system_mode", "difficulty", "lives",

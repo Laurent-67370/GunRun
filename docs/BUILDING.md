@@ -19,7 +19,7 @@ What must not be in the repository lies in a folder named `slug-private` next to
 | Folder | |
 |---|---|
 | `sdk/SDL2`, `sdk/SDL3`, `sdk/zlib` | the libraries: `include`, `lib` and `bin`, and for zlib `libz.a` |
-| `translate/` | what the translator needs for each game: lists of code addresses, and for 3, 4 and 5 the program files |
+| `translate/` | the program files of 3, 4 and 5, taken from your ROMs by `tools/translate/programs.py` |
 | `translated/` | the games' programs as C and C++, made by `tools/translate/translate.py` |
 | `patched/` | a few translated files of 3, 4 and 5 with our calls in them, made by `games345/calls.py` |
 | `objects/`, `out/` | what was built. You can delete it. |
@@ -37,13 +37,31 @@ It makes `GunRun.exe` and `slug-go.exe` in `slug-private/out`.
 
 ## Metal Slug 1 to 5 and X
 
+You need your own ROMs: `FOLDER` is where `mslug.zip`, `mslug2.zip` and the others are, with `neogeo.zip`.
+
+First the engines. The translator needs parts of them:
+
+    python ready/objects.py neogecomp toolkit1 toolkit2 345
+
+Metal Slug 1, 2, 2 Turbo and X (`1`, `2`, `2t` and `x`):
+
     python tools/translate/translate.py 1 ../slug-private/translated/1 --roms FOLDER
-    python ready/objects.py neogecomp toolkit1 toolkit2 345 x 1
+    python ready/objects.py 1
     python games12/build.py 1
 
-**You can't do this from the repository alone.** `translate.py` needs the lists in `slug-private/translate`. They were
-collected by running each game for a long time. Some of the translator's inputs are pieces of the games, so none of it is
-published. Translating and compiling all seven takes about an hour.
+Metal Slug 3, 4 and 5. `programs.py` takes the game's program out of your ROMs first:
+
+    python tools/translate/programs.py FOLDER 3
+    python tools/translate/translate.py 3 ../slug-private/translated/3
+    python ready/objects.py 3
+    python games345/build.py 3
+
+A translator can't find every piece of code by itself, because some places are only reached while the game runs. We ran the
+games for a long time and noted those places. The lists are in `tools/translate/entries`. They hold addresses and nothing
+from the games. `68000-found-later.txt` has places we saw after our last translation. The programs in the download were made
+without them.
+
+Compiling all seven takes about an hour. What the translator writes is made from the game, so please don't publish it.
 
 A few pieces of code in 2, 2 Turbo, 4 and 5 are not translated. The programs run them through a built-in 68000 emulator
 (Musashi in 2, neogecomp's own in 4 and 5).

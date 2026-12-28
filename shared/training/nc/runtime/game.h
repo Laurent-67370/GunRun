@@ -1,3 +1,4 @@
+/* From neogecomp by Tommy McLeroy (GPL-3.0). Modified by deaconblue5 for GunRun, December 2026. */
 // The part of neogecomp's runtime/game.h that its run-and-gun toolkit and Metal Slug facts use, for the players of
 // 1, 2 and X: the same names, so that runngun.cpp and games/mslug*/src/game.cpp compile here as they are.
 #pragma once

@@ -45,6 +45,9 @@ extern "C" {
 #include <sys/syscall.h>
 #include <unistd.h>
 #endif
+#ifdef __APPLE__
+#include <pthread/qos.h>
+#endif
 
 namespace {
 namespace fs = std::filesystem;
@@ -68,6 +71,8 @@ constexpr size_t kReserve = 16u << 20;
 void Lower() { // This thread after the game's own
 #ifdef _WIN32
     SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_BELOW_NORMAL);
+#elif defined(__APPLE__)
+    pthread_set_qos_class_self_np(QOS_CLASS_UTILITY, 0);
 #else
     setpriority(PRIO_PROCESS, static_cast<id_t>(syscall(SYS_gettid)), 5);
 #endif

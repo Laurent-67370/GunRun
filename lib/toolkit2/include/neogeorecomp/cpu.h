@@ -1,3 +1,4 @@
+/* From neogeorecomp by sp00nznet and Danilo P. da Silva's version of it (MIT). Modified by deaconblue5 for GunRun, December 2026. */
 /*
  * cpu.h — 68000 CPU state and the flag-correct operation helpers that
  * recompiled code is lowered to.

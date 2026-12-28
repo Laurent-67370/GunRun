@@ -17,6 +17,7 @@
 #endif
 
 #include <rex/cvar.h>
+#include <rex/filesystem.h>
 #include <rex/logging.h>
 #include <rex/options.h>
 #include <rex/ui/shades.h>
@@ -105,10 +106,18 @@ void* Load() {
 }
 void* Symbol(void* library, const char* name) { return reinterpret_cast<void*>(GetProcAddress(static_cast<HMODULE>(library), name)); }
 #else
+#ifdef __APPLE__
+constexpr char kLibrary[] = "librashader.dylib";
+#else
 constexpr char kLibrary[] = "librashader.so";
+#endif
 void* Load() {
+#ifdef __APPLE__
+  const auto exe = rex::filesystem::GetExecutablePath();
+#else
   std::error_code none;
   const auto exe = std::filesystem::read_symlink("/proc/self/exe", none);
+#endif
   void* library = dlopen((exe.parent_path() / kLibrary).c_str(), RTLD_NOW | RTLD_LOCAL);
   if (!library) {
     const char* why = dlerror();  // (an older system than it was made for, as a rule)
@@ -189,6 +198,8 @@ bool ShadesAvailable(std::string& why) {
   if (vulkan::Open()) return true;
 #ifdef _WIN32
   why = "librashader.dll is missing beside the game";
+#elif defined(__APPLE__)
+  why = "Shaders need a newer macOS than this one, or librashader.dylib is missing beside the game.";
 #else
   why = "Shaders need a newer Linux than this one, or librashader.so is missing beside the game.";
 #endif

@@ -41,7 +41,12 @@ void slug_train_amend(
 int cap12_plays(void);                  /* slug_capture12.cpp: a run is being played: the controls are its own */
 void qol_amend(void);                   /* slug_qol12.cpp: Controller rumble */
 void cap12_amend(const ng_input_t *in); /* A run being recorded has them too */
+#ifdef __APPLE__                        /* The linker names the ends itself: tools/mac.py */
+extern char lag_data_lo[] __asm("section$start$__DATA$slugkeep"), lag_data_hi[] __asm("section$end$__DATA$slugkeep");
+extern char lag_bss_lo[] __asm("section$start$__DATA$slugkeepb"), lag_bss_hi[] __asm("section$end$__DATA$slugkeepb");
+#else
 extern char lag_data_lo[], lag_data_hi[], lag_bss_lo[], lag_bss_hi[]; /* slug_keep_lo.c, slug_keep_hi.c */
+#endif
 int lag_speed_wanted;
 }
 

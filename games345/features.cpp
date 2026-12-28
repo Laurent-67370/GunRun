@@ -2,6 +2,7 @@
 #include <cstdlib>
 // SPDX-License-Identifier: GPL-3.0-only
 // Copyright (C) 2026 Tommy McLeroy. Part of neogecomp.
+// Modified by deaconblue5 for GunRun, December 2026.
 // The toolkit's own features, after the game's and before the game program's (game.h)
 #include "../shared/slug_qol.h"
 #include "../shared/slug_lag.h"

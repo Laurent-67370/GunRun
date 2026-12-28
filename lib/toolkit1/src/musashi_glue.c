@@ -1,3 +1,4 @@
+/* From neogeorecomp by sp00nznet and Danilo P. da Silva's version of it (MIT). Modified by deaconblue5 for GunRun, December 2026. */
 /*
  * musashi_glue.c — the few Musashi internals the runtime needs, kept in
  * one file so m68kcpu.h's macro namespace (REG_PC, FLAG_Z, ...) stays out

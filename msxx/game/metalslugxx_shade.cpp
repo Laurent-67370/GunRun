@@ -7,7 +7,7 @@
 
 #include <rex/cvar.h>
 #include <rex/logging.h>
-#if defined(_WIN32) || defined(__linux__)
+#if defined(_WIN32) || defined(__linux__) || defined(__APPLE__)
 #include <windows.h>
 #endif
 
