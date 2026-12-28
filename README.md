@@ -296,6 +296,9 @@ The game never sees that picture. Its logic, timing and difficulty stay as they 
 **Later**
 
 - **Linux on ARM and Android**
+- **Full series character select** ([requested here](../../issues/1)): play as characters from the other games. The hard
+  part is the missing artwork, such as vehicles, weapons and being turned into a mummy or a zombie.
+- **4-player co-op:** the original games are built for two, so this one needs a lot of work inside each game.
 
 Missing something? Suggest it in [Issues](../../issues).
 
