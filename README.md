@@ -329,6 +329,12 @@ take the whole GunRun folder with you.
 **Why do some enemies pop in at the sides?** They appear exactly when they do in the arcade, and the wide picture lets you see
 it happen. Drawing them earlier would show you enemies you can't hit yet.
 
+**Why not wait for the Metal Slug Ultimate Collection?** We're looking forward to it too, and if you like these games, it's
+worth buying. [SNK has announced it for 2027](https://www.snk-corp.co.jp/us/games/metalslug_ultimate_collection/), with quick
+save, rewind and online rankings among other things. What we haven't seen announced is what GunRun is about: real widescreen,
+60fps, HDR and options for less input lag. Once it's out, we'd like to bring as much of that to the collection as we can, if
+it turns out to be possible.
+
 **Why is 60fps off?** It's still experimental and adds about 17 ms of delay. Turn it on under Display and see if you like it.
 
 ## Building it
