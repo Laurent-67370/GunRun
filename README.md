@@ -263,8 +263,6 @@ The game never sees that picture. Its logic, timing and difficulty stay as they 
 
 ## Roadmap
 
-Plans, not promises. There are no dates, and the order can change.
-
 **Coming soon**
 
 - **Online play**
@@ -280,8 +278,7 @@ Plans, not promises. There are no dates, and the order can change.
 
 **Later**
 
-- **Linux on ARM**, probably without XX.
-- **MiSTer:** we're looking into it.
+- **Linux on ARM and Android**
 
 Missing something? Suggest it in [Issues](../../issues).
 
