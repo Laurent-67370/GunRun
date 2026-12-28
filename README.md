@@ -296,6 +296,7 @@ The game never sees that picture. Its logic, timing and difficulty stay as they 
 **Later**
 
 - **Linux on ARM and Android**
+- **90 and 120fps**, once 60fps is no longer experimental.
 - **Content from the home versions** that the arcade games don't have, such as Combat School. You'd need your own copy of
   those versions too.
 - **Character select across all the games** ([requested here](../../issues/1)): play as characters from the other games.
