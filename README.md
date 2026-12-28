@@ -6,6 +6,8 @@
 launcher. Metal Slug 1, 2, 2 Turbo, X, 3, 4, 5, 6 and XX as native PC programs, with real widescreen, 60fps, HDR,
 shaders, training tools and Score attack.</b></p>
 
+<p align="center">Created by <a href="https://github.com/deaconblue5">deaconblue5</a></p>
+
 <p align="center">
   <a href="LICENSE"><img alt="License: GPL-3.0" src="https://img.shields.io/badge/license-GPL--3.0-blue"></a>
   <img alt="Platforms" src="https://img.shields.io/badge/platforms-Windows%20%7C%20Linux%20x86--64-informational">
@@ -421,7 +423,7 @@ Linux machine yet, so please [tell us](../../issues) if one of them doesn't work
 
 ## How it's made
 
-Made with the help of AI coding tools. New builds are compared with earlier ones on recorded runs, picture by picture and
+GunRun is made by [deaconblue5](https://github.com/deaconblue5), with the help of AI coding tools. New builds are compared with earlier ones on recorded runs, picture by picture and
 with the game's memory, so that an option that is off changes nothing.
 
 ## Credits
