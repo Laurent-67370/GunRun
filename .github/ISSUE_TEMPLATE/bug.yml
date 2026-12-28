@@ -1,0 +1,50 @@
+name: Something doesn't work
+description: A crash, a fault in the picture or sound, or anything else that isn't right
+body:
+  - type: markdown
+    attributes:
+      value: Please don't attach ROMs, save states or files from a game, and don't ask where to get them.
+  - type: dropdown
+    id: game
+    attributes:
+      label: Game
+      options: [Launcher, Metal Slug, Metal Slug 2, Metal Slug 2 Turbo, Metal Slug X, Metal Slug 3, Metal Slug 4, Metal Slug 5, Metal Slug 6, Metal Slug XX]
+    validations:
+      required: true
+  - type: dropdown
+    id: system
+    attributes:
+      label: System
+      options: [Windows, Steam Deck, Other Linux]
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Version of GunRun
+    validations:
+      required: true
+  - type: input
+    id: place
+    attributes:
+      label: Where in the game
+      placeholder: Mission 3, just before the boss
+  - type: textarea
+    id: what
+    attributes:
+      label: What happens, and what should happen
+      description: A screenshot or a short video helps a lot.
+    validations:
+      required: true
+  - type: textarea
+    id: settings
+    attributes:
+      label: Settings
+      description: Screen shape, play area, speed, 60fps, shader, HDR. Does it also happen with 60fps and shaders off?
+    validations:
+      required: true
+  - type: textarea
+    id: computer
+    attributes:
+      label: Computer
+      description: Graphics card and processor. If a game stopped, the launcher says where its log is. Look through it for your name before you add it.

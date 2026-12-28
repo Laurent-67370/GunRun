@@ -1,0 +1,64 @@
+// Score attack in all six games: the run, its table of best scores and the box at its end. The rules are neogecomp's
+// (runtime/runngun.cpp, OnBeforeFrame and OnAfterFrame: one player, one credit, the first mission, no cheats); the
+// place in the game's own words where a run is over, the table and the box are here. Used by 1, 2 and X
+// (slug_training.cpp, slug_nc.cpp) and by 3, 4 and 5 (games345/main.cpp).
+#pragma once
+#ifdef __cplusplus
+#include <cstdint>
+#include <string>
+
+namespace port {
+class Hud;
+}
+
+namespace slugattack {
+
+// ---- the kit's (runngun.cpp) ----
+// The board is made anew for a run (`folder`: the table's, without the launcher)
+void Begin(const std::string &folder);
+// A frame of it was played. player1: the system's word (1 playing, 2 at the CONTINUE count, 3 out: also all through the
+// ending of 2 and X); mode: the system's (2 a game, 1 the title and the demos); fast: the 200% processor
+bool Step(int player1, int mode, bool game, uint32_t score, bool fast);
+// The player went away (Reset, quitting, a new game): the score so far counts
+void Leave();
+void Soldier(const char *name); // The one the select is on
+void Say(const std::string &words);
+std::string Readout();
+// ---- the players' ----
+// The table is one for the game, slug_attack_table.h; the go-between says where (SLUG_ATTACK_TABLE) and what the game
+// is played as (SLUG_ATTACK_KIND: "area=full shape=16:9 machine=arcade version=turbo")
+void Used(bool rapidFire, bool vulcanFix); // On now: every frame, or whenever
+bool Asked();                              // The launcher's --start attack (SLUG_START), and no save to be loaded
+bool On();                                 // From the start to the answer at the end: no tools, cheats or autosave
+bool Playing();                            // On, and not yet over
+bool Over();                               // The box is open
+void Drop();                               // A save was loaded: this attempt is gone and counts for nothing
+std::string Said();                        // words for the player, once
+
+struct Hold {
+    bool others, start, all;
+};
+
+// What the game may not have now: player 2 and the coins; Start; anything
+Hold Held();
+
+enum { kUp = 1, kDown = 2, kLeft = 4, kRight = 8, kYes = 16 };
+
+enum Answer { kNothing, kAgain, kTitle };
+
+Answer Buttons(uint32_t held); // While Over(): what is held now, every frame
+void Draw(port::Hud &hud);
+// The difficulty, lives and time of a run are the arcade's (4, 3, 60). The board reads them as it starts, so a game
+// that was started with others is started again by the launcher's go-between: with these for a run (78), with the
+// player's own afterwards, from the title (79). 0: this board will do
+int RestartToBegin();
+int RestartToTitle();
+} // namespace slugattack
+
+extern "C" {
+#endif
+int slug_attack_on(void);
+void slug_attack_rapid(void); /* Rapid fire is on */
+#ifdef __cplusplus
+}
+#endif

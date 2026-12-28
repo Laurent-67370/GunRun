@@ -1,0 +1,3563 @@
+(The changes to the folder metalslugxx/ are left out here: see README.md.)
+rexglue as in https://github.com/FluffyQuack/rexglue-MetalSlugXX, commit bb11ea63595c9af62cb97feb1ef330ba05d32c92, with its submodules.
+To put it in: git apply xx/rexglue.patch, in rexglue's folder. Everything new of ours is in xx/, which these changes need.
+
+build             the compiler llvm-mingw (headers, casts, setjmp without unwinding), libmspack's real files, no ffmpeg patch (its author never published it), SDL's silent sound driver
+tests             a window never shown and written input: only with MSXX_HIDDEN / MSXX_CTL / MSXX_AUDIO_TAP
+closing           three faults of the heap when the program ends; waits up to 3 s for an open save
+picture           4:3 and 16:10 taken from the middle of the wide picture, integer scale, shaders and HDR called from the presenter
+options           volume, sound filter, pause when away, pads and keyboards for two, rumble, passed on through rex/options.h
+
+ CMakeLists.txt                                     |   8 +-
+ cmake/rexglue_helpers.cmake                        |   2 +-
+ include/rex/chrono/chrono.h                        |   3 +
+ include/rex/graphics/d3d12/command_processor.h     |   3 +
+ .../graphics/pipeline/shader/spirv_translator.h    |   2 +
+ include/rex/graphics/vulkan/command_processor.h    |   4 +-
+ .../rex/graphics/vulkan/deferred_command_buffer.h  |  20 ++
+ include/rex/input/sdl/sdl_input_driver.h           |   1 +
+ include/rex/rex_app.h                              |   3 +
+ include/rex/system/xam/content_manager.h           |   1 +
+ include/rex/thread/fiber.h                         |   5 +-
+ include/rex/ui/d3d12/d3d12_api.h                   |   3 +
+ include/rex/ui/d3d12/d3d12_presenter.h             |  10 +
+ include/rex/ui/imgui_dialog.h                      |   5 +
+ include/rex/ui/vulkan/device.h                     |   1 +
+ include/rex/ui/vulkan/functions/device_1_0.inc     |   4 +
+ include/rex/ui/vulkan/instance.h                   |   1 +
+ include/rex/ui/vulkan/presenter.h                  |   9 +-
+ resources/templates/codegen/init_h.inja            |  18 +-
+ src/audio/sdl/sdl_audio_driver.cpp                 |  88 +++++-
+ src/core/CMakeLists.txt                            |   1 +
+ src/core/exception_handler_posix.cpp               |  20 ++
+ src/core/fiber_posix.cpp                           |  70 ++++-
+ src/core/filesystem_posix.cpp                      |  49 ++--
+ src/core/memory_posix.cpp                          | 139 +++++++--
+ src/core/seh_posix.cpp                             |  13 +-
+ src/core/system_win.cpp                            |   4 +
+ src/core/threading_posix.cpp                       |  82 +++++-
+ src/graphics/CMakeLists.txt                        |   4 +
+ src/graphics/d3d12/command_processor.cpp           |  65 ++++-
+ src/graphics/pipeline/shader/spirv_translator.cpp  |  10 +-
+ .../pipeline/shader/spirv_translator_alu.cpp       |  34 +--
+ .../pipeline/shader/spirv_translator_fetch.cpp     |  74 ++++-
+ src/graphics/vulkan/command_processor.cpp          |  71 ++++-
+ src/graphics/vulkan/deferred_command_buffer.cpp    |   6 +
+ src/input/input_system.cpp                         |  33 +++
+ src/input/keyboard/keyboard_input_driver.cpp       |  12 +-
+ src/input/sdl/sdl_input_driver.cpp                 | 134 ++++++++-
+ src/input/xinput/xinput_input_driver.cpp           |  12 +-
+ src/kernel/xam/xam_input.cpp                       |  28 ++
+ src/kernel/xboxkrnl/xboxkrnl_video.cpp             |  45 +--
+ src/system/kernel_state.cpp                        |   3 +-
+ src/system/xam/content_manager.cpp                 |   7 +
+ src/system/xmemory.cpp                             |   2 +-
+ src/system/xsocket.cpp                             |   3 +
+ src/system/xthread.cpp                             |  13 +-
+ src/ui/CMakeLists.txt                              |  15 +-
+ src/ui/d3d12/d3d12_immediate_drawer.cpp            |   2 +-
+ src/ui/d3d12/d3d12_presenter.cpp                   |  90 +++++-
+ src/ui/d3d12/d3d12_provider.cpp                    |   2 +-
+ src/ui/imgui_drawer.cpp                            |   3 +-
+ src/ui/presenter.cpp                               |  16 ++
+ src/ui/renderdoc_api.cpp                           |   5 +
+ src/ui/rex_app.cpp                                 |  22 +-
+ src/ui/vulkan/vulkan_device.cpp                    |   2 +
+ src/ui/vulkan/vulkan_immediate_drawer.cpp          |   2 +-
+ src/ui/vulkan/vulkan_instance.cpp                  |   3 +
+ src/ui/vulkan/vulkan_presenter.cpp                 | 177 ++++++++++--
+ src/ui/window_gtk.cpp                              |  37 +++
+ src/ui/window_win.cpp                              |  12 +-
+ src/ui/windowed_app_context_win.cpp                |  10 +-
+ src/ui/windowed_app_main_posix.cpp                 |   2 +
+ thirdparty/CMakeLists.txt                          |   8 +-
+ 74 files changed, 2140 insertions(+), 424 deletions(-)
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+index 83902e7..37f043d 100644
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -90,7 +90,7 @@ if(NOT WIN32)
+     # Use appropriate code model based on architecture
+     if(CMAKE_SYSTEM_PROCESSOR MATCHES "AMD64|x86_64")
+         # Large code model on x86_64 for linking with very large recompiled executables (35MB+)
+-        add_compile_options(-mcmodel=large)
++        add_compile_options(-mcmodel=medium)
+     else()
+         # Small code model for other architectures (ARM64, etc.)
+         add_compile_options(-mcmodel=small)
+@@ -169,9 +169,9 @@ configure_file(
+ )
+ 
+ # Output directories (multi-config appends /<Config>/ automatically)
+-set(CMAKE_RUNTIME_OUTPUT_DIRECTORY "${REXGLUE_ROOT}/out/${REX_PLATFORM}")
+-set(CMAKE_LIBRARY_OUTPUT_DIRECTORY "${REXGLUE_ROOT}/out/${REX_PLATFORM}")
+-set(CMAKE_ARCHIVE_OUTPUT_DIRECTORY "${REXGLUE_ROOT}/out/${REX_PLATFORM}")
++set(CMAKE_RUNTIME_OUTPUT_DIRECTORY "${REXGLUE_ROOT}/out/${REX_PLATFORM}${REXGLUE_OUT_SUFFIX}")
++set(CMAKE_LIBRARY_OUTPUT_DIRECTORY "${REXGLUE_ROOT}/out/${REX_PLATFORM}${REXGLUE_OUT_SUFFIX}")
++set(CMAKE_ARCHIVE_OUTPUT_DIRECTORY "${REXGLUE_ROOT}/out/${REX_PLATFORM}${REXGLUE_OUT_SUFFIX}")
+ 
+ # Sanitizer support for debugging memory corruption and undefined behavior
+ if(REXGLUE_ENABLE_SANITIZERS)
+diff --git a/cmake/rexglue_helpers.cmake b/cmake/rexglue_helpers.cmake
+index 4bd6694..ec69faa 100644
+--- a/cmake/rexglue_helpers.cmake
++++ b/cmake/rexglue_helpers.cmake
+@@ -22,7 +22,7 @@ function(rexglue_apply_target_settings target_name)
+         # Large executable support
+         if(CMAKE_SYSTEM_PROCESSOR MATCHES "x86_64|AMD64")
+             target_link_options(${target_name} PRIVATE -Wl,--no-relax)
+-            target_compile_options(${target_name} PRIVATE -mcmodel=large)
++            target_compile_options(${target_name} PRIVATE -mcmodel=medium)
+         elseif(CMAKE_SYSTEM_PROCESSOR MATCHES "aarch64|ARM64")
+             target_compile_options(${target_name} PRIVATE -march=armv8-a)
+         endif()
+diff --git a/include/rex/chrono/chrono.h b/include/rex/chrono/chrono.h
+index 8761cff..3924591 100644
+--- a/include/rex/chrono/chrono.h
++++ b/include/rex/chrono/chrono.h
+@@ -16,6 +16,9 @@
+ #include <cstdint>
+ 
+ #include <rex/chrono/clock.h>
++#ifdef __MINGW32__
++#include <libcxx_clock_cast.h>  // xx/compat
++#endif
+ 
+ namespace rex {
+ using hundrednano = std::ratio<1, 10000000>;
+diff --git a/include/rex/graphics/d3d12/command_processor.h b/include/rex/graphics/d3d12/command_processor.h
+index d977ebe..7ae07b1 100644
+--- a/include/rex/graphics/d3d12/command_processor.h
++++ b/include/rex/graphics/d3d12/command_processor.h
+@@ -638,6 +638,9 @@ class D3D12CommandProcessor : public CommandProcessor {
+   // Kept in NON_PIXEL_SHADER_RESOURCE state.
+   Microsoft::WRL::ComPtr<ID3D12Resource> fxaa_source_texture_;
+   uint64_t fxaa_source_texture_submission_ = 0;
++  // The whole picture, when the window gets only its middle (guest_picture_width).
++  Microsoft::WRL::ComPtr<ID3D12Resource> whole_texture_;
++  uint64_t whole_texture_submission_ = 0;
+ 
+   // Unsubmitted barrier batch.
+   std::vector<D3D12_RESOURCE_BARRIER> barriers_;
+diff --git a/include/rex/graphics/pipeline/shader/spirv_translator.h b/include/rex/graphics/pipeline/shader/spirv_translator.h
+index c51ea54..4e08254 100644
+--- a/include/rex/graphics/pipeline/shader/spirv_translator.h
++++ b/include/rex/graphics/pipeline/shader/spirv_translator.h
+@@ -223,6 +223,7 @@ class SpirvShaderTranslator : public ShaderTranslator {
+     uint32_t vertex_index_reset;
+     // Number of guest vertices processed by the memexport compute dispatch.
+     uint32_t compute_memexport_vertex_count;
++    uint32_t padding_clip_planes;  // (4-component members at multiples of 16 bytes: rexglue-sdk #733)
+     float user_clip_planes[6][4];
+ 
+     float ndc_scale[3];
+@@ -238,6 +239,7 @@ class SpirvShaderTranslator : public ShaderTranslator {
+     // One bit per texture fetch constant indicating that it references a
+     // draw-resolution-scaled texture.
+     uint32_t textures_resolution_scaled;
++    uint32_t padding_swizzled_signs[3];
+ 
+     // Each byte contains post-swizzle TextureSign values for each of the needed
+     // components of each of the 32 used texture fetch constants.
+diff --git a/include/rex/graphics/vulkan/command_processor.h b/include/rex/graphics/vulkan/command_processor.h
+index 6da6e31..8b3ccd6 100644
+--- a/include/rex/graphics/vulkan/command_processor.h
++++ b/include/rex/graphics/vulkan/command_processor.h
+@@ -490,7 +490,8 @@ class VulkanCommandProcessor : public CommandProcessor {
+     uint32_t source_offset_bytes;
+     uint32_t half_pixel_offset;
+   };
+-  bool EnsureSwapFxaaSourceImage(uint32_t width, uint32_t height);
++  bool EnsureSwapFxaaSourceImage(uint32_t width, uint32_t height,
++                                 VkFormat format = VK_FORMAT_R16G16B16A16_SFLOAT);
+   void DestroySwapFxaaSourceImage();
+ 
+   void UpdateDynamicState(const draw_util::ViewportInfo& viewport_info, bool primitive_polygonal,
+@@ -704,6 +705,7 @@ class VulkanCommandProcessor : public CommandProcessor {
+   VkImage swap_fxaa_source_image_ = VK_NULL_HANDLE;
+   VkDeviceMemory swap_fxaa_source_image_memory_ = VK_NULL_HANDLE;
+   VkImageView swap_fxaa_source_image_view_ = VK_NULL_HANDLE;
++  VkFormat swap_fxaa_source_image_format_ = VK_FORMAT_UNDEFINED;
+   uint32_t swap_fxaa_source_image_width_ = 0;
+   uint32_t swap_fxaa_source_image_height_ = 0;
+   uint64_t swap_fxaa_source_image_submission_ = 0;
+diff --git a/include/rex/graphics/vulkan/deferred_command_buffer.h b/include/rex/graphics/vulkan/deferred_command_buffer.h
+index 9d2a848..9c48bf9 100644
+--- a/include/rex/graphics/vulkan/deferred_command_buffer.h
++++ b/include/rex/graphics/vulkan/deferred_command_buffer.h
+@@ -210,6 +210,17 @@ class DeferredCommandBuffer {
+                 regions, sizeof(VkBufferImageCopy) * region_count);
+   }
+ 
++  void CmdVkCopyImage(VkImage src_image, VkImageLayout src_image_layout, VkImage dst_image,
++                      VkImageLayout dst_image_layout, const VkImageCopy& region) {
++    auto& args = *reinterpret_cast<ArgsVkCopyImage*>(
++        WriteCommand(Command::kVkCopyImage, sizeof(ArgsVkCopyImage)));
++    args.src_image = src_image;
++    args.src_image_layout = src_image_layout;
++    args.dst_image = dst_image;
++    args.dst_image_layout = dst_image_layout;
++    args.region = region;
++  }
++
+   void CmdVkCopyQueryPoolResults(VkQueryPool query_pool, uint32_t first_query, uint32_t query_count,
+                                  VkBuffer dst_buffer, VkDeviceSize dst_offset, VkDeviceSize stride,
+                                  VkQueryResultFlags flags) {
+@@ -363,6 +374,7 @@ class DeferredCommandBuffer {
+     kVkClearColorImage,
+     kVkCopyBuffer,
+     kVkCopyBufferToImage,
++    kVkCopyImage,
+     kVkCopyQueryPoolResults,
+     kVkDispatch,
+     kVkDraw,
+@@ -484,6 +496,14 @@ class DeferredCommandBuffer {
+     static_assert(alignof(VkBufferImageCopy) <= alignof(uintmax_t));
+   };
+ 
++  struct ArgsVkCopyImage {
++    VkImage src_image;
++    VkImage dst_image;
++    VkImageLayout src_image_layout;
++    VkImageLayout dst_image_layout;
++    VkImageCopy region;
++  };
++
+   struct ArgsVkCopyQueryPoolResults {
+     VkQueryPool query_pool;
+     uint32_t first_query;
+diff --git a/include/rex/input/sdl/sdl_input_driver.h b/include/rex/input/sdl/sdl_input_driver.h
+index 92bec81..dc60255 100644
+--- a/include/rex/input/sdl/sdl_input_driver.h
++++ b/include/rex/input/sdl/sdl_input_driver.h
+@@ -77,6 +77,7 @@ class SDLInputDriver final : public InputDriver, public rex::ui::WindowListener
+   void ProcessEventLocked(const SDL_Event& event);
+   void OnControllerDeviceAddedLocked(const SDL_Event& event);
+   void OnControllerDeviceRemovedLocked(const SDL_Event& event);
++  void SeatControllersLocked();
+   void OnControllerDeviceAxisMotionLocked(const SDL_Event& event);
+   void OnControllerDeviceButtonChangedLocked(const SDL_Event& event);
+ 
+diff --git a/include/rex/rex_app.h b/include/rex/rex_app.h
+index a0ca7a8..ba4b98d 100644
+--- a/include/rex/rex_app.h
++++ b/include/rex/rex_app.h
+@@ -202,8 +202,11 @@ class ReXApp : public ui::WindowedApp, public ui::WindowListener, public ui::Win
+   void OnDestroy() override;
+ 
+   // WindowListener overrides
++ protected:
+   void OnClosing(ui::UIEvent& e) override;
+ 
++ private:
++
+   // WindowInputListener overrides
+   void OnKeyDown(ui::KeyEvent& e) override;
+ 
+diff --git a/include/rex/system/xam/content_manager.h b/include/rex/system/xam/content_manager.h
+index 0890be5..74b9d0d 100644
+--- a/include/rex/system/xam/content_manager.h
++++ b/include/rex/system/xam/content_manager.h
+@@ -173,6 +173,7 @@ class ContentManager {
+ 
+   std::filesystem::path ResolveGameUserContentPath();
+   bool IsContentOpen(const XCONTENT_AGGREGATE_DATA& data) const;
++  bool IsAnySaveOpen();
+   void CloseOpenedFilesFromContent(const std::string_view root_name);
+ 
+   // Returns the host filesystem path for an open content package, or empty.
+diff --git a/include/rex/thread/fiber.h b/include/rex/thread/fiber.h
+index 64e70a7..a7d57df 100644
+--- a/include/rex/thread/fiber.h
++++ b/include/rex/thread/fiber.h
+@@ -16,8 +16,6 @@
+ 
+ #if REX_PLATFORM_LINUX || REX_PLATFORM_MAC
+ #include <ucontext.h>
+-#include <cstdint>
+-#include <vector>
+ #endif
+ 
+ namespace rex::thread {
+@@ -53,7 +51,8 @@ struct Fiber {
+   bool is_thread_fiber_ = false;
+ #elif REX_PLATFORM_LINUX
+   ucontext_t context_{};
+-  std::vector<uint8_t> stack_;
++  void* stack_ = nullptr;  // (mmap, its lowest page closed)
++  size_t stack_size_ = 0;
+   void (*entry_)(void*) = nullptr;
+   void* arg_ = nullptr;
+   bool is_thread_fiber_ = false;
+diff --git a/include/rex/ui/d3d12/d3d12_api.h b/include/rex/ui/d3d12/d3d12_api.h
+index d0e7252..e0a3ba1 100644
+--- a/include/rex/ui/d3d12/d3d12_api.h
++++ b/include/rex/ui/d3d12/d3d12_api.h
+@@ -31,5 +31,8 @@
+ #include <wrl/client.h>
+ #include <dxcapi.h>
+ #include "DxbcConverter.h"
++#ifdef __MINGW32__
++#include <dxc_uuids.h>  // xx/compat
++#endif
+ 
+ // clang-format on
+diff --git a/include/rex/ui/d3d12/d3d12_presenter.h b/include/rex/ui/d3d12/d3d12_presenter.h
+index 83d09f7..73ad20c 100644
+--- a/include/rex/ui/d3d12/d3d12_presenter.h
++++ b/include/rex/ui/d3d12/d3d12_presenter.h
+@@ -43,6 +43,11 @@ class D3D12UIDrawContext final : public UIDrawContext {
+   UINT64 submission_index_completed_;
+ };
+ 
++}  // namespace rex::ui::d3d12
++#include <rex/ui/d3d12/d3d12_hdr.h>
++#include <rex/ui/d3d12/d3d12_shade.h>
++namespace rex::ui::d3d12 {
++
+ class D3D12Presenter final : public Presenter {
+  public:
+   static constexpr DXGI_FORMAT kGuestOutputFormat = DXGI_FORMAT_R10G10B10A2_UNORM;
+@@ -252,6 +257,8 @@ class D3D12Presenter final : public Presenter {
+     uint32_t swap_chain_height = 0;
+     bool swap_chain_allows_tearing = false;
+     Microsoft::WRL::ComPtr<IDXGISwapChain3> swap_chain;
++    bool own_buffers = false;  // HDR: no swap chain, the buffers below are our own
++    uint32_t own_buffer_index = 0;
+     std::array<Microsoft::WRL::ComPtr<ID3D12Resource>, kSwapChainBufferCount> swap_chain_buffers;
+   };
+ 
+@@ -310,6 +317,9 @@ class D3D12Presenter final : public Presenter {
+   // (ConnectOrReconnectPaintingToSurfaceFromUIThread,
+   // DisconnectPaintingFromSurfaceFromUIThreadImpl) by the thread doing it, as
+   // well as by presenter initialization and shutdown.
++  D3D12Shade shade_;
++  D3D12Hdr hdr_;
++  void* hdr_window_ = nullptr;
+   PaintContext paint_context_;
+ 
+ #if defined(REX_HAS_FIDELITYFX_RUNTIME) && REX_HAS_FIDELITYFX_RUNTIME
+diff --git a/include/rex/ui/imgui_dialog.h b/include/rex/ui/imgui_dialog.h
+index 1018d5e..f7cbf47 100644
+--- a/include/rex/ui/imgui_dialog.h
++++ b/include/rex/ui/imgui_dialog.h
+@@ -39,6 +39,11 @@ class ImGuiDialog {
+ 
+   void Draw();
+ 
++ public:
++  // Only shows something: painted along with the game's own pictures. (Any other dialog keeps the window painting without
++  // a pause, which costs the game speed.)
++  virtual bool Passive() const { return false; }
++
+  protected:
+   ImGuiDialog(ImGuiDrawer* imgui_drawer);
+ 
+diff --git a/include/rex/ui/vulkan/device.h b/include/rex/ui/vulkan/device.h
+index 947817f..742218c 100644
+--- a/include/rex/ui/vulkan/device.h
++++ b/include/rex/ui/vulkan/device.h
+@@ -183,6 +183,7 @@ class VulkanDevice {
+   struct Extensions {
+     bool ext_KHR_swapchain = false;                     // #2
+     bool ext_1_1_KHR_dedicated_allocation = false;      // #128
++    bool ext_EXT_hdr_metadata = false;                  // #106
+     bool ext_EXT_shader_stencil_export = false;         // #141
+     bool ext_1_1_KHR_get_memory_requirements2 = false;  // #147
+     bool ext_1_2_KHR_image_format_list = false;         // #148
+diff --git a/include/rex/ui/vulkan/functions/device_1_0.inc b/include/rex/ui/vulkan/functions/device_1_0.inc
+index aa55a4a..d365c2b 100644
+--- a/include/rex/ui/vulkan/functions/device_1_0.inc
++++ b/include/rex/ui/vulkan/functions/device_1_0.inc
+@@ -12,8 +12,10 @@ XE_UI_VULKAN_FUNCTION(vkCmdBindPipeline)
+ XE_UI_VULKAN_FUNCTION(vkCmdBindVertexBuffers)
+ XE_UI_VULKAN_FUNCTION(vkCmdClearAttachments)
+ XE_UI_VULKAN_FUNCTION(vkCmdClearColorImage)
++XE_UI_VULKAN_FUNCTION(vkCmdBlitImage)
+ XE_UI_VULKAN_FUNCTION(vkCmdCopyBuffer)
+ XE_UI_VULKAN_FUNCTION(vkCmdCopyBufferToImage)
++XE_UI_VULKAN_FUNCTION(vkCmdCopyImage)
+ XE_UI_VULKAN_FUNCTION(vkCmdCopyImageToBuffer)
+ XE_UI_VULKAN_FUNCTION(vkCmdCopyQueryPoolResults)
+ XE_UI_VULKAN_FUNCTION(vkCmdDispatch)
+@@ -73,12 +75,14 @@ XE_UI_VULKAN_FUNCTION(vkGetDeviceQueue)
+ XE_UI_VULKAN_FUNCTION(vkGetFenceStatus)
+ XE_UI_VULKAN_FUNCTION(vkGetImageMemoryRequirements)
+ XE_UI_VULKAN_FUNCTION(vkInvalidateMappedMemoryRanges)
++XE_UI_VULKAN_FUNCTION(vkFreeDescriptorSets)
+ XE_UI_VULKAN_FUNCTION(vkMapMemory)
+ XE_UI_VULKAN_FUNCTION(vkResetCommandPool)
+ XE_UI_VULKAN_FUNCTION(vkResetDescriptorPool)
+ XE_UI_VULKAN_FUNCTION(vkResetFences)
+ XE_UI_VULKAN_FUNCTION(vkQueueBindSparse)
+ XE_UI_VULKAN_FUNCTION(vkQueueSubmit)
++XE_UI_VULKAN_FUNCTION(vkQueueWaitIdle)
+ XE_UI_VULKAN_FUNCTION(vkUnmapMemory)
+ XE_UI_VULKAN_FUNCTION(vkUpdateDescriptorSets)
+ XE_UI_VULKAN_FUNCTION(vkWaitForFences)
+diff --git a/include/rex/ui/vulkan/instance.h b/include/rex/ui/vulkan/instance.h
+index e672629..00d80cb 100644
+--- a/include/rex/ui/vulkan/instance.h
++++ b/include/rex/ui/vulkan/instance.h
+@@ -94,6 +94,7 @@ class VulkanInstance {
+ #endif
+     bool ext_1_1_KHR_get_physical_device_properties2 = false;  // #60
+     bool ext_EXT_debug_utils = false;                          // #129
++    bool ext_EXT_swapchain_colorspace = false;                 // #105
+     bool ext_KHR_portability_enumeration = false;              // #395
+   };
+ 
+diff --git a/include/rex/ui/vulkan/presenter.h b/include/rex/ui/vulkan/presenter.h
+index 56ee43b..3d464ab 100644
+--- a/include/rex/ui/vulkan/presenter.h
++++ b/include/rex/ui/vulkan/presenter.h
+@@ -22,6 +22,8 @@
+ #include <rex/ui/presenter.h>
+ #include <rex/ui/surface.h>
+ #include <rex/ui/vulkan/device.h>
++#include <rex/ui/vulkan/hdr.h>
++#include <rex/ui/vulkan/shade.h>
+ #include <rex/ui/vulkan/instance.h>
+ #include <rex/ui/vulkan/submission_tracker.h>
+ #include <rex/ui/vulkan/ui_samplers.h>
+@@ -351,7 +353,7 @@ class VulkanPresenter final : public Presenter {
+     // be destroyed externally no matter what the result is.
+     static VkSwapchainKHR CreateSwapchainForVulkanSurface(
+         const VulkanDevice* vulkan_device, VkSurfaceKHR surface, uint32_t width, uint32_t height,
+-        VkSwapchainKHR old_swapchain, uint32_t& present_queue_family_out,
++        VkSwapchainKHR old_swapchain, VulkanHdr& hdr, uint32_t& present_queue_family_out,
+         VkFormat& image_format_out, VkExtent2D& image_extent_out, bool& is_fifo_out,
+         bool& ui_surface_unusable_out);
+ 
+@@ -415,6 +417,9 @@ class VulkanPresenter final : public Presenter {
+     VkExtent2D swapchain_extent = {};
+     bool swapchain_is_fifo = false;
+     std::vector<VkImage> swapchain_images;
++    // One for each image: free again when the image is acquired again, which a
++    // submission's fence does not say (rexglue-sdk 0.13 notes; written anew here).
++    std::vector<VkSemaphore> swapchain_present_semaphores;
+     std::vector<SwapchainFramebuffer> swapchain_framebuffers;
+   };
+ 
+@@ -447,6 +452,8 @@ class VulkanPresenter final : public Presenter {
+ 
+   const VulkanDevice* vulkan_device_;
+   const UISamplers* ui_samplers_;
++  std::unique_ptr<VulkanHdr> hdr_;      // (from the first window on: hdr.h)
++  std::unique_ptr<VulkanShade> shade_;  // (RetroArch shaders, the picture round the game: shade.h)
+ 
+   // Static objects for guest output presentation, used only when painting the
+   // main target (can be destroyed only after awaiting main target usage
+diff --git a/resources/templates/codegen/init_h.inja b/resources/templates/codegen/init_h.inja
+index 8449a0b..5129984 100644
+--- a/resources/templates/codegen/init_h.inja
++++ b/resources/templates/codegen/init_h.inja
+@@ -244,18 +244,28 @@ extern PPCFuncMapping PPCFuncMappings[];
+ // Setjmp/Longjmp
+ //=============================================================================
+ 
+-inline std::unordered_map<u32, jmp_buf>& get_jmp_buf_map() {
+-  static thread_local std::unordered_map<u32, jmp_buf> map;
++#ifdef __MINGW32__
++// MinGW's jmp_buf loses its 16-byte alignment as a template argument, and its setjmp asks
++// longjmp to unwind; a null frame restores the registers directly, as the console does.
++struct alignas(16) RexJmpBuf { jmp_buf buf; };
++#define REX_SETJMP(b) _setjmp((b).buf, nullptr)
++#else
++struct RexJmpBuf { jmp_buf buf; };
++#define REX_SETJMP(b) setjmp((b).buf)
++#endif
++
++inline std::unordered_map<u32, RexJmpBuf>& get_jmp_buf_map() {
++  static thread_local std::unordered_map<u32, RexJmpBuf> map;
+   return map;
+ }
+ 
+-#define ppc_setjmp(guest_buf_addr) (setjmp(::get_jmp_buf_map()[(guest_buf_addr)]))
++#define ppc_setjmp(guest_buf_addr) (REX_SETJMP(::get_jmp_buf_map()[(guest_buf_addr)]))
+ 
+ [[noreturn]] inline void ppc_longjmp(u32 guest_buf_addr, int val) {
+   auto& map = get_jmp_buf_map();
+   auto it = map.find(guest_buf_addr);
+   if (it != map.end()) {
+-    longjmp(it->second, val);
++    longjmp(it->second.buf, val);
+   }
+   std::abort();
+ }
+diff --git a/src/audio/sdl/sdl_audio_driver.cpp b/src/audio/sdl/sdl_audio_driver.cpp
+index 46719f3..9d084a2 100644
+--- a/src/audio/sdl/sdl_audio_driver.cpp
++++ b/src/audio/sdl/sdl_audio_driver.cpp
+@@ -17,16 +17,85 @@
+ #include <rex/audio/conversion.h>
+ #include <rex/audio/flags.h>
+ #include <rex/audio/sdl/sdl_audio_driver.h>
++#include <chrono>
++#include <cstdio>
++#include <cstdlib>
++
+ #include <rex/cvar.h>
+ #include <rex/dbg.h>
+ #include <rex/logging.h>
++#include <rex/options.h>
+ #include <rex/perf/counter.h>
+ #include <SDL3/SDL.h>
++#include <cmath>
++#include <cstring>
++#include <mutex>
++#include <vector>
+ 
+ REXCVAR_DEFINE_BOOL(audio_mute, false, "Audio", "Mute audio output");
++REXCVAR_DEFINE_BOOL(audio_mute_unfocused, false, "Audio", "Mute in the background");
++REXCVAR_DEFINE_INT32(audio_filter_hz, 0, "Audio", "Sound filter: treble cut from this frequency on, 0 = off")
++    .range(0, 20000);
++REXCVAR_DEFINE_INT32(audio_volume, 100, "Audio", "Volume in percent").range(0, 100);
+ 
+ namespace rex::audio::sdl {
+ 
++// Sound filter: two one-pole-pair (Butterworth) steps on each speaker of one stream, 48 kHz.
++static void SoftenTreble(const void* stream, float* data, int count, int channels, int hz) {
++  struct State {
++    const void* stream;
++    float z[6][2];
++  };
++  static State states[8] = {};
++  static std::mutex mutex;
++  std::lock_guard<std::mutex> guard(mutex);
++  State* st = &states[0];
++  for (State& e : states) {
++    if (e.stream == stream || !e.stream) {
++      st = &e;
++      break;
++    }
++  }
++  st->stream = stream;
++  const float k = std::tan(3.14159265f * hz / 48000.0f), n = 1 / (1 + 1.41421356f * k + k * k);
++  const float b = k * k * n, a1 = 2 * (k * k - 1) * n, a2 = (1 - 1.41421356f * k + k * k) * n;
++  for (int i = 0; i < count; ++i) {
++    float* z = st->z[i % channels];
++    const float in = data[i], out = b * in + z[0];
++    z[0] = 2 * b * in - a1 * out + z[1];
++    z[1] = b * in - a2 * out;
++    data[i] = out;
++  }
++}
++
++// Hidden test runs: with env MSXX_AUDIO_TAP=<file> every 256-sample block that is handed to the
++// device is also written there: int64 clock in us, int32 1 = from the game / 0 = queue was empty,
++// int32 blocks still queued + stream number << 16, 512 stereo floats. Recorded before muting.
++static void AudioTap(const void* stream, const float* game_block, size_t queued) {
++  if (auto* on_sound = rex::options::on_sound.load(); on_sound && !rex::options::held) {
++    float heard[512];
++    if (game_block) conversion::sequential_6_BE_to_interleaved_2_LE(heard, game_block, 256);
++    on_sound(stream, game_block ? heard : nullptr);
++  }
++  static const void* streams[8] = {};  // the game opens several; number in the upper bits of the last int
++  int32_t id = 0;
++  while (id < 7 && streams[id] && streams[id] != stream) ++id;
++  streams[id] = stream;
++  static std::FILE* const file = [] {
++    const char* name = std::getenv("MSXX_AUDIO_TAP");
++    return name ? std::fopen(name, "wb") : nullptr;
++  }();
++  if (!file) return;
++  float pcm[512] = {};
++  if (game_block) conversion::sequential_6_BE_to_interleaved_2_LE(pcm, game_block, 256);
++  const int64_t us = std::chrono::duration_cast<std::chrono::microseconds>(
++                         std::chrono::steady_clock::now().time_since_epoch()).count();
++  const int32_t info[2] = {game_block ? 1 : 0, static_cast<int32_t>(queued) | id << 16};
++  std::fwrite(&us, 8, 1, file);
++  std::fwrite(info, 4, 2, file);
++  std::fwrite(pcm, 4, 512, file);
++}
++
+ SDLAudioDriver::SDLAudioDriver(memory::Memory* memory, rex::thread::Semaphore* semaphore)
+     : AudioDriver(memory), semaphore_(semaphore) {}
+ 
+@@ -169,11 +238,12 @@ void SDLAudioDriver::SDLCallback(void* userdata, SDL_AudioStream* stream, int ad
+   while (additional_amount > 0) {
+     static uint32_t sdl_callback_count = 0;
+     std::unique_lock<std::mutex> guard(driver->frames_mutex_);
+-    if (driver->frames_queued_.empty()) {
++    if (driver->frames_queued_.empty() || rex::options::held) {
+       if (sdl_callback_count < 10) {
+         REXAPU_DEBUG("SDLCallback: no frames queued (silence)");
+         sdl_callback_count++;
+       }
++      AudioTap(driver, nullptr, 0);
+       std::memset(data, 0, len);
+       if (!SDL_PutAudioStreamData(stream, data, len)) {
+         REXAPU_ERROR("SDL_PutAudioStreamData() failed while filling silence: {}", SDL_GetError());
+@@ -183,7 +253,8 @@ void SDLAudioDriver::SDLCallback(void* userdata, SDL_AudioStream* stream, int ad
+     } else {
+       auto buffer = driver->frames_queued_.front();
+       driver->frames_queued_.pop();
+-      if (REXCVAR_GET(audio_mute)) {
++      AudioTap(driver, buffer, driver->frames_queued_.size());
++      if (REXCVAR_GET(audio_mute) || (REXCVAR_GET(audio_mute_unfocused) && rex::options::away)) {
+         std::memset(data, 0, len);
+       } else {
+         switch (driver->sdl_device_channels_) {
+@@ -197,6 +268,19 @@ void SDLAudioDriver::SDLCallback(void* userdata, SDL_AudioStream* stream, int ad
+             assert_unhandled_case(driver->sdl_device_channels_);
+             break;
+         }
++        static const char* test_file = std::getenv("MSXX_SOUND_TEST");  // test runs: the sound before and after filter and volume, side by side
++        static std::FILE* test_out = !test_file || std::strcmp(SDL_GetCurrentAudioDriver(), "dummy") ? nullptr : std::fopen(test_file, "wb");
++        static std::vector<float> test_before;
++        if (test_out) test_before.assign(data, data + sample_count);
++        if (const int hz = REXCVAR_GET(audio_filter_hz); hz >= 1000) {
++          SoftenTreble(driver, data, sample_count, driver->sdl_device_channels_, hz);
++        }
++        if (const int volume = REXCVAR_GET(audio_volume); volume != 100) {
++          for (int i = 0; i < sample_count; ++i) data[i] *= volume / 100.0f;
++        }
++        if (test_out) {
++          for (int i = 0; i < sample_count; i += driver->sdl_device_channels_) { const float two[2] = {test_before[i], data[i]}; std::fwrite(two, sizeof(float), 2, test_out); }
++        }
+       }
+       if (!SDL_PutAudioStreamData(stream, data, len)) {
+         REXAPU_ERROR("SDL_PutAudioStreamData() failed: {}", SDL_GetError());
+diff --git a/src/core/CMakeLists.txt b/src/core/CMakeLists.txt
+index 5ddabd1..e997db5 100644
+--- a/src/core/CMakeLists.txt
++++ b/src/core/CMakeLists.txt
+@@ -48,6 +48,7 @@ elseif(UNIX)
+     target_sources(rexcore PRIVATE
+         atomic_posix.cpp
+         clock_posix.cpp
++        crash_posix.cpp
+         dbg_posix.cpp
+         dynlib_posix.cpp
+         exception_handler_posix.cpp
+diff --git a/src/core/exception_handler_posix.cpp b/src/core/exception_handler_posix.cpp
+index 8aced51..0c9cb11 100644
+--- a/src/core/exception_handler_posix.cpp
++++ b/src/core/exception_handler_posix.cpp
+@@ -19,6 +19,7 @@
+ #include <cstring>
+ 
+ #include <rex/assert.h>
++#include <rex/crash_posix.h>
+ #include <rex/logging.h>
+ #include <rex/math.h>
+ #include <rex/platform.h>
+@@ -42,6 +43,18 @@ std::pair<ExceptionHandler::Handler, void*> handlers_[kMaxHandlerCount];
+ 
+ static void ExceptionHandlerCallback(int signal_number, siginfo_t* signal_info,
+                                      void* signal_context) {
++#if REX_PLATFORM_LINUX
++  // A fault in the handlers below, on the same thread: without this the system ends the program without a word.
++  static thread_local bool inside = false;
++  if (inside) {
++    rex::ReportCrash(signal_number, signal_info, signal_context, "inside the handler of another fault");
++    return;
++  }
++  struct Inside {
++    Inside() { inside = true; }
++    ~Inside() { inside = false; }
++  } guard;
++#endif
+   mcontext_t& mcontext = reinterpret_cast<ucontext_t*>(signal_context)->uc_mcontext;
+ 
+   HostThreadContext thread_context;
+@@ -205,6 +218,10 @@ static void ExceptionHandlerCallback(int signal_number, siginfo_t* signal_info,
+       return;
+     }
+   }
++  // Nobody knew it: a real crash. With the handler from before in place the same instruction fails again and ends the
++  // program; just going back would fail for ever, a game that hangs.
++  sigaction(SIGILL, &original_sigill_handler_, nullptr);
++  sigaction(SIGSEGV, &original_sigsegv_handler_, nullptr);
+ }
+ 
+ void ExceptionHandler::Install(Handler fn, void* data) {
+@@ -214,6 +231,9 @@ void ExceptionHandler::Install(Handler fn, void* data) {
+     std::memset(&signal_handler, 0, sizeof(signal_handler));
+     signal_handler.sa_sigaction = ExceptionHandlerCallback;
+     signal_handler.sa_flags = SA_SIGINFO;
++#if REX_PLATFORM_LINUX
++    signal_handler.sa_flags |= SA_ONSTACK | SA_NODEFER;
++#endif
+ 
+     if (sigaction(SIGILL, &signal_handler, &original_sigill_handler_) != 0) {
+       assert_always("Failed to install new SIGILL handler");
+diff --git a/src/core/fiber_posix.cpp b/src/core/fiber_posix.cpp
+index e7c53fd..a7c5407 100644
+--- a/src/core/fiber_posix.cpp
++++ b/src/core/fiber_posix.cpp
+@@ -14,11 +14,40 @@
+ 
+ #include <rex/thread/fiber.h>
+ 
+-#include <cassert>
++#include <algorithm>
++#include <cerrno>
++#include <mutex>
++#include <vector>
++
++#include <signal.h>
++#include <sys/mman.h>
++#include <sys/syscall.h>
+ #include <ucontext.h>
++#include <unistd.h>
+ 
+ namespace rex::thread {
+ 
++namespace {
++// A fiber may destroy itself (DeleteFiber on the running one: its thread ends next). The thread still stands on that stack then,
++// so the stack waits here until the thread is gone.
++struct LeftStack {
++  void* stack;
++  size_t size;
++  pid_t thread;
++};
++std::mutex g_left_mutex;
++std::vector<LeftStack> g_left;
++
++void FreeLeftStacks() {
++  std::lock_guard<std::mutex> lock(g_left_mutex);
++  std::erase_if(g_left, [](const LeftStack& left) {
++    if (syscall(SYS_tgkill, getpid(), left.thread, 0) == 0 || errno != ESRCH) return false;
++    munmap(left.stack, left.size);
++    return true;
++  });
++}
++}  // namespace
++
+ thread_local Fiber* Fiber::tls_current_ = nullptr;
+ 
+ Fiber* Fiber::ConvertCurrentThread() {
+@@ -33,17 +62,29 @@ Fiber* Fiber::ConvertCurrentThread() {
+ }
+ 
+ Fiber* Fiber::Create(size_t stack_size, void (*entry)(void*), void* arg) {
++  FreeLeftStacks();
++  // At least what Windows reserves for each fiber (metalslugxx.exe: 1 MB); only what is used costs memory. The lowest page stays
++  // closed: running over the end stops the program there instead of writing into somebody else's memory.
++  const size_t page = size_t(getpagesize());
++  const size_t size = ((std::max<size_t>(stack_size, 1024 * 1024) + page - 1) & ~(page - 1)) + page;
++  void* stack = mmap(nullptr, size, PROT_READ | PROT_WRITE,
++                     MAP_PRIVATE | MAP_ANONYMOUS | MAP_NORESERVE | MAP_STACK, -1, 0);
++  if (stack == MAP_FAILED) {
++    return nullptr;
++  }
+   auto* f = new Fiber();
+   f->entry_ = entry;
+   f->arg_ = arg;
+-  f->stack_.resize(stack_size);
+ 
+-  if (getcontext(&f->context_) == -1) {
++  if (mprotect(stack, page, PROT_NONE) != 0 || getcontext(&f->context_) == -1) {
++    munmap(stack, size);
+     delete f;
+     return nullptr;
+   }
+-  f->context_.uc_stack.ss_sp = f->stack_.data();
+-  f->context_.uc_stack.ss_size = f->stack_.size();
++  f->stack_ = stack;
++  f->stack_size_ = size;
++  f->context_.uc_stack.ss_sp = static_cast<char*>(stack) + page;
++  f->context_.uc_stack.ss_size = size - page;
+   f->context_.uc_link = nullptr;
+   // Trampoline reads entry_/arg_ from tls_current_ — no pointer splitting needed.
+   makecontext(&f->context_, &Fiber::Trampoline, 0);
+@@ -63,13 +104,22 @@ void Fiber::SwitchTo(Fiber* target) {
+ }
+ 
+ void Fiber::Destroy() {
+-  // Thread fibers are destroyed from the owning thread itself.
+-  if (is_thread_fiber_) {
++  FreeLeftStacks();
++  // No POSIX equivalent of ConvertFiberToThread.
++  const bool running = this == tls_current_;
++  // Only the caller's own: ~XThread destroys a finished thread's fiber on the thread that lets go of it last. That one goes on
++  // switching fibers, and would save itself into nothing.
++  if (running) {
+     tls_current_ = nullptr;
+-  } else {
+-    assert(this != tls_current_ && "Destroy called on the currently running fiber");
+   }
+-  // No POSIX equivalent of ConvertFiberToThread; stack_ is freed by the vector destructor.
++  if (stack_) {
++    if (running) {
++      std::lock_guard<std::mutex> lock(g_left_mutex);
++      g_left.push_back({stack_, stack_size_, pid_t(syscall(SYS_gettid))});
++    } else {
++      munmap(stack_, stack_size_);
++    }
++  }
+   delete this;
+ }
+ 
+diff --git a/src/core/filesystem_posix.cpp b/src/core/filesystem_posix.cpp
+index 00648e4..a6371b0 100644
+--- a/src/core/filesystem_posix.cpp
++++ b/src/core/filesystem_posix.cpp
+@@ -13,6 +13,7 @@
+ #include <stdio.h>
+ #include <string.h>
+ 
++#include <algorithm>
+ #include <iostream>
+ 
+ #include <fcntl.h>
+@@ -169,28 +170,15 @@ class PosixFileHandle : public FileHandle {
+ 
+ std::unique_ptr<FileHandle> FileHandle::OpenExisting(const std::filesystem::path& path,
+                                                      uint32_t desired_access) {
+-  int open_access = 0;
+-  if (desired_access & FileAccess::kGenericRead) {
+-    open_access |= O_RDONLY;
+-  }
+-  if (desired_access & FileAccess::kGenericWrite) {
+-    open_access |= O_WRONLY;
+-  }
+-  if (desired_access & FileAccess::kGenericExecute) {
+-    open_access |= O_RDONLY;
+-  }
+-  if (desired_access & FileAccess::kGenericAll) {
+-    open_access |= O_RDWR;
+-  }
+-  if (desired_access & FileAccess::kFileReadData) {
+-    open_access |= O_RDONLY;
+-  }
+-  if (desired_access & FileAccess::kFileWriteData) {
+-    open_access |= O_WRONLY;
+-  }
+-  if (desired_access & FileAccess::kFileAppendData) {
+-    open_access |= O_APPEND;
+-  }
++  // Reading and writing are no bits that add up here: O_RDONLY | O_WRONLY is write only, and every read fails.
++  const uint32_t write_bits = FileAccess::kGenericWrite | FileAccess::kGenericAll | FileAccess::kFileWriteData;
++  const uint32_t read_bits = FileAccess::kGenericRead | FileAccess::kGenericExecute | FileAccess::kGenericAll |
++                             FileAccess::kFileReadData;
++  const bool append = (desired_access & FileAccess::kFileAppendData) && !(desired_access & write_bits);
++  const bool write = append || (desired_access & write_bits);
++  const bool read = (desired_access & read_bits) || !write;
++  // (O_APPEND only for a pure append: with it pwrite ignores the place it is given)
++  const int open_access = (write ? (read ? O_RDWR : O_WRONLY) : O_RDONLY) | (append ? O_APPEND : 0) | O_CLOEXEC;
+   int handle = open(path.c_str(), open_access);
+   if (handle == -1) {
+     // TODO(benvanik): pick correct response.
+@@ -235,13 +223,14 @@ std::vector<FileInfo> ListFiles(const std::filesystem::path& path) {
+     FileInfo info;
+ 
+     info.name = ent->d_name;
+-    struct stat st;
+-    stat((path / info.name).c_str(), &st);
++    struct stat st{};
++    const bool known = stat((path / info.name).c_str(), &st) == 0;
+     info.create_timestamp = convertUnixtimeToWinFiletime(st.st_ctime);
+     info.access_timestamp = convertUnixtimeToWinFiletime(st.st_atime);
+     info.write_timestamp = convertUnixtimeToWinFiletime(st.st_mtime);
+     info.path = path;
+-    if (ent->d_type == DT_DIR) {
++    // (d_type is "unknown" on some file systems, and "link" for a link to a folder)
++    if (known ? S_ISDIR(st.st_mode) : ent->d_type == DT_DIR) {
+       info.type = FileInfo::Type::kDirectory;
+       info.total_size = 0;
+     } else {
+@@ -251,6 +240,16 @@ std::vector<FileInfo> ListFiles(const std::filesystem::path& path) {
+     result.push_back(info);
+   }
+   closedir(dir);
++  // By name, small and capital letters alike, as Windows gives them. The disk's own order is any.
++  std::sort(result.begin(), result.end(), [](const FileInfo& a, const FileInfo& b) {
++    const std::string& x = a.name.native();
++    const std::string& y = b.name.native();
++    const auto capital = [](char c) { return uint8_t(c >= 'a' && c <= 'z' ? c - 32 : c); };
++    const auto before = [&](char c, char d) { return capital(c) < capital(d); };
++    if (std::lexicographical_compare(x.begin(), x.end(), y.begin(), y.end(), before)) return true;
++    if (std::lexicographical_compare(y.begin(), y.end(), x.begin(), x.end(), before)) return false;
++    return x < y;
++  });
+   return result;
+ }
+ 
+diff --git a/src/core/memory_posix.cpp b/src/core/memory_posix.cpp
+index fce701e..5272d75 100644
+--- a/src/core/memory_posix.cpp
++++ b/src/core/memory_posix.cpp
+@@ -16,13 +16,17 @@
+ #include <fstream>
+ #include <string>
+ 
++#include <mutex>
++
+ #include <fcntl.h>
++#include <signal.h>
+ #include <sys/mman.h>
+ #include <sys/stat.h>
+ #include <unistd.h>
+ 
+ #include <rex/math.h>
+ #include <rex/memory/utils.h>
++#include <rex/page_access_table.h>
+ #include <rex/platform.h>
+ #include <rex/string.h>
+ 
+@@ -106,6 +110,65 @@ uint32_t ToPosixProtectFlags(PageAccess access) {
+   }
+ }
+ 
++namespace {
++
++// What each page of the mapped views allows (MapFileView makes the blocks), so that a write to a watched page needn't open and read
++// /proc/self/maps inside the fault's handler. Everything in this file that changes a protection notes it here; nobody else changes
++// any in those views. What isn't in the table is still asked of /proc/self/maps.
++constinit PageAccessTable g_table;
++
++// Held around the system's call and its note, so that the table always has what the system has: the graphics side and the game change
++// pages under different locks of the engine. No signal comes in between: a thread that is stopped by one (suspended) would keep it.
++class TableLock {
++ public:
++  TableLock() {
++    sigset_t all;
++    sigfillset(&all);
++    for (int fault : {SIGSEGV, SIGBUS, SIGILL, SIGFPE, SIGTRAP, SIGABRT}) sigdelset(&all, fault);
++    pthread_sigmask(SIG_BLOCK, &all, &before_);
++    mutex_.lock();
++  }
++  ~TableLock() {
++    mutex_.unlock();
++    pthread_sigmask(SIG_SETMASK, &before_, nullptr);
++  }
++  TableLock(const TableLock&) = delete;
++  TableLock& operator=(const TableLock&) = delete;
++
++ private:
++  static constinit std::mutex mutex_;
++  sigset_t before_;
++};
++constinit std::mutex TableLock::mutex_;
++
++void* MakeTableBlock(size_t bytes) {
++  void* block = mmap(nullptr, bytes, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
++  return block == MAP_FAILED ? nullptr : block;
++}
++
++// Under the lock. If the system refuses, it may have changed a part of the range: that is asked of the system from then on.
++bool ProtectAndNote(void* base_address, size_t length, PageAccess access) {
++  const uintptr_t at = reinterpret_cast<uintptr_t>(base_address);
++  if (mprotect(base_address, length, static_cast<int>(ToPosixProtectFlags(access))) != 0) {
++    const int error = errno;
++    g_table.Forget(at, length);
++    errno = error;
++    return false;
++  }
++  g_table.Set(at, length, static_cast<int>(access));
++  return true;
++}
++bool UnmapAndNote(void* base_address, size_t length) {
++  TableLock lock;
++  if (munmap(base_address, length) != 0) {
++    return false;
++  }
++  g_table.Forget(reinterpret_cast<uintptr_t>(base_address), length);
++  return true;
++}
++
++}  // namespace
++
+ bool IsWritableExecutableMemorySupported() {
+   return true;
+ }
+@@ -234,9 +297,18 @@ void* AllocFixed(void* base_address, size_t length, AllocationType allocation_ty
+   }
+ #endif
+ 
+-  void* result = mmap(base_address, length, prot_initial, flags, -1, 0);
+-  if (result != MAP_FAILED) {
+-    return result;
++  bool known = false;  // whether the table has every page of the range as mapped
++  {
++    TableLock lock;
++    void* result = mmap(base_address, length, prot_initial, flags, -1, 0);
++    if (result != MAP_FAILED) {
++      g_table.Set(reinterpret_cast<uintptr_t>(result), length,
++                  static_cast<int>(allocation_type == AllocationType::kReserve ? PageAccess::kNoAccess : access));
++      return result;
++    }
++    const int error = errno;
++    known = g_table.Knows(reinterpret_cast<uintptr_t>(base_address), length);
++    errno = error;
+   }
+ #if defined(MAP_FIXED_NOREPLACE) && REX_PLATFORM_LINUX
+   // Handle EEXIST: address already has a mapping (e.g., from prior Reserve)
+@@ -245,8 +317,9 @@ void* AllocFixed(void* base_address, size_t length, AllocationType allocation_ty
+       (allocation_type == AllocationType::kCommit ||
+        allocation_type == AllocationType::kReserveCommit)) {
+     // Verify the entire range is mapped before using mprotect
+-    if (IsRangeFullyMapped(base_address, length)) {
+-      if (mprotect(base_address, length, static_cast<int>(prot_requested)) == 0) {
++    if (known || IsRangeFullyMapped(base_address, length)) {
++      TableLock lock;
++      if (ProtectAndNote(base_address, length, access)) {
+         return base_address;
+       }
+     }
+@@ -260,7 +333,8 @@ bool DeallocFixed(void* base_address, size_t length, DeallocationType deallocati
+   switch (deallocation_type) {
+     case DeallocationType::kDecommit: {
+       // Decommit: remove access first, then release physical pages
+-      if (mprotect(base_address, length, PROT_NONE) != 0) {
++      TableLock lock;
++      if (!ProtectAndNote(base_address, length, PageAccess::kNoAccess)) {
+         return false;
+       }
+ #if defined(MADV_DONTNEED)
+@@ -269,7 +343,7 @@ bool DeallocFixed(void* base_address, size_t length, DeallocationType deallocati
+       return true;
+     }
+     case DeallocationType::kRelease: {
+-      return munmap(base_address, length) == 0;
++      return UnmapAndNote(base_address, length);
+     }
+     default:
+       // how we get here? :(
+@@ -289,7 +363,15 @@ bool Protect(void* base_address, size_t length, PageAccess access, PageAccess* o
+   //             This really shouldn't be an issue since VirtualProtect on Windows isn't truly
+   //             atomic in a mutli-threaded process either, but it's something to be aware of.
+   // Query old access before changing, if the caller needs it
++  // (in the table the two belong together: it is one lock)
+   if (out_old_access) {
++    {
++      TableLock lock;
++      if (const int old = g_table.Get(reinterpret_cast<uintptr_t>(base_address)); old != PageAccessTable::kUnknown) {
++        *out_old_access = static_cast<PageAccess>(old);
++        return ProtectAndNote(base_address, length, access);
++      }
++    }
+     LinuxMapEntry e;
+     if (FindEntryForAddress(base_address, e)) {
+       *out_old_access = PermsToPageAccess(e.perms);
+@@ -297,8 +379,8 @@ bool Protect(void* base_address, size_t length, PageAccess access, PageAccess* o
+   }
+ #endif
+ 
+-  uint32_t prot = ToPosixProtectFlags(access);
+-  return mprotect(base_address, length, prot) == 0;
++  TableLock lock;
++  return ProtectAndNote(base_address, length, access);
+ }
+ 
+ bool QueryProtect(void* base_address, size_t& length, PageAccess& access_out) {
+@@ -310,12 +392,22 @@ bool QueryProtect(void* base_address, size_t& length, PageAccess& access_out) {
+   access_out = PageAccess::kNoAccess;
+   length = 0;
+ 
++  const uintptr_t addr = reinterpret_cast<uintptr_t>(base_address);
++  {
++    TableLock lock;
++    if (const int access = g_table.Get(addr); access != PageAccessTable::kUnknown) {
++      // (only as far as this page: how far the same access goes on beyond it, nobody asks)
++      length = PageAccessTable::kPageSize - (addr & (PageAccessTable::kPageSize - 1));
++      access_out = static_cast<PageAccess>(access);
++      return true;
++    }
++  }
++
+   LinuxMapEntry e;
+   if (!FindEntryForAddress(base_address, e)) {
+     return false;
+   }
+ 
+-  const uintptr_t addr = reinterpret_cast<uintptr_t>(base_address);
+   length = static_cast<size_t>(e.end - addr);
+   access_out = PermsToPageAccess(e.perms);
+ 
+@@ -377,16 +469,15 @@ FileMappingHandle CreateFileMappingHandle(const std::filesystem::path& path, siz
+     shm_unlink(full_path.c_str());
+     return kFileMappingHandleInvalid;
+   }
++  // The name goes at once, the memory lives on through the handle. Otherwise a game that is ended from outside (SIGTERM, a
++  // crash) leaves all its memory in /dev/shm until the next start of the machine.
++  shm_unlink(full_path.c_str());
+   return static_cast<FileMappingHandle>(ret);
+ #endif
+ }
+ 
+ void CloseFileMappingHandle(FileMappingHandle handle, const std::filesystem::path& path) {
+-  close(static_cast<int>(handle));
+-#if !REX_PLATFORM_ANDROID
+-  auto full_path = MakeShmName(path);
+-  shm_unlink(full_path.c_str());
+-#endif
++  close(static_cast<int>(handle));  // (its name is gone since it was made)
+ }
+ 
+ void* MapFileView(FileMappingHandle handle, void* base_address, size_t length, PageAccess access,
+@@ -407,15 +498,21 @@ void* MapFileView(FileMappingHandle handle, void* base_address, size_t length, P
+   }
+ 
+   uint32_t prot = ToPosixProtectFlags(access);
+-  void* result = mmap64(base_address, length, prot, flags, static_cast<int>(handle),
+-                        static_cast<off_t>(file_offset));
+-  if (result == MAP_FAILED) {
+-    return nullptr;
++  void* result;
++  {
++    TableLock lock;
++    result = mmap64(base_address, length, prot, flags, static_cast<int>(handle), static_cast<off_t>(file_offset));
++    if (result == MAP_FAILED) {
++      if (base_address) g_table.Forget(reinterpret_cast<uintptr_t>(base_address), length);  // (may be half done)
++      return nullptr;
++    }
++    g_table.Cover(reinterpret_cast<uintptr_t>(result), length, MakeTableBlock);
++    g_table.Set(reinterpret_cast<uintptr_t>(result), length, static_cast<int>(access));
+   }
+ 
+   // Verify we got the address we asked for
+   if (base_address && result != base_address) {
+-    munmap(result, length);
++    UnmapAndNote(result, length);
+     return nullptr;
+   }
+ 
+@@ -423,7 +520,7 @@ void* MapFileView(FileMappingHandle handle, void* base_address, size_t length, P
+ }
+ 
+ bool UnmapFileView(FileMappingHandle handle, void* base_address, size_t length) {
+-  return munmap(base_address, length) == 0;
++  return UnmapAndNote(base_address, length);
+ }
+ 
+ }  // namespace memory
+diff --git a/src/core/seh_posix.cpp b/src/core/seh_posix.cpp
+index 5e0a932..3d81e1b 100644
+--- a/src/core/seh_posix.cpp
++++ b/src/core/seh_posix.cpp
+@@ -14,6 +14,7 @@ static_assert(REX_PLATFORM_LINUX || REX_PLATFORM_MAC, "This file is POSIX-only")
+ #include <signal.h>
+ #include <cstdlib>  // std::abort()
+ 
++#include <rex/crash_posix.h>
+ #include <rex/platform/exceptions.h>
+ 
+ namespace rex::platform {
+@@ -31,12 +32,17 @@ int seh_filter(uint32_t /*code*/, void* /*ep*/) {
+ }
+ 
+ /// Signal handler for SIGSEGV/SIGBUS/SIGFPE/SIGILL
+-static void signal_handler(int sig, siginfo_t* info, void* /*ucontext*/) {
++static void signal_handler(int sig, siginfo_t* info, void* ucontext) {
+   // Only handle if we're in SEH-protected code
+   if (!tls_seh_active) {
+-    // Not in SEH region - restore default handler and re-raise
++    // Not in SEH region - report it and leave it to the system
++#if REX_PLATFORM_LINUX
++    rex::ReportCrash(sig, info, ucontext, nullptr);
++#else
++    (void)ucontext;
+     signal(sig, SIG_DFL);
+     raise(sig);
++#endif
+     return;
+   }
+ 
+@@ -109,6 +115,9 @@ void seh_initialize() {
+   sa.sa_sigaction = signal_handler;
+   sigemptyset(&sa.sa_mask);
+   sa.sa_flags = SA_SIGINFO | SA_NODEFER;  // SA_NODEFER allows re-entry for nested exceptions
++#if REX_PLATFORM_LINUX
++  sa.sa_flags |= SA_ONSTACK;  // (a full stack is reported too; the translated code has no SEH regions that would throw from there)
++#endif
+ 
+   sigaction(SIGSEGV, &sa, nullptr);
+   sigaction(SIGBUS, &sa, nullptr);
+diff --git a/src/core/system_win.cpp b/src/core/system_win.cpp
+index bb9e1cb..8e99b6d 100644
+--- a/src/core/system_win.cpp
++++ b/src/core/system_win.cpp
+@@ -31,6 +31,10 @@ void ShowSimpleMessageBox(SimpleMessageBoxType type, std::string_view message) {
+       break;
+   }
+   auto wide = rex::string::to_utf16(message);
++  if (GetEnvironmentVariableW(L"MSXX_HIDDEN", nullptr, 0)) {
++    OutputDebugStringW(reinterpret_cast<const wchar_t*>(wide.c_str()));
++    return;
++  }
+   ::MessageBoxW(nullptr, reinterpret_cast<const wchar_t*>(wide.c_str()), title, flags);
+ }
+ 
+diff --git a/src/core/threading_posix.cpp b/src/core/threading_posix.cpp
+index e10e30b..e569cdc 100644
+--- a/src/core/threading_posix.cpp
++++ b/src/core/threading_posix.cpp
+@@ -31,6 +31,7 @@ static_assert(REX_PLATFORM_LINUX || REX_PLATFORM_MAC, "This file is POSIX-only")
+ #include <unistd.h>
+ 
+ #include <rex/assert.h>
++#include <rex/crash_posix.h>
+ #include <rex/chrono/chrono_steady_cast.h>
+ #include <rex/logging.h>
+ #include <rex/thread/timer_queue.h>
+@@ -613,6 +614,7 @@ class PosixCondition<Thread> : public PosixConditionBase {
+       pthread_attr_destroy(&attr);
+       return false;
+     }
++    created_ = true;
+     pthread_attr_destroy(&attr);
+     return true;
+   }
+@@ -635,6 +637,10 @@ class PosixCondition<Thread> : public PosixConditionBase {
+     // Match Canary/Edge behavior.
+     // Force-cancel/join from the condition destructor can self-join/crash
+     // depending on shutdown ordering, so threads must be stopped explicitly.
++    // Nobody waited for this one: its stack is freed when it ends, not kept for ever.
++    if (created_ && !joined_) {
++      pthread_detach(thread_);
++    }
+   }
+ 
+   bool Signal() override { return true; }
+@@ -691,6 +697,10 @@ class PosixCondition<Thread> : public PosixConditionBase {
+ 
+   uint64_t affinity_mask() {
+     WaitStarted();
++    std::unique_lock<std::mutex> lock(state_mutex_);
++    if (state_ == State::kFinished) {
++      return 0;  // (joined, it is no thread any more)
++    }
+     cpu_set_t cpu_set;
+ #if REX_PLATFORM_ANDROID
+     if (sched_getaffinity(pthread_gettid_np(thread_), sizeof(cpu_set_t), &cpu_set) != 0) {
+@@ -719,6 +729,10 @@ class PosixCondition<Thread> : public PosixConditionBase {
+         CPU_SET(i, &cpu_set);
+       }
+     }
++    std::unique_lock<std::mutex> lock(state_mutex_);
++    if (state_ == State::kFinished) {
++      return;
++    }
+ #if REX_PLATFORM_ANDROID
+     if (sched_setaffinity(pthread_gettid_np(thread_), sizeof(cpu_set_t), &cpu_set) != 0) {
+       assert_always();
+@@ -732,6 +746,10 @@ class PosixCondition<Thread> : public PosixConditionBase {
+ 
+   int priority() {
+     WaitStarted();
++    std::unique_lock<std::mutex> lock(state_mutex_);
++    if (state_ == State::kFinished) {
++      return -1;
++    }
+     int policy;
+     sched_param param{};
+     int ret = pthread_getschedparam(thread_, &policy, &param);
+@@ -746,6 +764,10 @@ class PosixCondition<Thread> : public PosixConditionBase {
+     WaitStarted();
+     sched_param param{};
+     param.sched_priority = new_priority;
++    std::unique_lock<std::mutex> lock(state_mutex_);
++    if (state_ == State::kFinished) {
++      return;
++    }
+     int result = pthread_setschedparam(thread_, SCHED_FIFO, &param);
+     if (result != 0) {
+       switch (result) {
+@@ -779,6 +801,10 @@ class PosixCondition<Thread> : public PosixConditionBase {
+       return;
+     }
+ 
++    std::unique_lock<std::mutex> state_lock(state_mutex_);
++    if (state_ == State::kFinished) {
++      return;
++    }
+     sigval value{};
+     value.sival_ptr = this;
+ #if REX_PLATFORM_ANDROID
+@@ -830,7 +856,12 @@ class PosixCondition<Thread> : public PosixConditionBase {
+     if (suspend_count_ == 0 && state_ == State::kSuspended) {
+       state_ = State::kRunning;
+       // Async-signal-safe wakeup for WaitSuspended() from signal handler path.
+-      sem_post(&suspend_sem_);
++      // Only if somebody waits there: a thread created suspended does not, and a
++      // token left over would let its next suspension through (rexglue-sdk #719).
++      if (token_owed_) {
++        token_owed_ = false;
++        sem_post(&suspend_sem_);
++      }
+     }
+     state_signal_.notify_all();
+     return true;
+@@ -842,22 +873,33 @@ class PosixCondition<Thread> : public PosixConditionBase {
+     }
+     WaitStarted();
+     bool is_current_thread = pthread_self() == thread_;
+-    {
+-      std::unique_lock<std::mutex> lock(state_mutex_);
+-      if (out_previous_suspend_count) {
+-        *out_previous_suspend_count = suspend_count_;
+-      }
+-      state_ = State::kSuspended;
+-      ++suspend_count_;
++    std::unique_lock<std::mutex> lock(state_mutex_);
++    if (out_previous_suspend_count) {
++      *out_previous_suspend_count = suspend_count_;
++    }
++    if (state_ == State::kFinished) {
++      return false;
++    }
++    // One wait and one token for all suspensions on top of each other.
++    const bool first = suspend_count_ == 0;
++    ++suspend_count_;
++    state_ = State::kSuspended;
++    if (!first) {
++      return true;
+     }
+-
+     if (is_current_thread) {
++      token_owed_ = true;
++      lock.unlock();
+       WaitSuspended();
+       return true;
+     }
+-
+-    int result = pthread_kill(thread_, GetSystemSignal(SignalType::kThreadSuspend));
+-    return result == 0;
++    if (pthread_kill(thread_, GetSystemSignal(SignalType::kThreadSuspend)) != 0) {
++      suspend_count_ = 0;
++      state_ = State::kRunning;
++      return false;
++    }
++    token_owed_ = true;
++    return true;
+   }
+ 
+   void Terminate(int exit_code) {
+@@ -919,16 +961,22 @@ class PosixCondition<Thread> : public PosixConditionBase {
+   static void* ThreadStartRoutine(void* parameter);
+   inline bool signaled() const override { return signaled_; }
+   inline void post_execution() override {
+-    if (thread_) {
+-      pthread_join(thread_, nullptr);
++    // (with mutex_ held) Once: a finished thread stays signaled and may be waited for again, but its pthread_t is gone.
++    if (joined_ || !created_ || pthread_equal(thread_, pthread_self())) {
++      return;
+     }
++    joined_ = true;
++    pthread_join(thread_, nullptr);
+     sem_destroy(&suspend_sem_);
+   }
+   pthread_t thread_;
++  bool created_ = false;  // by Initialize(), so ours to join or to detach
++  bool joined_ = false;   // Protected by mutex_
+   bool signaled_;
+   int exit_code_;
+   State state_;             // Protected by state_mutex_
+   uint32_t suspend_count_;  // Protected by state_mutex_
++  bool token_owed_ = false;  // Protected by state_mutex_; WaitSuspended() will take a token
+   sem_t suspend_sem_;
+   mutable std::mutex state_mutex_;
+   mutable std::mutex callback_mutex_;
+@@ -1297,6 +1345,7 @@ void* PosixCondition<Thread>::ThreadStartRoutine(void* parameter) {
+   }
+ #endif
+   set_current_thread_name("");
++  rex::InstallCrashStack();
+ 
+   auto start_data = static_cast<ThreadStartData*>(parameter);
+   assert_not_null(start_data);
+@@ -1312,12 +1361,15 @@ void* PosixCondition<Thread>::ThreadStartRoutine(void* parameter) {
+   {
+     std::unique_lock<std::mutex> lock(thread->handle_.state_mutex_);
+     thread->handle_.state_ = create_suspended ? State::kSuspended : State::kRunning;
++    // (together with the state: a Resume() in between would be lost, rexglue-sdk #387)
++    if (create_suspended) {
++      thread->handle_.suspend_count_ = 1;
++    }
+     thread->handle_.state_signal_.notify_all();
+   }
+ 
+   if (create_suspended) {
+     std::unique_lock<std::mutex> lock(thread->handle_.state_mutex_);
+-    thread->handle_.suspend_count_ = 1;
+     thread->handle_.state_signal_.wait(lock,
+                                        [thread] { return thread->handle_.suspend_count_ == 0; });
+   }
+diff --git a/src/graphics/CMakeLists.txt b/src/graphics/CMakeLists.txt
+index 8e898b6..d827f53 100644
+--- a/src/graphics/CMakeLists.txt
++++ b/src/graphics/CMakeLists.txt
+@@ -103,6 +103,10 @@ if(REXGLUE_USE_D3D12)
+     list(APPEND REXGRAPHICS_SOURCES ${REXGRAPHICS_DXBC_THIRDPARTY_SOURCES} ${REXGRAPHICS_DXBC_SOURCES} ${REXGRAPHICS_D3D12_SOURCES})
+ endif()
+ 
++if(NOT REXGLUE_USE_D3D12)
++    list(APPEND REXGRAPHICS_SOURCES ${REXGLUE_ROOT}/xx/engine/vk/game_flags.cpp)
++endif()
++
+ add_library(rexgraphics OBJECT ${REXGRAPHICS_SOURCES})
+ add_library(rex::graphics ALIAS rexgraphics)
+ 
+diff --git a/src/graphics/d3d12/command_processor.cpp b/src/graphics/d3d12/command_processor.cpp
+index 9976079..fbf3cf6 100644
+--- a/src/graphics/d3d12/command_processor.cpp
++++ b/src/graphics/d3d12/command_processor.cpp
+@@ -34,6 +34,8 @@
+ #include <rex/ui/d3d12/d3d12_presenter.h>
+ #include <rex/ui/d3d12/d3d12_util.h>
+ 
++REXCVAR_DEFINE_INT32(guest_picture_width, 0, "GPU",
++                     "Hand on only this many columns from the middle of a 1280 wide picture; 0 = all");
+ REXCVAR_DEFINE_BOOL(d3d12_bindless, true, "GPU/D3D12", "Use bindless resources where available")
+     .lifecycle(rex::cvar::Lifecycle::kRequiresRestart);
+ 
+@@ -1707,6 +1709,8 @@ void D3D12CommandProcessor::ShutdownContext() {
+ 
+   fxaa_source_texture_submission_ = 0;
+   fxaa_source_texture_.Reset();
++  whole_texture_submission_ = 0;
++  whole_texture_.Reset();
+ 
+   fxaa_extreme_pipeline_.Reset();
+   fxaa_pipeline_.Reset();
+@@ -2042,16 +2046,56 @@ void D3D12CommandProcessor::IssueSwap(uint32_t frontbuffer_ptr, uint32_t frontbu
+     }
+   }
+ 
++  // Only the middle of the picture goes on: everything after this (window, shader, HDR, captures, menu) has its size.
++  uint32_t picture_width = guest_output_width;
++  if (const uint32_t middle = uint32_t(std::max(0, REXCVAR_GET(guest_picture_width)));
++      middle && middle < 1280 && display_width == 1280) {
++    picture_width = guest_output_width * middle / 1280;
++    display_width = middle;
++  }
++
+   presenter->RefreshGuestOutput(
+-      guest_output_width, guest_output_height, display_width, display_height,
++      picture_width, guest_output_height, display_width, display_height,
+       [this, &swap_texture_srv_desc, frontbuffer_format, swap_texture_resource, guest_output_width,
+-       guest_output_height](ui::Presenter::GuestOutputRefreshContext& context) -> bool {
++       guest_output_height, picture_width](ui::Presenter::GuestOutputRefreshContext& context) -> bool {
+         const ui::d3d12::D3D12Provider& provider = GetD3D12Provider();
+         ID3D12Device* device = provider.GetDevice();
+ 
+         SwapPostEffect swap_post_effect = GetActualSwapPostEffect();
++        const bool middle = picture_width != guest_output_width;  // (not together with FXAA)
++        if (middle) swap_post_effect = SwapPostEffect::kNone;
+         bool use_fxaa = swap_post_effect == SwapPostEffect::kFxaa ||
+                         swap_post_effect == SwapPostEffect::kFxaaExtreme;
++        if (middle) {
++          if (whole_texture_) {
++            const D3D12_RESOURCE_DESC had = whole_texture_->GetDesc();
++            if (had.Width != guest_output_width || had.Height != guest_output_height) {
++              if (submission_completed_ < whole_texture_submission_) {
++                whole_texture_->AddRef();
++                resources_for_deletion_.emplace_back(whole_texture_submission_, whole_texture_.Get());
++              }
++              whole_texture_.Reset();
++            }
++          }
++          if (!whole_texture_) {
++            D3D12_RESOURCE_DESC desc{};
++            desc.Dimension = D3D12_RESOURCE_DIMENSION_TEXTURE2D;
++            desc.Width = guest_output_width;
++            desc.Height = guest_output_height;
++            desc.DepthOrArraySize = 1;
++            desc.MipLevels = 1;
++            desc.Format = ui::d3d12::D3D12Presenter::kGuestOutputFormat;
++            desc.SampleDesc.Count = 1;
++            desc.Flags = D3D12_RESOURCE_FLAG_ALLOW_UNORDERED_ACCESS;
++            if (FAILED(device->CreateCommittedResource(
++                    &ui::d3d12::util::kHeapPropertiesDefault, provider.GetHeapFlagCreateNotZeroed(), &desc,
++                    D3D12_RESOURCE_STATE_COPY_SOURCE, nullptr, IID_PPV_ARGS(&whole_texture_)))) {
++              REXGPU_ERROR("Failed to create the texture of the whole picture");
++              return false;
++            }
++          }
++          whole_texture_submission_ = submission_current_;
++        }
+         if (use_fxaa) {
+           // Make sure the texture of the correct size is available for FXAA.
+           if (fxaa_source_texture_) {
+@@ -2172,9 +2216,10 @@ void D3D12CommandProcessor::IssueSwap(uint32_t frontbuffer_ptr, uint32_t frontbu
+         }
+ 
+         ID3D12Resource* apply_gamma_dest =
+-            use_fxaa ? fxaa_source_texture_.Get() : guest_output_resource;
++            use_fxaa ? fxaa_source_texture_.Get() : middle ? whole_texture_.Get() : guest_output_resource;
+         D3D12_RESOURCE_STATES apply_gamma_dest_initial_state =
+             use_fxaa ? D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE
++            : middle ? D3D12_RESOURCE_STATE_COPY_SOURCE
+                      : ui::d3d12::D3D12Presenter::kGuestOutputInternalState;
+         static_cast<ui::d3d12::D3D12Presenter::D3D12GuestOutputRefreshContext&>(context)
+             .resource_uav_capable();
+@@ -2293,6 +2338,20 @@ void D3D12CommandProcessor::IssueSwap(uint32_t frontbuffer_ptr, uint32_t frontbu
+             PushTransitionBarrier(guest_output_resource, D3D12_RESOURCE_STATE_UNORDERED_ACCESS,
+                                   ui::d3d12::D3D12Presenter::kGuestOutputInternalState);
+           }
++        } else if (middle) {
++          PushTransitionBarrier(apply_gamma_dest, D3D12_RESOURCE_STATE_UNORDERED_ACCESS, apply_gamma_dest_initial_state);
++          PushTransitionBarrier(guest_output_resource, ui::d3d12::D3D12Presenter::kGuestOutputInternalState,
++                                D3D12_RESOURCE_STATE_COPY_DEST);
++          SubmitBarriers();
++          D3D12_TEXTURE_COPY_LOCATION to{}, from{};
++          to.pResource = guest_output_resource;
++          to.Type = from.Type = D3D12_TEXTURE_COPY_TYPE_SUBRESOURCE_INDEX;
++          from.pResource = apply_gamma_dest;
++          const UINT left = (guest_output_width - picture_width) / 2;
++          const D3D12_BOX box{left, 0, 0, left + picture_width, guest_output_height, 1};
++          deferred_command_list_.D3DCopyTextureRegion(&to, 0, 0, 0, &from, &box);
++          PushTransitionBarrier(guest_output_resource, D3D12_RESOURCE_STATE_COPY_DEST,
++                                ui::d3d12::D3D12Presenter::kGuestOutputInternalState);
+         } else {
+           assert_true(apply_gamma_dest_initial_state ==
+                       ui::d3d12::D3D12Presenter::kGuestOutputInternalState);
+diff --git a/src/graphics/pipeline/shader/spirv_translator.cpp b/src/graphics/pipeline/shader/spirv_translator.cpp
+index c709705..5497e78 100644
+--- a/src/graphics/pipeline/shader/spirv_translator.cpp
++++ b/src/graphics/pipeline/shader/spirv_translator.cpp
+@@ -1317,8 +1317,7 @@ void SpirvShaderTranslator::ProcessLoopStartInstruction(const ParsedLoopStartIns
+     id_vector_temp_.push_back(
+         builder_->createCompositeExtract(loop_count_stack_old, type_uint_, i));
+   }
+-  builder_->createStore(builder_->createCompositeConstruct(type_uint4_, id_vector_temp_),
+-                        var_main_loop_count_);
++  spv::Id loop_count_stack_new = builder_->createCompositeConstruct(type_uint4_, id_vector_temp_);
+ 
+   // Push aL - keep the same value as in the previous loop if repeating, or the
+   // new one otherwise.
+@@ -1340,8 +1339,8 @@ void SpirvShaderTranslator::ProcessLoopStartInstruction(const ParsedLoopStartIns
+   if (instr.is_repeat) {
+     id_vector_temp_[0] = id_vector_temp_[1];
+   }
+-  builder_->createStore(builder_->createCompositeConstruct(type_int4_, id_vector_temp_),
+-                        var_main_loop_address_);
++  spv::Id address_relative_stack_new =
++      builder_->createCompositeConstruct(type_int4_, id_vector_temp_);
+ 
+   // Break (jump to the skip label) if the loop counter is 0 (since the
+   // condition is checked in the end).
+@@ -1370,6 +1369,9 @@ void SpirvShaderTranslator::ProcessLoopStartInstruction(const ParsedLoopStartIns
+   main_switch_next_pc_phi_operands_.push_back(builder_->getBuildPoint()->getId());
+   builder_->createBranch(main_loop_continue_);
+   builder_->setBuildPoint(&body_block);
++  // (only for a loop that is entered; a skipped one is not popped either: rexglue-sdk 02f0093)
++  builder_->createStore(loop_count_stack_new, var_main_loop_count_);
++  builder_->createStore(address_relative_stack_new, var_main_loop_address_);
+ }
+ 
+ void SpirvShaderTranslator::ProcessLoopEndInstruction(const ParsedLoopEndInstruction& instr) {
+diff --git a/src/graphics/pipeline/shader/spirv_translator_alu.cpp b/src/graphics/pipeline/shader/spirv_translator_alu.cpp
+index 706ac7e..454fcac 100644
+--- a/src/graphics/pipeline/shader/spirv_translator_alu.cpp
++++ b/src/graphics/pipeline/shader/spirv_translator_alu.cpp
+@@ -717,15 +717,16 @@ spv::Id SpirvShaderTranslator::ProcessVectorAluOperation(
+     case ucode::AluVectorOpcode::kKillGt:
+     case ucode::AluVectorOpcode::kKillGe:
+     case ucode::AluVectorOpcode::kKillNe: {
+-      KillPixel(
+-          builder_->createUnaryOp(
+-              spv::OpAny, type_bool_,
+-              builder_->createBinOp(
+-                  spv::Op(kOps[size_t(instr.vector_opcode)]), type_bool4_,
+-                  GetOperandComponents(operand_storage[0], instr.vector_operands[0], 0b1111),
+-                  GetOperandComponents(operand_storage[1], instr.vector_operands[1], 0b1111))),
+-          memexport_eM_potentially_written_before);
+-      return const_float_0_;
++      // (the result is 1 if the pixel is killed: rexglue-sdk bc57536)
++      spv::Id kill_condition = builder_->createUnaryOp(
++          spv::OpAny, type_bool_,
++          builder_->createBinOp(
++              spv::Op(kOps[size_t(instr.vector_opcode)]), type_bool4_,
++              GetOperandComponents(operand_storage[0], instr.vector_operands[0], 0b1111),
++              GetOperandComponents(operand_storage[1], instr.vector_operands[1], 0b1111)));
++      KillPixel(kill_condition, memexport_eM_potentially_written_before);
++      return builder_->createTriOp(spv::OpSelect, type_float_, kill_condition, const_float_1_,
++                                   const_float_0_);
+     }
+ 
+     case ucode::AluVectorOpcode::kDst: {
+@@ -1152,13 +1153,14 @@ spv::Id SpirvShaderTranslator::ProcessScalarAluOperation(
+     case ucode::AluScalarOpcode::kKillsGe:
+     case ucode::AluScalarOpcode::kKillsNe:
+     case ucode::AluScalarOpcode::kKillsOne: {
+-      KillPixel(builder_->createBinOp(
+-                    spv::Op(kOps[size_t(instr.scalar_opcode)]), type_bool_,
+-                    GetOperandComponents(operand_storage[0], instr.scalar_operands[0], 0b0001),
+-                    instr.scalar_opcode == ucode::AluScalarOpcode::kKillsOne ? const_float_1_
+-                                                                             : const_float_0_),
+-                memexport_eM_potentially_written_before);
+-      return const_float_0_;
++      spv::Id kill_condition = builder_->createBinOp(
++          spv::Op(kOps[size_t(instr.scalar_opcode)]), type_bool_,
++          GetOperandComponents(operand_storage[0], instr.scalar_operands[0], 0b0001),
++          instr.scalar_opcode == ucode::AluScalarOpcode::kKillsOne ? const_float_1_
++                                                                   : const_float_0_);
++      KillPixel(kill_condition, memexport_eM_potentially_written_before);
++      return builder_->createTriOp(spv::OpSelect, type_float_, kill_condition, const_float_1_,
++                                   const_float_0_);
+     }
+ 
+     case ucode::AluScalarOpcode::kMulsc0:
+diff --git a/src/graphics/pipeline/shader/spirv_translator_fetch.cpp b/src/graphics/pipeline/shader/spirv_translator_fetch.cpp
+index 9ce3bb4..09e2f7b 100644
+--- a/src/graphics/pipeline/shader/spirv_translator_fetch.cpp
++++ b/src/graphics/pipeline/shader/spirv_translator_fetch.cpp
+@@ -19,11 +19,24 @@
+ #include <fmt/format.h>
+ 
+ #include <rex/assert.h>
++#include <rex/cvar.h>
+ #include <rex/graphics/pipeline/shader/spirv_translator.h>
+ #include <rex/math.h>
+ 
+ namespace rex::graphics {
+ 
++// [MSXX] The same three corrections as in dxbc_translator_fetch.cpp, where they are explained
++// (their settings: xx/engine/vk/game_flags.cpp).
++namespace {
++
++bool MsxxPointPlayfieldShaderWorkaroundEnabled(const Shader& shader) {
++  return shader.type() == xenos::ShaderType::kPixel &&
++         shader.ucode_data_hash() == 0x393FE019CFCD7864ull &&
++         REXCVAR_QUERY(std::string, game_upscale_filter) == "point";
++}
++
++}  // namespace
++
+ void SpirvShaderTranslator::ProcessVertexFetchInstruction(
+     const ParsedVertexFetchInstruction& instr) {
+   UpdateInstructionPredication(instr.is_predicated, instr.predicate_condition);
+@@ -692,9 +705,12 @@ void SpirvShaderTranslator::ProcessTextureFetchInstruction(
+       // `mul` gives a value that would be floored as expected, but the
+       // left/upper pixel is still sampled instead.
+       const float kRoundingOffset = 1.5f / 1024.0f;
++      // [MSXX] The playfield's edge smoothing off: all its taps read the centre texel.
++      const bool msxx_zero_offsets = instr.opcode == ucode::FetchOpcode::kTextureFetch &&
++                                     MsxxPointPlayfieldShaderWorkaroundEnabled(current_shader());
+       switch (instr.dimension) {
+         case xenos::FetchOpDimension::k1D:
+-          offset_values[0] = instr.attributes.offset_x + kRoundingOffset;
++          offset_values[0] = (msxx_zero_offsets ? 0.0f : instr.attributes.offset_x) + kRoundingOffset;
+           if (instr.opcode == ucode::FetchOpcode::kGetTextureWeights) {
+             // For coordinate lerp factors. This needs to be done separately for
+             // point mag/min filters, but they're currently not handled here
+@@ -703,16 +719,16 @@ void SpirvShaderTranslator::ProcessTextureFetchInstruction(
+           }
+           break;
+         case xenos::FetchOpDimension::k2D:
+-          offset_values[0] = instr.attributes.offset_x + kRoundingOffset;
+-          offset_values[1] = instr.attributes.offset_y + kRoundingOffset;
++          offset_values[0] = (msxx_zero_offsets ? 0.0f : instr.attributes.offset_x) + kRoundingOffset;
++          offset_values[1] = (msxx_zero_offsets ? 0.0f : instr.attributes.offset_y) + kRoundingOffset;
+           if (instr.opcode == ucode::FetchOpcode::kGetTextureWeights) {
+             offset_values[0] -= 0.5f;
+             offset_values[1] -= 0.5f;
+           }
+           break;
+         case xenos::FetchOpDimension::k3DOrStacked:
+-          offset_values[0] = instr.attributes.offset_x + kRoundingOffset;
+-          offset_values[1] = instr.attributes.offset_y + kRoundingOffset;
++          offset_values[0] = (msxx_zero_offsets ? 0.0f : instr.attributes.offset_x) + kRoundingOffset;
++          offset_values[1] = (msxx_zero_offsets ? 0.0f : instr.attributes.offset_y) + kRoundingOffset;
+           offset_values[2] = instr.attributes.offset_z + kRoundingOffset;
+           if (instr.opcode == ucode::FetchOpcode::kGetTextureWeights) {
+             offset_values[0] -= 0.5f;
+@@ -818,6 +834,14 @@ void SpirvShaderTranslator::ProcessTextureFetchInstruction(
+           break;
+       }
+     }
++    // [MSXX] The shifts of the sample position need the width and height.
++    const bool msxx_bias = instr.opcode == ucode::FetchOpcode::kTextureFetch &&
++                           instr.dimension == xenos::FetchOpDimension::k2D &&
++                           (REXCVAR_QUERY(double, game_sample_texel_bias) != 0.0 ||
++                            REXCVAR_QUERY(double, game_lowres_tiled_bias) != 0.0);
++    if (msxx_bias) {
++      size_needed_components |= 0b0011;
++    }
+     if (instr.dimension == xenos::FetchOpDimension::k3DOrStacked && size_needed_components) {
+       // Stacked and 3D textures have different size packing - need to get
+       // whether the texture is 3D unconditionally.
+@@ -1056,6 +1080,10 @@ void SpirvShaderTranslator::ProcessTextureFetchInstruction(
+         // 0.5 has already been subtracted via offsets previously.
+         result_component = builder_->createUnaryBuiltinCall(type_float_, ext_inst_glsl_std_450_,
+                                                             GLSLstd450Fract, result_component);
++        if (MsxxPointPlayfieldShaderWorkaroundEnabled(current_shader())) {
++          result_component = builder_->createUnaryBuiltinCall(
++              type_float_, ext_inst_glsl_std_450_, GLSLstd450RoundEven, result_component);
++        }
+         result[coordinate_component_index] = result_component;
+       }
+     } else {
+@@ -1094,6 +1122,42 @@ void SpirvShaderTranslator::ProcessTextureFetchInstruction(
+           }
+         }
+       }
++      if (msxx_bias) {
++        // [MSXX] Only for tiled textures (fetch constant word 0, bit 31), which are the game's own
++        // rendered pictures; the second shift only for those not wider than the playfield.
++        id_vector_temp_.clear();
++        id_vector_temp_.push_back(const_int_0_);
++        id_vector_temp_.push_back(builder_->makeIntConstant(int(fetch_constant_word_0_index >> 2)));
++        id_vector_temp_.push_back(builder_->makeIntConstant(int(fetch_constant_word_0_index & 3)));
++        spv::Id msxx_word_0 = builder_->createLoad(
++            builder_->createAccessChain(spv::StorageClassUniform, uniform_fetch_constants_,
++                                        id_vector_temp_),
++            spv::NoPrecision);
++        spv::Id msxx_tiled = builder_->createBinOp(
++            spv::OpINotEqual, type_bool_,
++            builder_->createBinOp(spv::OpBitwiseAnd, type_uint_, msxx_word_0,
++                                  builder_->makeUintConstant(UINT32_C(1) << 31)),
++            const_uint_0_);
++        spv::Id msxx_low_res = builder_->createBinOp(
++            spv::OpFOrdLessThan, type_bool_, size[0],
++            builder_->makeFloatConstant(
++                float(REXCVAR_QUERY(uint32_t, game_lowres_tiled_max_width)) + 0.5f));
++        auto msxx_shift = [&](float texels, spv::Id when) {
++          if (texels == 0.0f) {
++            return;
++          }
++          spv::Id amount = builder_->createTriOp(spv::OpSelect, type_float_, when,
++                                                 builder_->makeFloatConstant(texels), const_float_0_);
++          for (uint32_t i = 0; i < 2; ++i) {
++            coordinates[i] = builder_->createNoContractionBinOp(
++                spv::OpFAdd, type_float_, coordinates[i],
++                builder_->createNoContractionBinOp(spv::OpFDiv, type_float_, amount, size[i]));
++          }
++        };
++        msxx_shift(float(REXCVAR_QUERY(double, game_sample_texel_bias)), msxx_tiled);
++        msxx_shift(float(REXCVAR_QUERY(double, game_lowres_tiled_bias)),
++                   builder_->createBinOp(spv::OpLogicalAnd, type_bool_, msxx_tiled, msxx_low_res));
++      }
+       if (instr.dimension == xenos::FetchOpDimension::k3DOrStacked) {
+         spv::Id& z_coordinate_ref = coordinates[2];
+         spv::Id z_offset =
+diff --git a/src/graphics/vulkan/command_processor.cpp b/src/graphics/vulkan/command_processor.cpp
+index 63691ee..ea4196b 100644
+--- a/src/graphics/vulkan/command_processor.cpp
++++ b/src/graphics/vulkan/command_processor.cpp
+@@ -2423,9 +2423,18 @@ void VulkanCommandProcessor::IssueSwap(uint32_t frontbuffer_ptr, uint32_t frontb
+   uint32_t display_width = std::max(uint32_t(1), uint32_t(video_mode.display_width));
+   uint32_t display_height = std::max(uint32_t(1), uint32_t(video_mode.display_height));
+ 
++  // Only the middle of the picture goes on: everything after this (window, shader, HDR, captures, menu) has its size.
++  uint32_t picture_width = guest_output_width;
++  if (const uint32_t middle = uint32_t(std::max(0, REXCVAR_QUERY(int32_t, guest_picture_width)));
++      middle && middle < 1280 && display_width == 1280) {
++    picture_width = guest_output_width * middle / 1280;
++    display_width = middle;
++    swap_post_effect = SwapPostEffect::kNone;  // (not together with FXAA)
++  }
++
+   presenter->RefreshGuestOutput(
+-      guest_output_width, guest_output_height, display_width, display_height,
+-      [this, guest_output_width, guest_output_height, frontbuffer_format, swap_texture_view,
++      picture_width, guest_output_height, display_width, display_height,
++      [this, picture_width, guest_output_width, guest_output_height, frontbuffer_format, swap_texture_view,
+        swap_post_effect,
+        swap_source_needs_rb_swap](ui::Presenter::GuestOutputRefreshContext& context) -> bool {
+         // In case the swap command is the only one in the frame.
+@@ -2527,6 +2536,14 @@ void VulkanCommandProcessor::IssueSwap(uint32_t frontbuffer_ptr, uint32_t frontb
+           }
+         }
+         bool use_compute_gamma = swap_apply_gamma_compute_pipeline != VK_NULL_HANDLE;
++        // The whole picture into an image of its own, and its middle on from there.
++        const bool middle = picture_width != guest_output_width;
++        if (middle && !(use_compute_gamma &&
++                        EnsureSwapFxaaSourceImage(guest_output_width, guest_output_height,
++                                                  ui::vulkan::VulkanPresenter::kGuestOutputFormat))) {
++          REXGPU_ERROR("Failed to create the image of the whole picture");
++          return false;
++        }
+ 
+         // TODO(Triang3l): FXAA can result in more than 8 bits of precision.
+         context.SetIs8bpc(!use_pwl_gamma_ramp && !use_fxaa);
+@@ -2632,7 +2649,7 @@ void VulkanCommandProcessor::IssueSwap(uint32_t frontbuffer_ptr, uint32_t frontb
+                                      : 0,
+                                  VK_ACCESS_SHADER_WRITE_BIT, VK_IMAGE_LAYOUT_UNDEFINED,
+                                  VK_IMAGE_LAYOUT_GENERAL);
+-          if (use_fxaa) {
++          if (use_fxaa || middle) {
+             PushImageMemoryBarrier(swap_fxaa_source_image_, guest_output_subresource_range,
+                                    swap_fxaa_source_stage_mask_ ? swap_fxaa_source_stage_mask_
+                                                                 : VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT,
+@@ -2642,7 +2659,7 @@ void VulkanCommandProcessor::IssueSwap(uint32_t frontbuffer_ptr, uint32_t frontb
+           }
+           SubmitBarriers(true);
+ 
+-          if (use_fxaa) {
++          if (use_fxaa || middle) {
+             swap_fxaa_source_stage_mask_ = VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT;
+             swap_fxaa_source_access_mask_ = VK_ACCESS_SHADER_WRITE_BIT;
+             swap_fxaa_source_layout_ = VK_IMAGE_LAYOUT_GENERAL;
+@@ -2654,7 +2671,7 @@ void VulkanCommandProcessor::IssueSwap(uint32_t frontbuffer_ptr, uint32_t frontb
+           VkDescriptorImageInfo swap_descriptor_destination_storage_image_info;
+           swap_descriptor_destination_storage_image_info.sampler = VK_NULL_HANDLE;
+           swap_descriptor_destination_storage_image_info.imageView =
+-              use_fxaa ? swap_fxaa_source_image_view_ : vulkan_context.image_view();
++              use_fxaa || middle ? swap_fxaa_source_image_view_ : vulkan_context.image_view();
+           swap_descriptor_destination_storage_image_info.imageLayout = VK_IMAGE_LAYOUT_GENERAL;
+           VkWriteDescriptorSet swap_descriptor_destination_storage_write;
+           swap_descriptor_destination_storage_write.sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
+@@ -2767,13 +2784,40 @@ void VulkanCommandProcessor::IssueSwap(uint32_t frontbuffer_ptr, uint32_t frontb
+             deferred_command_buffer_.CmdVkDispatch(group_count_x, group_count_y, 1);
+           }
+ 
++          if (middle) {
++            PushImageMemoryBarrier(swap_fxaa_source_image_, guest_output_subresource_range,
++                                   VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT,
++                                   VK_PIPELINE_STAGE_TRANSFER_BIT, VK_ACCESS_SHADER_WRITE_BIT,
++                                   VK_ACCESS_TRANSFER_READ_BIT, VK_IMAGE_LAYOUT_GENERAL,
++                                   VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL);
++            PushImageMemoryBarrier(vulkan_context.image(), guest_output_subresource_range,
++                                   VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT,
++                                   VK_PIPELINE_STAGE_TRANSFER_BIT, 0, VK_ACCESS_TRANSFER_WRITE_BIT,
++                                   VK_IMAGE_LAYOUT_GENERAL, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL);
++            SubmitBarriers(true);
++            swap_fxaa_source_stage_mask_ = VK_PIPELINE_STAGE_TRANSFER_BIT;
++            swap_fxaa_source_access_mask_ = VK_ACCESS_TRANSFER_READ_BIT;
++            swap_fxaa_source_layout_ = VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL;
++            VkImageCopy region = {};
++            region.srcSubresource.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
++            region.srcSubresource.layerCount = 1;
++            region.dstSubresource = region.srcSubresource;
++            region.srcOffset.x = int32_t((guest_output_width - picture_width) / 2);
++            region.extent = {picture_width, guest_output_height, 1};
++            deferred_command_buffer_.CmdVkCopyImage(
++                swap_fxaa_source_image_, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,
++                vulkan_context.image(), VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, region);
++          }
++
+           // Insert the release barrier.
+           PushImageMemoryBarrier(vulkan_context.image(), guest_output_subresource_range,
+-                                 VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT,
++                                 middle ? VK_PIPELINE_STAGE_TRANSFER_BIT
++                                        : VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT,
+                                  ui::vulkan::VulkanPresenter::kGuestOutputInternalStageMask,
+-                                 VK_ACCESS_SHADER_WRITE_BIT,
++                                 middle ? VK_ACCESS_TRANSFER_WRITE_BIT : VK_ACCESS_SHADER_WRITE_BIT,
+                                  ui::vulkan::VulkanPresenter::kGuestOutputInternalAccessMask,
+-                                 VK_IMAGE_LAYOUT_GENERAL,
++                                 middle ? VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL
++                                        : VK_IMAGE_LAYOUT_GENERAL,
+                                  ui::vulkan::VulkanPresenter::kGuestOutputInternalLayout);
+         } else {
+           // Make sure a framebuffer is available for the current guest output
+@@ -5600,13 +5644,14 @@ void VulkanCommandProcessor::DestroyScratchBuffer() {
+   ui::vulkan::util::DestroyAndNullHandle(dfn.vkFreeMemory, device, scratch_buffer_memory_);
+ }
+ 
+-bool VulkanCommandProcessor::EnsureSwapFxaaSourceImage(uint32_t width, uint32_t height) {
++bool VulkanCommandProcessor::EnsureSwapFxaaSourceImage(uint32_t width, uint32_t height,
++                                                       VkFormat format) {
+   assert_true(submission_open_);
+   if (!width || !height) {
+     return false;
+   }
+   if (swap_fxaa_source_image_ != VK_NULL_HANDLE && swap_fxaa_source_image_width_ == width &&
+-      swap_fxaa_source_image_height_ == height) {
++      swap_fxaa_source_image_height_ == height && swap_fxaa_source_image_format_ == format) {
+     return true;
+   }
+ 
+@@ -5651,7 +5696,7 @@ bool VulkanCommandProcessor::EnsureSwapFxaaSourceImage(uint32_t width, uint32_t
+   image_create_info.pNext = nullptr;
+   image_create_info.flags = 0;
+   image_create_info.imageType = VK_IMAGE_TYPE_2D;
+-  image_create_info.format = VK_FORMAT_R16G16B16A16_SFLOAT;
++  image_create_info.format = format;
+   image_create_info.extent.width = width;
+   image_create_info.extent.height = height;
+   image_create_info.extent.depth = 1;
+@@ -5659,7 +5704,8 @@ bool VulkanCommandProcessor::EnsureSwapFxaaSourceImage(uint32_t width, uint32_t
+   image_create_info.arrayLayers = 1;
+   image_create_info.samples = VK_SAMPLE_COUNT_1_BIT;
+   image_create_info.tiling = VK_IMAGE_TILING_OPTIMAL;
+-  image_create_info.usage = VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_STORAGE_BIT;
++  image_create_info.usage = VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_STORAGE_BIT |
++                            VK_IMAGE_USAGE_TRANSFER_SRC_BIT;
+   image_create_info.sharingMode = VK_SHARING_MODE_EXCLUSIVE;
+   image_create_info.queueFamilyIndexCount = 0;
+   image_create_info.pQueueFamilyIndices = nullptr;
+@@ -5692,6 +5738,7 @@ bool VulkanCommandProcessor::EnsureSwapFxaaSourceImage(uint32_t width, uint32_t
+     return false;
+   }
+ 
++  swap_fxaa_source_image_format_ = format;
+   swap_fxaa_source_image_width_ = width;
+   swap_fxaa_source_image_height_ = height;
+   swap_fxaa_source_image_submission_ = 0;
+diff --git a/src/graphics/vulkan/deferred_command_buffer.cpp b/src/graphics/vulkan/deferred_command_buffer.cpp
+index b49e033..cf7e511 100644
+--- a/src/graphics/vulkan/deferred_command_buffer.cpp
++++ b/src/graphics/vulkan/deferred_command_buffer.cpp
+@@ -156,6 +156,12 @@ void DeferredCommandBuffer::Execute(VkCommandBuffer command_buffer) {
+                 rex::align(sizeof(ArgsVkCopyBufferToImage), alignof(VkBufferImageCopy))));
+       } break;
+ 
++      case Command::kVkCopyImage: {
++        auto& args = *reinterpret_cast<const ArgsVkCopyImage*>(stream);
++        dfn.vkCmdCopyImage(command_buffer, args.src_image, args.src_image_layout, args.dst_image,
++                           args.dst_image_layout, 1, &args.region);
++      } break;
++
+       case Command::kVkCopyQueryPoolResults: {
+         auto& args = *reinterpret_cast<const ArgsVkCopyQueryPoolResults*>(stream);
+         dfn.vkCmdCopyQueryPoolResults(command_buffer, args.query_pool, args.first_query,
+diff --git a/src/input/input_system.cpp b/src/input/input_system.cpp
+index 6fd787b..fd75225 100644
+--- a/src/input/input_system.cpp
++++ b/src/input/input_system.cpp
+@@ -9,6 +9,8 @@
+  * @modified    Tom Clay, 2026 - Adapted for ReXGlue runtime
+  */
+ 
++#include <cstdio>
++#include <cstdlib>
+ #include <algorithm>
+ #include <cmath>
+ 
+@@ -22,11 +24,15 @@
+ #include <rex/input/sdl/sdl_input_driver.h>
+ #include <rex/input/xinput/xinput_input_driver.h>
+ #include <rex/logging.h>
++#include <rex/options.h>
+ 
+ REXCVAR_DEFINE_STRING(input_backend, "sdl", "Input", "Input backend: sdl, xinput")
+     .allowed({"sdl", "xinput"});
+ 
++REXCVAR_DEFINE_INT32(input_rumble, 100, "Input", "Controller rumble in percent, 0 = off").range(0, 100);
+ REXCVAR_DEFINE_BOOL(guide_button, false, "Input", "Enable guide button pass-through");
++REXCVAR_DEFINE_INT32(pad_test_mask, 0, "Input", "Test: what a first pad holds, as Xbox button bits");
++
+ namespace rex::input {
+ 
+ InputSystem::InputSystem(rex::ui::Window* window) : window_(window) {}
+@@ -81,6 +87,7 @@ X_RESULT InputSystem::GetState(uint32_t user_index, X_INPUT_STATE* out_state) {
+   bool any_connected = false;
+   bool first_result = true;
+   X_INPUT_STATE merged = {};
++  static const bool vpad = std::getenv("MSXX_VPAD");  // (its pad is held by pad_test_mask itself)
+ 
+   for (auto& driver : drivers_) {
+     X_INPUT_STATE state = {};
+@@ -88,6 +95,15 @@ X_RESULT InputSystem::GetState(uint32_t user_index, X_INPUT_STATE* out_state) {
+     if (result != X_ERROR_DEVICE_NOT_CONNECTED) {
+       any_connected = true;
+     }
++    if (const int32_t test = REXCVAR_GET(pad_test_mask); test && !vpad && !user_index && driver == drivers_.front()) {
++      state = {};
++      state.gamepad.buttons = uint16_t(test);
++      result = X_ERROR_SUCCESS;
++      any_connected = true;
++    }
++    if (result == X_ERROR_SUCCESS && driver == drivers_.front()) {  // the pads' own
++      if (const auto on_pad = rex::options::on_pad.load()) on_pad(user_index, &state.gamepad);
++    }
+     if (result == X_ERROR_SUCCESS) {
+       if (first_result) {
+         merged = state;
+@@ -121,6 +137,11 @@ X_RESULT InputSystem::GetState(uint32_t user_index, X_INPUT_STATE* out_state) {
+     return any_connected ? X_ERROR_EMPTY : X_ERROR_DEVICE_NOT_CONNECTED;
+   }
+ 
++  if (vpad && user_index < 2) {  // test runs: what the game gets
++    static uint32_t last[2];
++    const uint32_t now = uint32_t(uint16_t(merged.gamepad.buttons)) | (merged.gamepad.left_trigger > 30 ? 0x10000 : 0) | (merged.gamepad.right_trigger > 30 ? 0x20000 : 0);
++    if (now != last[user_index]) REXLOG_INFO("test: player {} holds {:05X}", user_index + 1, last[user_index] = now);
++  }
+   if (out_state) {
+     *out_state = merged;
+   }
+@@ -130,6 +151,18 @@ X_RESULT InputSystem::GetState(uint32_t user_index, X_INPUT_STATE* out_state) {
+ X_RESULT InputSystem::SetState(uint32_t user_index, X_INPUT_VIBRATION* vibration) {
+   SCOPE_profile_cpu_f("hid");
+ 
++  X_INPUT_VIBRATION scaled;
++  if (const int rumble = REXCVAR_GET(input_rumble); rumble != 100 && vibration) {
++    scaled.left_motor_speed = uint16_t(uint16_t(vibration->left_motor_speed) * rumble / 100);
++    scaled.right_motor_speed = uint16_t(uint16_t(vibration->right_motor_speed) * rumble / 100);
++    vibration = &scaled;
++  }
++  static std::FILE* test_out = [] { const char* f = std::getenv("MSXX_RUMBLE_TEST"); return f ? std::fopen(f, "w") : nullptr; }();
++  if (test_out && vibration) {  // test runs: what the pad gets, after the setting
++    std::fprintf(test_out, "%d pad %u motors %u %u\n", REXCVAR_GET(input_rumble), user_index, uint32_t(uint16_t(vibration->left_motor_speed)), uint32_t(uint16_t(vibration->right_motor_speed)));
++    std::fflush(test_out);
++  }
++
+   bool any_connected = false;
+   for (auto& driver : drivers_) {
+     X_RESULT result = driver->SetState(user_index, vibration);
+diff --git a/src/input/keyboard/keyboard_input_driver.cpp b/src/input/keyboard/keyboard_input_driver.cpp
+index 98d34b7..abf56e0 100644
+--- a/src/input/keyboard/keyboard_input_driver.cpp
++++ b/src/input/keyboard/keyboard_input_driver.cpp
+@@ -14,6 +14,7 @@
+ #include <rex/cvar.h>
+ #include <rex/input/input.h>
+ #include <rex/logging.h>
++#include <rex/options.h>
+ #include <rex/ui/keybinds.h>
+ #include <rex/ui/virtual_key.h>
+ #include <rex/ui/window.h>
+@@ -32,6 +33,7 @@ REXCVAR_DEFINE_INT32(keyboard_user_index, 0, "Input",
+ // Default layout: D-pad on the arrow keys, face buttons on WASD, shoulders on
+ // Q/E, triggers on 1/3, Start/Back on Return/Backspace. All rebindable. Analog
+ // sticks are not emulated (the game only needs the digital controls).
++REXCVAR_DEFINE_INT32(kb_test_mask, -1, "Input", "Scripted P1 buttons (test runs), -1 = off");
+ REXCVAR_DEFINE_STRING(kb_dpad_up, "Up", "Input/Keybinds/Keyboard", "P1 D-pad up");
+ REXCVAR_DEFINE_STRING(kb_dpad_down, "Down", "Input/Keybinds/Keyboard", "P1 D-pad down");
+ REXCVAR_DEFINE_STRING(kb_dpad_left, "Left", "Input/Keybinds/Keyboard", "P1 D-pad left");
+@@ -112,6 +114,11 @@ const KeyboardBindings& Keyboard2Bindings() {
+ 
+ // Auto-repeat timing for the keystroke path, matching the SDL pad driver so
+ // menu scrolling feels identical whether you use a keyboard or a controller.
++// Scripted input for hidden test runs: when >= 0 it replaces the keys of player 1 (low 16 bits) and 2 (high).
++#define KB_TEST_OR(live) \
++  ((UserIndex() <= 1 && REXCVAR_GET(kb_test_mask) >= 0) \
++       ? (static_cast<uint32_t>(REXCVAR_GET(kb_test_mask)) >> (UserIndex() ? 16 : 0)) & 0xFFFFu \
++       : (live))
+ static constexpr uint32_t kRepeatDelayMs = 400;
+ static constexpr uint32_t kRepeatRateMs = 100;
+ 
+@@ -281,7 +288,7 @@ X_RESULT KeyboardInputDriver::GetState(uint32_t user_index, X_INPUT_STATE* out_s
+ 
+   // Only report presses while the window owns focus and the app is active;
+   // otherwise treat everything as released so held keys flush cleanly.
+-  uint32_t keyfield = (is_active() && has_focus_) ? ComputeKeyfield() : 0;
++  uint32_t keyfield = KB_TEST_OR((is_active() && has_focus_) ? ComputeKeyfield() : 0);
+ 
+   uint16_t buttons = 0;
+   for (const auto& m : kKeyfieldBits) {
+@@ -329,7 +336,7 @@ X_RESULT KeyboardInputDriver::GetKeystroke(uint32_t user_index, uint32_t /*flags
+ 
+   // Treat everything as released while unfocused/inactive so held keys emit UP
+   // events and the menu doesn't latch a direction.
+-  uint32_t curr = (is_active() && has_focus_) ? ComputeKeyfield() : 0;
++  uint32_t curr = KB_TEST_OR((is_active() && has_focus_) ? ComputeKeyfield() : 0);
+ 
+   uint32_t now = rex::chrono::Clock::QueryGuestUptimeMillis();
+   static_assert(kRepeatDelayMs >= kRepeatRateMs);
+@@ -397,6 +404,7 @@ void KeyboardInputDriver::OnKeyDown(rex::ui::KeyEvent& e) {
+     return;
+   std::lock_guard lock(state_mutex_);
+   SetKeyState(static_cast<uint16_t>(e.virtual_key()), true);
++  if (!UserIndex() && ComputeKeyfield()) rex::options::device = 0;
+ }
+ 
+ void KeyboardInputDriver::OnKeyUp(rex::ui::KeyEvent& e) {
+diff --git a/src/input/sdl/sdl_input_driver.cpp b/src/input/sdl/sdl_input_driver.cpp
+index bdef585..e2cf5ab 100644
+--- a/src/input/sdl/sdl_input_driver.cpp
++++ b/src/input/sdl/sdl_input_driver.cpp
+@@ -10,7 +10,11 @@
+  */
+ 
+ #include <array>
++#include <cstdlib>
++#include <chrono>
++#include <condition_variable>
+ #include <filesystem>
++#include <mutex>
+ 
+ #include <rex/assert.h>
+ #include <rex/chrono/clock.h>
+@@ -18,13 +22,23 @@
+ #include <rex/input/flags.h>
+ #include <rex/input/sdl/sdl_input_driver.h>
+ #include <rex/logging.h>
++#include <rex/options.h>
+ #include <rex/ui/virtual_key.h>
+ 
++REXCVAR_DECLARE(int32_t, pad_test_mask);
++REXCVAR_DEFINE_STRING(pad_players, "", "Input",
++                      "Whose each gamepad is: <GUID>=1,<GUID>-2=none, ...; not listed: the first player without one");
+ REXCVAR_DEFINE_STRING(hid_mappings_file, "gamecontrollerdb.txt", "Input",
+                       "Path to SDL gamecontroller mappings file");
+ 
+ namespace rex::input::sdl {
+ 
++namespace {
++// The window's thread fetches the pads' news; whoever asks for the buttons waits here until it has.
++std::mutex g_pump_mutex;
++std::condition_variable g_pump_done;
++}  // namespace
++
+ SDLInputDriver::SDLInputDriver(rex::ui::Window* window, size_t window_z_order)
+     : InputDriver(window, window_z_order),
+       sdl_events_initialized_(false),
+@@ -88,6 +102,29 @@ void SDLInputDriver::OnWindowAvailable(rex::ui::Window* window) {
+         return;
+       }
+       SDL_Gamepad_initialized_ = true;
++      if (std::getenv("MSXX_VPAD")) {  // test runs: a pretend pad, held by pad_test_mask
++        static SDL_Joystick* me = nullptr;
++        SDL_VirtualJoystickDesc d;
++        SDL_INIT_INTERFACE(&d);
++        d.type = SDL_JOYSTICK_TYPE_GAMEPAD;
++        d.naxes = 6;
++        d.nbuttons = 15;
++        d.name = "pretend";
++        d.Update = [](void*) {
++          static constexpr int kBits[][2] = {{0x1000, SDL_GAMEPAD_BUTTON_SOUTH}, {0x2000, SDL_GAMEPAD_BUTTON_EAST}, {0x4000, SDL_GAMEPAD_BUTTON_WEST},
++                                             {0x8000, SDL_GAMEPAD_BUTTON_NORTH}, {0x10, SDL_GAMEPAD_BUTTON_START}, {0x20, SDL_GAMEPAD_BUTTON_BACK},
++                                             {0x400, SDL_GAMEPAD_BUTTON_GUIDE}, {0x40, SDL_GAMEPAD_BUTTON_LEFT_STICK},
++                                             {1, SDL_GAMEPAD_BUTTON_DPAD_UP}, {2, SDL_GAMEPAD_BUTTON_DPAD_DOWN}, {4, SDL_GAMEPAD_BUTTON_DPAD_LEFT},
++                                             {8, SDL_GAMEPAD_BUTTON_DPAD_RIGHT}, {0x100, SDL_GAMEPAD_BUTTON_LEFT_SHOULDER},
++                                             {0x200, SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER}};
++          static constexpr int kTriggers[][2] = {{0x10000, SDL_GAMEPAD_AXIS_LEFT_TRIGGER}, {0x20000, SDL_GAMEPAD_AXIS_RIGHT_TRIGGER}};
++          for (const auto& [bit, axis] : kTriggers) if (me) SDL_SetJoystickVirtualAxis(me, axis, REXCVAR_GET(pad_test_mask) & bit ? 32767 : -32768);
++          for (const auto& [bit, button] : kBits) if (me) SDL_SetJoystickVirtualButton(me, button, (REXCVAR_GET(pad_test_mask) & bit) != 0);
++        };
++        const auto id = SDL_AttachVirtualJoystick(&d);
++        me = SDL_OpenJoystick(id);
++        REXLOG_INFO("pretend pad {} {}", id, SDL_GetError());
++      }
+ 
+       // Load custom controller mappings if available
+       if (!REXCVAR_GET(hid_mappings_file).empty()) {
+@@ -175,6 +212,12 @@ X_RESULT SDLInputDriver::GetState(uint32_t user_index, X_INPUT_STATE* out_state)
+ 
+   if (is_active) {
+     QueueControllerUpdate();
++    // Without this wait the game got the buttons of the last time it asked, a whole step ago (33 ms). It takes well under
++    // a millisecond; if the window's thread is busy, 4 ms at most, and then it is as before.
++    if (!attached_window_->app_context().IsInUIThread() && DrainAndLock() && GetControllerState(user_index)) {
++      std::unique_lock<std::mutex> lock(g_pump_mutex);
++      g_pump_done.wait_for(lock, std::chrono::milliseconds(4), [this] { return !sdl_pumpevents_queued_; });
++    }
+   }
+ 
+   auto guard = DrainAndLock();
+@@ -307,9 +350,11 @@ X_RESULT SDLInputDriver::GetKeystroke(uint32_t users, uint32_t flags,
+     // If input is not active (e.g. due to a dialog overlay), force buttons to
+     // "unpressed". The algorithm will automatically send UP events when
+     // `is_active()` goes low and DOWN events when it goes high again.
++    uint16_t true_butts = controller->state.gamepad.buttons;
++    if (const auto on_keys = rex::options::on_keys.load()) true_butts = on_keys(user_index, true_butts);
+     const uint64_t curr_butts =
+         is_active
+-            ? (controller->state.gamepad.buttons | AnalogToKeyfield(controller->state.gamepad))
++            ? (true_butts | AnalogToKeyfield(controller->state.gamepad))
+             : uint64_t(0);
+     KeystrokeState& last = keystroke_states_.at(user_index);
+ 
+@@ -433,7 +478,28 @@ void SDLInputDriver::ProcessEventLocked(const SDL_Event& event) {
+   }
+ }
+ 
++// Which marks a pad's buttons have (rex::options::device). A Steam Deck's own have the Xbox's letters.
++static int DeviceKind(SDL_Gamepad* pad) {
++  switch (SDL_GetGamepadType(pad)) {
++    case SDL_GAMEPAD_TYPE_XBOX360:
++    case SDL_GAMEPAD_TYPE_XBOXONE:
++      return 1;
++    case SDL_GAMEPAD_TYPE_PS3:
++    case SDL_GAMEPAD_TYPE_PS4:
++    case SDL_GAMEPAD_TYPE_PS5:
++      return 2;
++    case SDL_GAMEPAD_TYPE_NINTENDO_SWITCH_PRO:
++    case SDL_GAMEPAD_TYPE_NINTENDO_SWITCH_JOYCON_LEFT:
++    case SDL_GAMEPAD_TYPE_NINTENDO_SWITCH_JOYCON_RIGHT:
++    case SDL_GAMEPAD_TYPE_NINTENDO_SWITCH_JOYCON_PAIR:
++      return 3;
++    default:
++      return SDL_GetGamepadVendor(pad) == 0x28DE ? 1 : 4;
++  }
++}
++
+ void SDLInputDriver::OnControllerDeviceAddedLocked(const SDL_Event& event) {
++  SDL_Gamepad* const first = controllers_.at(0).sdl;
+   // Open the controller.
+   const auto controller = SDL_OpenGamepad(event.cdevice.which);
+   if (!controller) {
+@@ -478,6 +544,8 @@ void SDLInputDriver::OnControllerDeviceAddedLocked(const SDL_Event& event) {
+     UpdateXCapabilities(state);
+ 
+     REXLOG_INFO("SDL OnControllerDeviceAdded: Added at index {}.", user_id);
++    SeatControllersLocked();
++    if (SDL_Gamepad* now = controllers_.at(0).sdl; now && now != first) rex::options::device = DeviceKind(now);
+   } else {
+     // No more controllers needed, close it.
+     SDL_CloseGamepad(controller);
+@@ -485,6 +553,60 @@ void SDLInputDriver::OnControllerDeviceAddedLocked(const SDL_Event& event) {
+   }
+ }
+ 
++// The players' gamepads as the launcher's Controllers page has them: those chosen for a player are that player's, the rest go in
++// the order they were connected to the players who have none, one for nobody gets a place the game doesn't ask.
++void SDLInputDriver::SeatControllersLocked() {
++  const std::string chosen = REXCVAR_GET(pad_players);
++  if (chosen.empty()) return;
++  struct Pad {
++    SDL_JoystickID id;
++    std::string guid;
++    ControllerState state;
++    int seat = -1;     // where it goes
++    int wanted = -1;   // 0, 1, or 9 for nobody
++  };
++  std::vector<Pad> pads;
++  for (auto& c : controllers_) {
++    if (!c.sdl) continue;
++    Pad p{SDL_GetGamepadID(c.sdl), "", c};
++    char text[33];
++    SDL_GUIDToString(SDL_GetGamepadGUIDForID(p.id), text, sizeof text);
++    p.guid = text;
++    pads.push_back(p);
++  }
++  std::sort(pads.begin(), pads.end(), [](const Pad& a, const Pad& b) { return a.id < b.id; });
++  std::array<bool, HID_SDL_USER_COUNT> taken{};
++  for (size_t i = 0; i < pads.size(); ++i) {
++    int same = 1;
++    for (size_t k = 0; k < i; ++k) same += pads[k].guid == pads[i].guid;
++    const std::string name = "," + pads[i].guid + (same > 1 ? "-" + std::to_string(same) : "") + "=";
++    const size_t at = ("," + chosen).find(name);
++    if (at == std::string::npos) continue;
++    const std::string word = ("," + chosen).substr(at + name.size(), ("," + chosen).find(',', at + 1) - at - name.size());
++    if (word == "none") pads[i].wanted = 9;
++    if ((word == "1" || word == "2") && !taken[size_t(word[0] - '1')]) {
++      pads[i].seat = word[0] - '1';
++      taken[size_t(pads[i].seat)] = true;
++    }
++  }
++  const auto place = [&](Pad& p, size_t from) {
++    for (size_t s = from; s < taken.size() && p.seat < 0; ++s) if (!taken[s]) p.seat = int(s), taken[s] = true;
++  };
++  for (Pad& p : pads) if (p.wanted != 9) place(p, 0);
++  for (Pad& p : pads) if (p.wanted == 9) place(p, 2);
++  controllers_ = {};
++  keystroke_states_ = {};
++  for (Pad& p : pads) {
++    if (p.seat < 0) {
++      SDL_CloseGamepad(p.state.sdl);
++      continue;
++    }
++    controllers_.at(size_t(p.seat)) = p.state;
++    controllers_.at(size_t(p.seat)).state_changed = true;
++    REXLOG_INFO("SDL gamepads: {} is {}", p.guid, p.seat < 2 ? "player " + std::to_string(p.seat + 1) + "'s" : "nobody's");
++  }
++}
++
+ void SDLInputDriver::OnControllerDeviceRemovedLocked(const SDL_Event& event) {
+   // Find the disconnected gamecontroller and close it.
+   auto idx = GetControllerIndexFromInstanceID(event.cdevice.which);
+@@ -493,6 +615,8 @@ void SDLInputDriver::OnControllerDeviceRemovedLocked(const SDL_Event& event) {
+     controllers_.at(*idx) = {};
+     keystroke_states_.at(*idx) = {};
+     REXLOG_INFO("SDL OnControllerDeviceRemoved: Removed at player index {}.", *idx);
++    SeatControllersLocked();
++    if (!controllers_.at(0).sdl) rex::options::device = 0;
+   } else {
+     // Can happen in case all slots where full previously.
+     REXLOG_WARN("SDL OnControllerDeviceRemoved: Ignored. Unused device.");
+@@ -527,6 +651,7 @@ void SDLInputDriver::OnControllerDeviceAxisMotionLocked(const SDL_Event& event)
+       break;
+   }
+   controllers_.at(*idx).state_changed = true;
++  if (*idx == 0 && std::abs(int(event.gaxis.value)) > 16000) rex::options::device = DeviceKind(controllers_.at(0).sdl);  // (not a stick at rest)
+ }
+ 
+ void SDLInputDriver::OnControllerDeviceButtonChangedLocked(const SDL_Event& event) {
+@@ -583,6 +708,7 @@ void SDLInputDriver::OnControllerDeviceButtonChangedLocked(const SDL_Event& even
+       return;
+     }
+     xbuttons |= xbutton;
++    if (*idx == 0) rex::options::device = DeviceKind(controller.sdl);
+   } else {
+     xbuttons &= ~xbutton;
+   }
+@@ -675,7 +801,11 @@ void SDLInputDriver::QueueControllerUpdate() {
+   if (!is_queued) {
+     attached_window_->app_context().CallInUIThread([this]() {
+       SDL_PumpEvents();
+-      sdl_pumpevents_queued_ = false;
++      {
++        std::lock_guard<std::mutex> lock(g_pump_mutex);
++        sdl_pumpevents_queued_ = false;
++      }
++      g_pump_done.notify_all();
+     });
+   }
+ }
+diff --git a/src/input/xinput/xinput_input_driver.cpp b/src/input/xinput/xinput_input_driver.cpp
+index 844612b..e605e44 100644
+--- a/src/input/xinput/xinput_input_driver.cpp
++++ b/src/input/xinput/xinput_input_driver.cpp
+@@ -57,14 +57,14 @@ X_STATUS XinputInputDriver::Setup() {
+   auto const XInputGetStateEx = (LPCSTR)100;
+ 
+   // Required.
+-  auto xigc = GetProcAddress(module, "XInputGetCapabilities");
+-  auto xigs = GetProcAddress(module, "XInputGetState");
+-  auto xigsEx = GetProcAddress(module, XInputGetStateEx);
+-  auto xigk = GetProcAddress(module, "XInputGetKeystroke");
+-  auto xiss = GetProcAddress(module, "XInputSetState");
++  auto xigc = reinterpret_cast<void*>(GetProcAddress(module, "XInputGetCapabilities"));
++  auto xigs = reinterpret_cast<void*>(GetProcAddress(module, "XInputGetState"));
++  auto xigsEx = reinterpret_cast<void*>(GetProcAddress(module, XInputGetStateEx));
++  auto xigk = reinterpret_cast<void*>(GetProcAddress(module, "XInputGetKeystroke"));
++  auto xiss = reinterpret_cast<void*>(GetProcAddress(module, "XInputSetState"));
+ 
+   // Not required.
+-  auto xie = GetProcAddress(module, "XInputEnable");
++  auto xie = reinterpret_cast<void*>(GetProcAddress(module, "XInputEnable"));
+ 
+   // Only fail when we don't have the bare essentials;
+   if (!xigc || !xigs || !xigk || !xiss) {
+diff --git a/src/kernel/xam/xam_input.cpp b/src/kernel/xam/xam_input.cpp
+index 2f8fa34..1ccc013 100644
+--- a/src/kernel/xam/xam_input.cpp
++++ b/src/kernel/xam/xam_input.cpp
+@@ -9,6 +9,8 @@
+  * @modified    Tom Clay, 2026 - Adapted for ReXGlue runtime
+  */
+ 
++#include <cstring>
++#include <rex/options.h>
+ #include <rex/cvar.h>
+ #include <rex/input/input.h>
+ #include <rex/input/input_system.h>
+@@ -171,6 +173,14 @@ u32 XamInputGetState_entry(u32 user_index, u32 flags, ppc_ptr_t<X_INPUT_STATE> i
+ 
+   auto* is = input_system();
+   auto result = is->GetState(actual_user_index, input_state);
++  if (const int off = rex::options::pads_off; off && input_state && actual_user_index < 2 && (off >> actual_user_index & 1)) {
++    std::memset(&input_state->gamepad, 0, sizeof input_state->gamepad);
++  }
++  if (rex::options::pad_a && input_state && !actual_user_index) {
++    input_state->gamepad.buttons = 0x1000;  // A
++    input_state->packet_number = uint32_t(input_state->packet_number) + 1;
++    result = X_ERROR_SUCCESS;
++  }
+   if (REXCVAR_GET(coop_diag) && result == X_ERROR_SUCCESS && actual_user_index != 0) {
+     // One line per co-op slot the first time the game reads its pad state, so we
+     // can tell whether the title polls P2 directly (vs only the keystroke path).
+@@ -202,6 +212,17 @@ u32 XamInputSetState_entry(u32 user_index, u32 unk, ppc_ptr_t<X_INPUT_VIBRATION>
+   return is->SetState(actual_user_index, vibration);
+ }
+ 
++// rex::options::pad_a as a keystroke of pad 0: once as it goes down, once as it comes up.
++static bool PressedForPlayer(ppc_ptr_t<X_INPUT_KEYSTROKE>& keystroke) {
++  static std::atomic<bool> down{false};
++  const bool now = rex::options::pad_a;
++  if (down.exchange(now) == now) return false;
++  std::memset(&*keystroke, 0, sizeof(X_INPUT_KEYSTROKE));
++  keystroke->virtual_key = 0x5800;
++  keystroke->flags = now ? 1 : 2;
++  return true;
++}
++
+ // https://msdn.microsoft.com/en-us/library/windows/desktop/microsoft.directx_sdk.reference.xinputgetkeystroke(v=vs.85).aspx
+ u32 XamInputGetKeystroke_entry(u32 user_index, u32 flags, ppc_ptr_t<X_INPUT_KEYSTROKE> keystroke) {
+   // https://github.com/CodeAsm/ffplay360/blob/master/Common/AtgXime.cpp
+@@ -227,8 +248,10 @@ u32 XamInputGetKeystroke_entry(u32 user_index, u32 flags, ppc_ptr_t<X_INPUT_KEYS
+     actual_user_index = REXCVAR_GET(local_coop) ? 0xFFu : 0u;
+   }
+ 
++  if (PressedForPlayer(keystroke)) return X_ERROR_SUCCESS;
+   auto* is = input_system();
+   auto result = is->GetKeystroke(actual_user_index, flags, keystroke);
++  if (result == X_ERROR_SUCCESS && keystroke->user_index < 2 && (rex::options::pads_off >> keystroke->user_index & 1)) return X_ERROR_EMPTY;
+   if (REXCVAR_GET(coop_diag) && result == X_ERROR_SUCCESS) {
+     REXKRNL_INFO("[COOP] keystroke in=0x{:X} flags=0x{:X} -> acting user={} vk=0x{:X} kf=0x{:X}",
+                  (uint32_t)user_index, (uint32_t)flags, (uint32_t)keystroke->user_index,
+@@ -257,8 +280,13 @@ u32 XamInputGetKeystrokeEx_entry(mapped_u32 user_index_ptr, u32 flags,
+     user_index = REXCVAR_GET(local_coop) ? 0xFFu : 0u;
+   }
+ 
++  if (PressedForPlayer(keystroke)) {
++    *user_index_ptr = 0;
++    return X_ERROR_SUCCESS;
++  }
+   auto* is = input_system();
+   auto result = is->GetKeystroke(user_index, flags, keystroke);
++  if (result == X_ERROR_SUCCESS && keystroke->user_index < 2 && (rex::options::pads_off >> keystroke->user_index & 1)) return X_ERROR_EMPTY;
+   if (XSUCCEEDED(result)) {
+     *user_index_ptr = keystroke->user_index;
+     if (REXCVAR_GET(coop_diag)) {
+diff --git a/src/kernel/xboxkrnl/xboxkrnl_video.cpp b/src/kernel/xboxkrnl/xboxkrnl_video.cpp
+index 3e8e12d..e7e6fdb 100644
+--- a/src/kernel/xboxkrnl/xboxkrnl_video.cpp
++++ b/src/kernel/xboxkrnl/xboxkrnl_video.cpp
+@@ -27,6 +27,7 @@
+ #include <rex/kernel/xboxkrnl/rtl.h>
+ #include <rex/kernel/xboxkrnl/video.h>
+ #include <rex/logging.h>
++#include <rex/options.h>
+ #include <rex/hook.h>
+ #include <rex/types.h>
+ #include <rex/runtime.h>
+@@ -44,15 +45,12 @@ constexpr double kDisplayGammaPower = 2.22222233;
+ uint32_t GetConfiguredVideoModeWidth() {
+   int32_t configured_width = REXCVAR_GET(video_mode_width);
+   if (!rex::cvar::HasNonDefaultValue("video_mode_width")) {
+-    if (rex::cvar::HasNonDefaultValue("window_width") && REXCVAR_GET(window_width) > 0) {
+-      configured_width = REXCVAR_GET(window_width);
+-    } else {
+-      int32_t preset_width = 0;
+-      int32_t preset_height = 0;
+-      if (rex::graphics::video_mode_util::TryGetResolutionPresetFromCVar(preset_width,
+-                                                                         preset_height)) {
+-        configured_width = preset_width;
+-      }
++    // (not the window's size: the console's screen stays 1280x720 in a window of any shape)
++    int32_t preset_width = 0;
++    int32_t preset_height = 0;
++    if (rex::graphics::video_mode_util::TryGetResolutionPresetFromCVar(preset_width,
++                                                                       preset_height)) {
++      configured_width = preset_width;
+     }
+   }
+   return uint32_t(std::clamp(configured_width, 640, 0x0FFF));
+@@ -61,15 +59,12 @@ uint32_t GetConfiguredVideoModeWidth() {
+ uint32_t GetConfiguredVideoModeHeight() {
+   int32_t configured_height = REXCVAR_GET(video_mode_height);
+   if (!rex::cvar::HasNonDefaultValue("video_mode_height")) {
+-    if (rex::cvar::HasNonDefaultValue("window_height") && REXCVAR_GET(window_height) > 0) {
+-      configured_height = REXCVAR_GET(window_height);
+-    } else {
+-      int32_t preset_width = 0;
+-      int32_t preset_height = 0;
+-      if (rex::graphics::video_mode_util::TryGetResolutionPresetFromCVar(preset_width,
+-                                                                         preset_height)) {
+-        configured_height = preset_height;
+-      }
++    // (not the window's size: the console's screen stays 1280x720 in a window of any shape)
++    int32_t preset_width = 0;
++    int32_t preset_height = 0;
++    if (rex::graphics::video_mode_util::TryGetResolutionPresetFromCVar(preset_width,
++                                                                       preset_height)) {
++      configured_height = preset_height;
+     }
+   }
+   return uint32_t(std::clamp(configured_height, 480, 0x0FFF));
+@@ -81,6 +76,18 @@ float GetConfiguredVideoModeRefreshRate() {
+ }
+ }  // namespace
+ 
++namespace rex::options {
++std::atomic<bool> scene{false};
++std::atomic<bool> pad_a{false};
++std::atomic<int> device{0};
++std::atomic<int> pads_off{0};
++std::atomic<void (*)(const void*, const float*)> on_sound{nullptr};
++std::atomic<bool> away{false}, held{false}, closing{false};
++std::atomic<void (*)(uint32_t, void*)> on_pad{nullptr};
++std::atomic<uint16_t (*)(uint32_t, uint16_t)> on_keys{nullptr};
++std::atomic<void (*)()> on_swap{nullptr};
++}  // namespace rex::options
++
+ namespace rex::kernel::xboxkrnl {
+ using namespace rex::system;
+ 
+@@ -502,6 +509,8 @@ void VdSwap_entry(mapped_void buffer_ptr,      // ptr into primary ringbuffer
+                  frontbuffer_physical_address, uint32_t(*width), uint32_t(*height), dt_ms);
+   }
+ 
++  if (auto* on_swap = rex::options::on_swap.load()) on_swap();
++
+   auto texture_format = rex::graphics::xenos::TextureFormat(texture_format_ptr.value());
+   auto color_space = *color_space_ptr;
+   assert_true(texture_format == rex::graphics::xenos::TextureFormat::k_8_8_8_8 ||
+diff --git a/src/system/kernel_state.cpp b/src/system/kernel_state.cpp
+index 6e14ffe..38c7ec7 100644
+--- a/src/system/kernel_state.cpp
++++ b/src/system/kernel_state.cpp
+@@ -184,7 +184,8 @@ KernelState::~KernelState() {
+ 
+   // Destroy any host fibers that were not explicitly cleaned up.
+   for (auto& [guest_addr, info] : fiber_map_) {
+-    if (info.host_fiber) {
++    // A thread fiber belongs to its XThread, which object_table_.Reset() has already destroyed.
++    if (info.host_fiber && !info.is_thread_fiber) {
+       info.host_fiber->Destroy();
+     }
+     if (!info.is_thread_fiber && info.guest_stack_bottom) {
+diff --git a/src/system/xam/content_manager.cpp b/src/system/xam/content_manager.cpp
+index 04f0649..356f5d7 100644
+--- a/src/system/xam/content_manager.cpp
++++ b/src/system/xam/content_manager.cpp
+@@ -551,6 +551,13 @@ ContentPackage* ContentManager::DetachPackage(
+   return package;
+ }
+ 
++bool ContentManager::IsAnySaveOpen() {
++  auto global_lock = global_critical_region_.Acquire();
++  return std::any_of(open_packages_.cbegin(), open_packages_.cend(), [](const auto& content) {
++    return content.second->GetPackageContentData().content_type == XContentType::kSavedGame;
++  });
++}
++
+ bool ContentManager::IsContentOpen(const XCONTENT_AGGREGATE_DATA& data) const {
+   return std::any_of(open_packages_.cbegin(), open_packages_.cend(), [&data](const auto& content) {
+     return data == content.second->GetPackageContentData();
+diff --git a/src/system/xmemory.cpp b/src/system/xmemory.cpp
+index ca7f4e8..df6e6b1 100644
+--- a/src/system/xmemory.cpp
++++ b/src/system/xmemory.cpp
+@@ -527,7 +527,7 @@ bool Memory::AccessViolationCallback(std::unique_lock<std::recursive_mutex> glob
+           reinterpret_cast<uintptr_t>(host_address) & ~(uintptr_t(host_page_size - 1));
+       if (rex::memory::Protect(reinterpret_cast<void*>(page_base), host_page_size,
+                                rex::memory::PageAccess::kReadWrite, nullptr)) {
+-        REXSYS_WARN(
++        if (static std::atomic_flag told; REX_PLATFORM_WIN32 || !told.test_and_set()) REXSYS_WARN(
+             "Recovered stale physical page protection for guest {:08X} (host {:016X}, "
+             "guest_protect {:08X})",
+             virtual_address, static_cast<uint64_t>(page_base), guest_protect);
+diff --git a/src/system/xsocket.cpp b/src/system/xsocket.cpp
+index 0b44e06..0546621 100644
+--- a/src/system/xsocket.cpp
++++ b/src/system/xsocket.cpp
+@@ -24,6 +24,9 @@
+ #include <WinSock2.h>
+ 
+ #include <WS2tcpip.h>
++#ifdef __MINGW32__
++#undef IPPROTO_UDP  // MinGW makes it a macro; Protocol::IPPROTO_UDP is meant below
++#endif
+ #else
+ #include <arpa/inet.h>
+ #include <netinet/in.h>
+diff --git a/src/system/xthread.cpp b/src/system/xthread.cpp
+index 1d56949..f6a30cd 100644
+--- a/src/system/xthread.cpp
++++ b/src/system/xthread.cpp
+@@ -478,6 +478,14 @@ X_STATUS XThread::Create() {
+   return X_STATUS_SUCCESS;
+ }
+ 
++// Windows frees the running fiber when its thread exits; ~KernelState must not delete it again.
++static void ForgetRunningFiber(KernelState* kernel_state, uint32_t fiber_address) {
++  auto* info = fiber_address ? kernel_state->LookupFiber(fiber_address) : nullptr;
++  if (info && !info->is_thread_fiber) {
++    info->host_fiber = nullptr;
++  }
++}
++
+ X_STATUS XThread::Exit(int exit_code) {
+   // This may only be called on the thread itself.
+   assert_true(XThread::GetCurrentThread() == this);
+@@ -511,6 +519,8 @@ X_STATUS XThread::Exit(int exit_code) {
+ 
+   kernel_state_->OnThreadExit(this);
+ 
++  ForgetRunningFiber(kernel_state_, thread->fiber_ptr);
++
+   // TODO(tomc): do we need thread notifications (related to processor thread management)?
+ 
+   // NOTE: unless PlatformExit fails, expect it to never return!
+@@ -540,6 +550,7 @@ X_STATUS XThread::Terminate(int exit_code) {
+     // Same lifetime rule as Exit(): don't allow ReleaseHandle() to destroy
+     // the thread object before Thread::Exit() reaches pthread_exit().
+     auto self = retain_object(this);
++    ForgetRunningFiber(kernel_state_, thread->fiber_ptr);
+     ReleaseHandle();
+     rex::thread::Thread::Exit(exit_code);
+   } else {
+@@ -1029,7 +1040,7 @@ X_STATUS XThread::Delay(uint32_t processor_mode, uint32_t alertable, uint64_t in
+     }
+   } else {
+     if (timeout_ms == 0) {
+-      if (priority_ <= rex::thread::ThreadPriority::kBelowNormal) {
++      if (priority_ <= (REX_PLATFORM_WIN32 ? int32_t(rex::thread::ThreadPriority::kBelowNormal) : -1)) {
+         rex::thread::Sleep(std::chrono::microseconds(100));
+       } else {
+         rex::thread::MaybeYield();
+diff --git a/src/ui/CMakeLists.txt b/src/ui/CMakeLists.txt
+index 18ad4ad..3a207d3 100644
+--- a/src/ui/CMakeLists.txt
++++ b/src/ui/CMakeLists.txt
+@@ -48,12 +48,20 @@ if(REXGLUE_USE_D3D12)
+         d3d12/d3d12_immediate_drawer.cpp
+         d3d12/d3d12_presenter.cpp
+         d3d12/d3d12_provider.cpp
++        ${REXGLUE_ROOT}/xx/engine/d3d12/d3d12_hdr.cpp
++        ${REXGLUE_ROOT}/xx/engine/d3d12/d3d12_shade.cpp
++        ${REXGLUE_ROOT}/xx/engine/hdr/slug_hdr_vk.cpp
+         d3d12/d3d12_submission_tracker.cpp
+         d3d12/d3d12_upload_buffer_pool.cpp
+         d3d12/d3d12_util.cpp
+     )
++else()
++    set(REXUI_D3D12_SOURCES ${REXGLUE_ROOT}/xx/engine/vk/vk_hdr.cpp ${REXGLUE_ROOT}/xx/engine/vk/vk_shade.cpp)
+ endif()
+ 
++# (HDR's presenter, shared with the other games: vulkan-1.dll is opened only when HDR is shown. The test words of SLUG_HDR_TEST: test runs without an HDR screen)
++set_source_files_properties(${REXGLUE_ROOT}/xx/engine/hdr/slug_hdr_vk.cpp PROPERTIES COMPILE_DEFINITIONS SLUG_HDR_TEST)
++
+ # Platform-specific sources
+ if(WIN32)
+     set(REXUI_PLATFORM_SOURCES
+@@ -80,9 +88,7 @@ if(REXGLUE_USE_VULKAN)
+     list(APPEND REXUI_SOURCES ${REXUI_VULKAN_SOURCES})
+ endif()
+ 
+-if(REXGLUE_USE_D3D12)
+-    list(APPEND REXUI_SOURCES ${REXUI_D3D12_SOURCES})
+-endif()
++list(APPEND REXUI_SOURCES ${REXUI_D3D12_SOURCES})
+ 
+ add_library(rexui OBJECT ${REXUI_SOURCES})
+ add_library(rex::ui ALIAS rexui)
+@@ -93,6 +99,7 @@ target_include_directories(rexui PUBLIC
+ )
+ target_include_directories(rexui PRIVATE
+     ${REXGLUE_ROOT}/src  # For ui/shaders/bytecode includes
++    ${REXGLUE_ROOT}/thirdparty/vulkan-headers/include  # For hdr/slug_hdr_vk.cpp
+ )
+ 
+ target_link_libraries(rexui PUBLIC
+@@ -158,6 +165,8 @@ if(REXGLUE_USE_D3D12)
+         dxguid
+         dxc-headers
+     )
++elseif(WIN32)
++    target_link_libraries(rexui PUBLIC dxgi)  # (presenter.cpp asks for the screen's refresh rate; only the test build)
+ endif()
+ 
+ 
+diff --git a/src/ui/d3d12/d3d12_immediate_drawer.cpp b/src/ui/d3d12/d3d12_immediate_drawer.cpp
+index ce654c8..0194c87 100644
+--- a/src/ui/d3d12/d3d12_immediate_drawer.cpp
++++ b/src/ui/d3d12/d3d12_immediate_drawer.cpp
+@@ -131,7 +131,7 @@ bool D3D12ImmediateDrawer::Initialize() {
+   pipeline_blend_desc.DestBlend = D3D12_BLEND_INV_SRC_ALPHA;
+   pipeline_blend_desc.BlendOp = D3D12_BLEND_OP_ADD;
+   pipeline_blend_desc.SrcBlendAlpha = D3D12_BLEND_ONE;
+-  pipeline_blend_desc.DestBlendAlpha = D3D12_BLEND_ONE;
++  pipeline_blend_desc.DestBlendAlpha = D3D12_BLEND_INV_SRC_ALPHA;
+   pipeline_blend_desc.BlendOpAlpha = D3D12_BLEND_OP_ADD;
+   pipeline_blend_desc.RenderTargetWriteMask = D3D12_COLOR_WRITE_ENABLE_ALL;
+   pipeline_desc.SampleMask = UINT_MAX;
+diff --git a/src/ui/d3d12/d3d12_presenter.cpp b/src/ui/d3d12/d3d12_presenter.cpp
+index 8022c67..62d0581 100644
+--- a/src/ui/d3d12/d3d12_presenter.cpp
++++ b/src/ui/d3d12/d3d12_presenter.cpp
+@@ -345,6 +345,50 @@ D3D12Presenter::ConnectOrReconnectPaintingToSurfaceFromUIThread(Surface& new_sur
+   uint32_t new_swap_chain_height =
+       std::min(new_surface_height, uint32_t(D3D12_REQ_TEXTURE2D_U_OR_V_DIMENSION));
+ 
++  // HDR (d3d12_hdr.h): the window is the Vulkan presenter's, and the picture is drawn into buffers of our own.
++  hdr_window_ = nullptr;
++#if WINAPI_FAMILY_PARTITION(WINAPI_PARTITION_DESKTOP | WINAPI_PARTITION_GAMES)
++  if (new_surface.GetType() == Surface::kTypeIndex_Win32Hwnd) {
++    hdr_window_ = static_cast<const Win32HwndSurface&>(new_surface).hwnd();
++  }
++#endif
++  bool hdr = hdr_window_ && hdr_.Wanted(hdr_window_);
++  if (hdr != hdr_.IsOpen() || hdr_.Lost()) {
++    paint_context_.DestroySwapChain();
++    hdr_.Close();
++    was_paintable = false;
++    if (hdr) {
++      hdr = hdr_.Wanted(hdr_window_) && hdr_.Open(hdr_window_);
++    }
++  }
++  if (hdr) {
++    if (was_paintable && paint_context_.own_buffers && paint_context_.swap_chain_width == new_swap_chain_width &&
++        paint_context_.swap_chain_height == new_swap_chain_height) {
++      is_vsync_implicit_out = false;
++      return SurfacePaintConnectResult::kSuccessUnchanged;
++    }
++    paint_context_.DestroySwapChain();
++    D3D12_RESOURCE_DESC own_desc{};
++    own_desc.Dimension = D3D12_RESOURCE_DIMENSION_TEXTURE2D;
++    own_desc.Width = new_swap_chain_width;
++    own_desc.Height = new_swap_chain_height;
++    own_desc.DepthOrArraySize = own_desc.MipLevels = 1;
++    own_desc.Format = kSwapChainFormat;
++    own_desc.SampleDesc.Count = 1;
++    own_desc.Flags = D3D12_RESOURCE_FLAG_ALLOW_RENDER_TARGET;
++    paint_context_.own_buffers = true;
++    for (Microsoft::WRL::ComPtr<ID3D12Resource>& own_buffer : paint_context_.swap_chain_buffers) {
++      if (FAILED(provider_.GetDevice()->CreateCommittedResource(&util::kHeapPropertiesDefault, D3D12_HEAP_FLAG_NONE, &own_desc,
++                                                                D3D12_RESOURCE_STATE_PRESENT, nullptr, IID_PPV_ARGS(&own_buffer)))) {
++        REXLOG_ERROR("D3D12Presenter: Failed to create the buffers for HDR");
++        paint_context_.DestroySwapChain();
++        return SurfacePaintConnectResult::kFailure;
++      }
++    }
++    paint_context_.swap_chain_width = new_swap_chain_width;
++    paint_context_.swap_chain_height = new_swap_chain_height;
++  }
++
+   // ConnectOrReconnectPaintingToSurfaceFromUIThread may be called only for the
+   // surface of the current swap chain or when the old swap chain has already
+   // been destroyed, if the surface is the same, try resizing.
+@@ -385,7 +429,7 @@ D3D12Presenter::ConnectOrReconnectPaintingToSurfaceFromUIThread(Surface& new_sur
+     }
+   }
+ 
+-  if (!paint_context_.swap_chain) {
++  if (!paint_context_.swap_chain && !hdr) {
+     // Create a new swap chain.
+     Surface::TypeIndex surface_type = new_surface.GetType();
+     DXGI_SWAP_CHAIN_DESC1 swap_chain_desc;
+@@ -486,6 +530,7 @@ D3D12Presenter::ConnectOrReconnectPaintingToSurfaceFromUIThread(Surface& new_sur
+ 
+ void D3D12Presenter::DisconnectPaintingFromSurfaceFromUIThreadImpl() {
+   paint_context_.DestroySwapChain();
++  hdr_.Close();
+ }
+ 
+ bool D3D12Presenter::RefreshGuestOutputImpl(
+@@ -543,7 +588,7 @@ bool D3D12Presenter::RefreshGuestOutputImpl(
+ }
+ 
+ void D3D12Presenter::PaintContext::DestroySwapChain() {
+-  if (!swap_chain) {
++  if (!swap_chain && !own_buffers) {
+     return;
+   }
+   AwaitSwapChainUsageCompletion();
+@@ -551,12 +596,18 @@ void D3D12Presenter::PaintContext::DestroySwapChain() {
+     swap_chain_buffer_ref.Reset();
+   }
+   swap_chain.Reset();
++  own_buffers = false;
+   swap_chain_allows_tearing = false;
+   swap_chain_height = 0;
+   swap_chain_width = 0;
+ }
+ 
+ Presenter::PaintResult D3D12Presenter::PaintAndPresentImpl(bool execute_ui_drawers) {
++  // HDR switched on or off, or the screen changed: the window is to be made right for it.
++  if (hdr_window_ && (hdr_.Wanted(hdr_window_) != hdr_.IsOpen() || hdr_.Lost())) {
++    return PaintResult::kNotPresentedConnectionOutdated;
++  }
++  const bool hdr = hdr_.IsOpen();
+   // Begin the command list with the command allocator not currently potentially
+   // used on the GPU.
+   UINT64 current_paint_submission = paint_context_.paint_submission_tracker.GetCurrentSubmission();
+@@ -576,7 +627,7 @@ Presenter::PaintResult D3D12Presenter::PaintAndPresentImpl(bool execute_ui_drawe
+   // Obtain the RTV heap and the back buffer.
+   D3D12_CPU_DESCRIPTOR_HANDLE rtv_heap_start =
+       paint_context_.rtv_heap->GetCPUDescriptorHandleForHeapStart();
+-  UINT back_buffer_index = paint_context_.swap_chain->GetCurrentBackBufferIndex();
++  UINT back_buffer_index = hdr ? paint_context_.own_buffer_index : paint_context_.swap_chain->GetCurrentBackBufferIndex();
+   D3D12_CPU_DESCRIPTOR_HANDLE back_buffer_rtv = provider_.OffsetRTVDescriptor(
+       rtv_heap_start, PaintContext::kRTVIndexSwapChainBuffer0 + back_buffer_index);
+   ID3D12Resource* back_buffer = paint_context_.swap_chain_buffers[back_buffer_index].Get();
+@@ -1035,6 +1086,17 @@ Presenter::PaintResult D3D12Presenter::PaintAndPresentImpl(bool execute_ui_drawe
+                   letterbox_clear_d3d12_rectangles);
+             }
+             back_buffer_clear_needed = false;
++            if (shade_.Draw(device, provider_.GetDirectQueue(), command_list, guest_output_resource.Get(), back_buffer, guest_output_flow.output_x,
++                            guest_output_flow.output_y, guest_output_flow.effect_output_sizes[i].first,
++                            guest_output_flow.effect_output_sizes[i].second, current_paint_submission,
++                            paint_context_.paint_submission_tracker.GetCompletedSubmission())) {
++              back_buffer_bound = false;
++            }
++            if (shade_.Layer(device, command_list, back_buffer_rtv, paint_context_.swap_chain_width, paint_context_.swap_chain_height, guest_output_flow.output_x,
++                             guest_output_flow.output_y, guest_output_flow.effect_output_sizes[i].first, guest_output_flow.effect_output_sizes[i].second,
++                             current_paint_submission, paint_context_.paint_submission_tracker.GetCompletedSubmission())) {
++              back_buffer_bound = false;
++            }
+           }
+         } else {
+           D3D12_RESOURCE_BARRIER barriers[2];
+@@ -1135,6 +1197,10 @@ Presenter::PaintResult D3D12Presenter::PaintAndPresentImpl(bool execute_ui_drawe
+ 
+   if (execute_ui_drawers) {
+     // Draw the UI.
++    if (hdr && hdr_.BeginMenu(device, command_list, paint_context_.swap_chain_width, paint_context_.swap_chain_height,
++                              kSwapChainFormat, back_buffer_rtv)) {
++      back_buffer_bound = false;  // (its own layer: it isn't made brighter)
++    }
+     if (!back_buffer_bound) {
+       command_list->OMSetRenderTargets(1, &back_buffer_rtv, TRUE, nullptr);
+       back_buffer_bound = true;
+@@ -1146,6 +1212,8 @@ Presenter::PaintResult D3D12Presenter::PaintAndPresentImpl(bool execute_ui_drawe
+     ExecuteUIDrawersFromUIThread(ui_draw_context);
+   }
+ 
++  shade_.Copy(device, command_list, back_buffer);
++
+   // End drawing to the back buffer.
+   D3D12_RESOURCE_BARRIER barrier_rtv_to_present;
+   barrier_rtv_to_present.Type = D3D12_RESOURCE_BARRIER_TYPE_TRANSITION;
+@@ -1154,7 +1222,11 @@ Presenter::PaintResult D3D12Presenter::PaintAndPresentImpl(bool execute_ui_drawe
+   barrier_rtv_to_present.Transition.Subresource = D3D12_RESOURCE_BARRIER_ALL_SUBRESOURCES;
+   barrier_rtv_to_present.Transition.StateBefore = D3D12_RESOURCE_STATE_RENDER_TARGET;
+   barrier_rtv_to_present.Transition.StateAfter = D3D12_RESOURCE_STATE_PRESENT;
+-  command_list->ResourceBarrier(1, &barrier_rtv_to_present);
++  if (hdr) {
++    hdr_.Convert(device, command_list, back_buffer, paint_context_.swap_chain_width, paint_context_.swap_chain_height);
++  } else {
++    command_list->ResourceBarrier(1, &barrier_rtv_to_present);
++  }
+ 
+   // Execute and present.
+   command_list->Close();
+@@ -1164,6 +1236,16 @@ Presenter::PaintResult D3D12Presenter::PaintAndPresentImpl(bool execute_ui_drawe
+     ui_submission_tracker_.NextSubmission();
+   }
+   paint_context_.paint_submission_tracker.NextSubmission();
++  if (shade_.WantsPicture()) {
++    paint_context_.paint_submission_tracker.AwaitAllSubmissionsCompletion();
++    shade_.TakePicture();
++  }
++  if (hdr) {
++    paint_context_.paint_submission_tracker.AwaitAllSubmissionsCompletion();
++    hdr_.Show();
++    paint_context_.own_buffer_index = (back_buffer_index + 1) % PaintContext::kSwapChainBufferCount;
++    return hdr_.Lost() ? PaintResult::kNotPresentedConnectionOutdated : PaintResult::kPresented;
++  }
+   // Present as soon as possible, without waiting for vsync (the host refresh
+   // rate may be something like 144 Hz, which is not a multiple of the common
+   // 30 Hz or 60 Hz guest refresh rate), and allowing dropping outdated queued
+diff --git a/src/ui/d3d12/d3d12_provider.cpp b/src/ui/d3d12/d3d12_provider.cpp
+index bf8252b..5684023 100644
+--- a/src/ui/d3d12/d3d12_provider.cpp
++++ b/src/ui/d3d12/d3d12_provider.cpp
+@@ -256,7 +256,7 @@ bool D3D12Provider::Initialize() {
+   while (dxgi_factory->EnumAdapters1(adapter_index, &adapter) == S_OK) {
+     DXGI_ADAPTER_DESC1 adapter_desc;
+     if (SUCCEEDED(adapter->GetDesc1(&adapter_desc))) {
+-      if (SUCCEEDED(pfn_d3d12_create_device_(adapter, D3D_FEATURE_LEVEL_11_0, _uuidof(ID3D12Device),
++      if (SUCCEEDED(pfn_d3d12_create_device_(adapter, D3D_FEATURE_LEVEL_11_0, __uuidof(ID3D12Device),
+                                              nullptr))) {
+         if (REXCVAR_GET(d3d12_adapter) >= 0) {
+           if (adapter_index == REXCVAR_GET(d3d12_adapter)) {
+diff --git a/src/ui/imgui_drawer.cpp b/src/ui/imgui_drawer.cpp
+index d9364b5..6a89221 100644
+--- a/src/ui/imgui_drawer.cpp
++++ b/src/ui/imgui_drawer.cpp
+@@ -9,6 +9,7 @@
+  * @modified    Tom Clay, 2026 - Adapted for ReXGlue runtime
+  */
+ 
++#include <algorithm>
+ #include <cfloat>
+ #include <cstring>
+ #include <filesystem>
+@@ -408,7 +409,7 @@ void ImGuiDrawer::Draw(UIDrawContext& ui_draw_context) {
+   // it now if needed.
+   DetachIfLastDialogRemoved();
+ 
+-  if (!dialogs_.empty()) {
++  if (std::any_of(dialogs_.begin(), dialogs_.end(), [](const ImGuiDialog* d) { return !d->Passive(); })) {
+     // Repaint (and handle input) continuously if still active.
+     presenter_->RequestUIPaintFromUIThread();
+   }
+diff --git a/src/ui/presenter.cpp b/src/ui/presenter.cpp
+index 86df903..4092350 100644
+--- a/src/ui/presenter.cpp
++++ b/src/ui/presenter.cpp
+@@ -95,6 +95,9 @@ REXCVAR_DEFINE_BOOL(present_allow_overscan_cutoff, false, "UI/Presenter",
+ // low-res pixel-art title presenting a small guest output (e.g. 1280x720) onto a
+ // larger window, that final stretch is what re-blurs an otherwise crisp frame.
+ // Read once when the present sampler is built (hence restart lifecycle).
++REXCVAR_DEFINE_INT32(present_integer_lines, 0, "UI/Presenter",
++                     "Integer scale: the picture height is a multiple of this many lines, 0 = off");
++
+ REXCVAR_DEFINE_BOOL(present_point_filter, false, "UI/Presenter",
+                     "Use nearest-neighbour instead of bilinear for the final guest-output scale")
+     .lifecycle(rex::cvar::Lifecycle::kRequiresRestart);
+@@ -987,6 +990,19 @@ Presenter::GuestOutputPaintFlow Presenter::GetGuestOutputPaintFlow(
+     flow.output_x = (int32_t(surface_width_in_paint_connection_) - int32_t(output_width)) / 2;
+   }
+ 
++  if (const uint32_t lines = uint32_t(std::max(0, REXCVAR_GET(present_integer_lines)));
++      lines && surface_height_in_paint_connection_ >= lines) {
++    uint32_t height = std::min(output_height, surface_height_in_paint_connection_) / lines * lines;
++    uint32_t width = rescale_unsigned(height, properties.display_aspect_ratio_x,
++                                      properties.display_aspect_ratio_y);
++    if (height && width <= surface_width_in_paint_connection_) {
++      output_height = height;
++      output_width = width;
++      flow.output_x = (int32_t(surface_width_in_paint_connection_) - int32_t(width)) / 2;
++      flow.output_y = (int32_t(surface_height_in_paint_connection_) - int32_t(height)) / 2;
++    }
++  }
++
+   // Convert the location from surface pixels (which have 1:1 aspect ratio
+   // relatively to the physical display) to render target pixels (the render
+   // target size may be arbitrary with any aspect ratio, but if it's different
+diff --git a/src/ui/renderdoc_api.cpp b/src/ui/renderdoc_api.cpp
+index ce81e1b..0413324 100644
+--- a/src/ui/renderdoc_api.cpp
++++ b/src/ui/renderdoc_api.cpp
+@@ -10,12 +10,17 @@
+  */
+ 
+ #include <rex/logging.h>
++#include <rex/platform.h>
+ #include <rex/ui/renderdoc_api.h>
+ 
+ namespace rex {
+ namespace ui {
+ 
+ std::unique_ptr<RenderDocAPI> RenderDocAPI::CreateIfConnected() {
++#if REX_PLATFORM_LINUX
++  // SteamOS has this library installed: asking for it would load it, and it writes "Capturing Vulkan" over the picture.
++  return nullptr;
++#endif
+   std::unique_ptr<RenderDocAPI> renderdoc_api(new RenderDocAPI());
+ 
+   pRENDERDOC_GetAPI get_api = nullptr;
+diff --git a/src/ui/rex_app.cpp b/src/ui/rex_app.cpp
+index 54dc230..da760e8 100644
+--- a/src/ui/rex_app.cpp
++++ b/src/ui/rex_app.cpp
+@@ -9,6 +9,9 @@
+  *              See LICENSE file in the project root for full license text.
+  */
+ 
++#include <rex/system/xam/content_manager.h>
++#include <thread>
++#include <chrono>
+ #include <rex/rex_app.h>
+ 
+ #include <rex/cvar.h>
+@@ -431,7 +434,15 @@ void ReXApp::LaunchModule() {
+       OnGuestThreadExit(main_thread.get());
+       REXLOG_INFO("Execution complete");
+       if (!shutting_down_.load(std::memory_order_acquire)) {
+-        app_context().CallInUIThread([this]() { app_context().QuitFromUIThread(); });
++        // Same way out as closing the window: OnDestroy frees the window before the input drivers, so
++        // they must hear OnClosing and detach first.
++        app_context().CallInUIThread([this]() {
++          if (window_) {
++            window_->RequestClose();
++          } else {
++            app_context().QuitFromUIThread();
++          }
++        });
+       }
+     });
+   });
+@@ -458,6 +469,15 @@ void ReXApp::OnClosing(ui::UIEvent& e) {
+   REXLOG_INFO("Window closing, shutting down...");
+   shutting_down_.store(true, std::memory_order_release);
+   if (runtime_ && runtime_->kernel_state()) {
++    // TerminateTitle kills the guest threads where they stand: let a save in progress finish.
++    auto* content = runtime_->kernel_state()->content_manager();
++    int waited_ms = 0;
++    for (; content && content->IsAnySaveOpen() && waited_ms < 3000; waited_ms += 10) {
++      std::this_thread::sleep_for(std::chrono::milliseconds(10));
++    }
++    if (waited_ms) {
++      REXLOG_INFO("Waited {} ms for the game to finish its save", waited_ms);
++    }
+     runtime_->kernel_state()->TerminateTitle();
+   }
+   app_context().QuitFromUIThread();
+diff --git a/src/ui/vulkan/vulkan_device.cpp b/src/ui/vulkan/vulkan_device.cpp
+index c6f48fd..5e11061 100644
+--- a/src/ui/vulkan/vulkan_device.cpp
++++ b/src/ui/vulkan/vulkan_device.cpp
+@@ -198,6 +198,8 @@ std::unique_ptr<VulkanDevice> VulkanDevice::CreateIfSupported(
+   if (with_swapchain) {
+     // #2.
+     XE_UI_VULKAN_STRUCT_EXTENSION(KHR_swapchain)
++    // #106.
++    XE_UI_VULKAN_STRUCT_EXTENSION(EXT_hdr_metadata)
+   }
+ 
+   bool ext_1_2_KHR_sampler_mirror_clamp_to_edge = false;
+diff --git a/src/ui/vulkan/vulkan_immediate_drawer.cpp b/src/ui/vulkan/vulkan_immediate_drawer.cpp
+index fa574c4..951204e 100644
+--- a/src/ui/vulkan/vulkan_immediate_drawer.cpp
++++ b/src/ui/vulkan/vulkan_immediate_drawer.cpp
+@@ -631,7 +631,7 @@ bool VulkanImmediateDrawer::EnsurePipelinesCreatedForCurrentRenderPass() {
+   color_blend_attachment_state.dstColorBlendFactor = VK_BLEND_FACTOR_ONE_MINUS_SRC_ALPHA;
+   color_blend_attachment_state.colorBlendOp = VK_BLEND_OP_ADD;
+   color_blend_attachment_state.srcAlphaBlendFactor = VK_BLEND_FACTOR_ONE;
+-  color_blend_attachment_state.dstAlphaBlendFactor = VK_BLEND_FACTOR_ONE;
++  color_blend_attachment_state.dstAlphaBlendFactor = VK_BLEND_FACTOR_ONE_MINUS_SRC_ALPHA;
+   color_blend_attachment_state.alphaBlendOp = VK_BLEND_OP_ADD;
+   color_blend_attachment_state.colorWriteMask = VK_COLOR_COMPONENT_R_BIT |
+                                                 VK_COLOR_COMPONENT_G_BIT |
+diff --git a/src/ui/vulkan/vulkan_instance.cpp b/src/ui/vulkan/vulkan_instance.cpp
+index 0d2ded3..c2ce092 100644
+--- a/src/ui/vulkan/vulkan_instance.cpp
++++ b/src/ui/vulkan/vulkan_instance.cpp
+@@ -102,6 +102,9 @@ std::unique_ptr<VulkanInstance> VulkanInstance::Create(const bool with_surface,
+   if (with_surface) {
+     // #1.
+     requested_extensions.emplace("VK_KHR_surface", &vulkan_instance->extensions_.ext_KHR_surface);
++    // #105. (Without it a surface does not say that it has HDR10: hdr.h)
++    requested_extensions.emplace("VK_EXT_swapchain_colorspace",
++                                 &vulkan_instance->extensions_.ext_EXT_swapchain_colorspace);
+ #ifdef VK_USE_PLATFORM_XCB_KHR
+     // #6.
+     requested_extensions.emplace("VK_KHR_xcb_surface",
+diff --git a/src/ui/vulkan/vulkan_presenter.cpp b/src/ui/vulkan/vulkan_presenter.cpp
+index 30bafba..43d2e0d 100644
+--- a/src/ui/vulkan/vulkan_presenter.cpp
++++ b/src/ui/vulkan/vulkan_presenter.cpp
+@@ -211,6 +211,8 @@ VulkanPresenter::~VulkanPresenter() {
+   const VulkanDevice::Functions& dfn = vulkan_device_->functions();
+   const VkDevice device = vulkan_device_->device();
+ 
++  hdr_.reset();
++  shade_.reset();
+   if (paint_context_.swapchain_render_pass != VK_NULL_HANDLE) {
+     dfn.vkDestroyRenderPass(device, paint_context_.swapchain_render_pass, nullptr);
+   }
+@@ -743,6 +745,10 @@ VulkanPresenter::ConnectOrReconnectPaintingToSurfaceFromUIThread(Surface& new_su
+   const VkDevice device = vulkan_device_->device();
+ 
+   VkFormat new_swapchain_format;
++  if (!hdr_) {
++    hdr_ = std::make_unique<VulkanHdr>(vulkan_device_,
++                                       guest_output_paint_image_descriptor_set_layout_);
++  }
+ 
+   // ConnectOrReconnectToSurfaceFromUIThread may be called only for the
+   // ui::Surface of the current swapchain or when the old swapchain and
+@@ -754,10 +760,11 @@ VulkanPresenter::ConnectOrReconnectPaintingToSurfaceFromUIThread(Surface& new_su
+   // GPU.
+   if (paint_context_.vulkan_surface != VK_NULL_HANDLE) {
+     VkSwapchainKHR old_swapchain = paint_context_.PrepareForSwapchainRetirement();
++    hdr_->Close();
+     bool surface_unusable;
+     paint_context_.swapchain = PaintContext::CreateSwapchainForVulkanSurface(
+         vulkan_device_, paint_context_.vulkan_surface, new_surface_width, new_surface_height,
+-        old_swapchain, paint_context_.present_queue_family, new_swapchain_format,
++        old_swapchain, *hdr_, paint_context_.present_queue_family, new_swapchain_format,
+         paint_context_.swapchain_extent, paint_context_.swapchain_is_fifo, surface_unusable);
+     // Destroy the old swapchain that may be retired now.
+     if (old_swapchain != VK_NULL_HANDLE) {
+@@ -838,7 +845,7 @@ VulkanPresenter::ConnectOrReconnectPaintingToSurfaceFromUIThread(Surface& new_su
+     bool surface_unusable;
+     paint_context_.swapchain = PaintContext::CreateSwapchainForVulkanSurface(
+         vulkan_device_, paint_context_.vulkan_surface, new_surface_width, new_surface_height,
+-        VK_NULL_HANDLE, paint_context_.present_queue_family, new_swapchain_format,
++        VK_NULL_HANDLE, *hdr_, paint_context_.present_queue_family, new_swapchain_format,
+         paint_context_.swapchain_extent, paint_context_.swapchain_is_fifo, surface_unusable);
+     if (paint_context_.swapchain == VK_NULL_HANDLE) {
+       // Failed to create the swapchain for the new Vulkan surface - destroy the
+@@ -855,16 +862,22 @@ VulkanPresenter::ConnectOrReconnectPaintingToSurfaceFromUIThread(Surface& new_su
+   // paint_context_.DestroySwapchainAndVulkanSurface must be called before
+   // returning.
+ 
++  // HDR (hdr.h): the picture and the menu are drawn into images of its own, with the same pass and
++  // the same pipelines as without it, and only its last pass draws into the swapchain's images.
++  const bool hdr = hdr_->Picked();
++  const VkFormat paint_format = hdr ? VulkanHdr::kPaintFormat : new_swapchain_format;
++
+   // Update the render pass to the new format.
+-  if (paint_context_.swapchain_render_pass_format != new_swapchain_format) {
++  if (paint_context_.swapchain_render_pass_format != paint_format) {
+     util::DestroyAndNullHandle(dfn.vkDestroyRenderPass, device,
+                                paint_context_.swapchain_render_pass);
+-    paint_context_.swapchain_render_pass_format = new_swapchain_format;
++    paint_context_.swapchain_render_pass_format = paint_format;
+   }
+-  if (paint_context_.swapchain_render_pass == VK_NULL_HANDLE) {
++  VkSubpassDependency render_pass_dependencies[2];
++  {
+     VkAttachmentDescription render_pass_attachment;
+     render_pass_attachment.flags = 0;
+-    render_pass_attachment.format = new_swapchain_format;
++    render_pass_attachment.format = paint_format;
+     render_pass_attachment.samples = VK_SAMPLE_COUNT_1_BIT;
+     render_pass_attachment.loadOp = REXCVAR_GET(present_render_pass_clear)
+                                         ? VK_ATTACHMENT_LOAD_OP_CLEAR
+@@ -881,7 +894,6 @@ VulkanPresenter::ConnectOrReconnectPaintingToSurfaceFromUIThread(Surface& new_su
+     render_pass_subpass.pipelineBindPoint = VK_PIPELINE_BIND_POINT_GRAPHICS;
+     render_pass_subpass.colorAttachmentCount = 1;
+     render_pass_subpass.pColorAttachments = &render_pass_color_attachment;
+-    VkSubpassDependency render_pass_dependencies[2];
+     render_pass_dependencies[0].srcSubpass = VK_SUBPASS_EXTERNAL;
+     render_pass_dependencies[0].dstSubpass = 0;
+     // srcStageMask is the semaphore wait stage.
+@@ -912,19 +924,31 @@ VulkanPresenter::ConnectOrReconnectPaintingToSurfaceFromUIThread(Surface& new_su
+     render_pass_create_info.pSubpasses = &render_pass_subpass;
+     render_pass_create_info.dependencyCount = uint32_t(rex::countof(render_pass_dependencies));
+     render_pass_create_info.pDependencies = render_pass_dependencies;
+-    VkRenderPass new_render_pass;
+-    if (dfn.vkCreateRenderPass(device, &render_pass_create_info, nullptr, &new_render_pass) !=
+-        VK_SUCCESS) {
++    VkRenderPass new_render_pass = paint_context_.swapchain_render_pass;
++    if (new_render_pass == VK_NULL_HANDLE &&
++        dfn.vkCreateRenderPass(device, &render_pass_create_info, nullptr, &new_render_pass) !=
++            VK_SUCCESS) {
+       REXLOG_ERROR(
+           "VulkanPresenter: Failed to create the render pass for drawing to "
+           "swapchain images");
+       paint_context_.DestroySwapchainAndVulkanSurface();
+       return SurfacePaintConnectResult::kFailure;
+     }
+-    paint_context_.swapchain_render_pass = new_render_pass;
+-    paint_context_.swapchain_render_pass_format = new_swapchain_format;
+-    paint_context_.swapchain_render_pass_clear_load_op =
+-        render_pass_attachment.loadOp == VK_ATTACHMENT_LOAD_OP_CLEAR;
++    if (paint_context_.swapchain_render_pass == VK_NULL_HANDLE) {
++      paint_context_.swapchain_render_pass = new_render_pass;
++      paint_context_.swapchain_render_pass_format = paint_format;
++      paint_context_.swapchain_render_pass_clear_load_op =
++          render_pass_attachment.loadOp == VK_ATTACHMENT_LOAD_OP_CLEAR;
++    }
++  }
++  if (hdr && !hdr_->Open(paint_context_.swapchain_extent.width,
++                         paint_context_.swapchain_extent.height, new_swapchain_format,
++                         render_pass_dependencies)) {
++    // Once more, without: it is refused now.
++    paint_context_.DestroySwapchainAndVulkanSurface();
++    return ConnectOrReconnectPaintingToSurfaceFromUIThread(new_surface, new_surface_width,
++                                                           new_surface_height, was_paintable,
++                                                           is_vsync_implicit_out);
+   }
+ 
+   // Get the swapchain images.
+@@ -977,12 +1001,23 @@ VulkanPresenter::ConnectOrReconnectPaintingToSurfaceFromUIThread(Surface& new_su
+   framebuffer_create_info.sType = VK_STRUCTURE_TYPE_FRAMEBUFFER_CREATE_INFO;
+   framebuffer_create_info.pNext = nullptr;
+   framebuffer_create_info.flags = 0;
+-  framebuffer_create_info.renderPass = paint_context_.swapchain_render_pass;
++  framebuffer_create_info.renderPass =
++      hdr ? hdr_->window_pass() : paint_context_.swapchain_render_pass;
+   framebuffer_create_info.attachmentCount = 1;
+   framebuffer_create_info.pAttachments = &image_view;
+   framebuffer_create_info.width = paint_context_.swapchain_extent.width;
+   framebuffer_create_info.height = paint_context_.swapchain_extent.height;
+   framebuffer_create_info.layers = 1;
++  for (size_t i = 0; i < paint_context_.swapchain_images.size(); ++i) {
++    VkSemaphoreCreateInfo semaphore_create_info = {VK_STRUCTURE_TYPE_SEMAPHORE_CREATE_INFO};
++    VkSemaphore semaphore;
++    if (dfn.vkCreateSemaphore(device, &semaphore_create_info, nullptr, &semaphore) != VK_SUCCESS) {
++      REXLOG_ERROR("VulkanPresenter: Failed to create a presentation semaphore");
++      paint_context_.DestroySwapchainAndVulkanSurface();
++      return SurfacePaintConnectResult::kFailure;
++    }
++    paint_context_.swapchain_present_semaphores.push_back(semaphore);
++  }
+   for (VkImage image : paint_context_.swapchain_images) {
+     image_view_create_info.image = image;
+     if (dfn.vkCreateImageView(device, &image_view_create_info, nullptr, &image_view) !=
+@@ -1008,6 +1043,9 @@ VulkanPresenter::ConnectOrReconnectPaintingToSurfaceFromUIThread(Surface& new_su
+ 
+ void VulkanPresenter::DisconnectPaintingFromSurfaceFromUIThreadImpl() {
+   paint_context_.DestroySwapchainAndVulkanSurface();
++  if (hdr_) {
++    hdr_->Close();
++  }
+ }
+ 
+ bool VulkanPresenter::RefreshGuestOutputImpl(
+@@ -1074,8 +1112,8 @@ bool VulkanPresenter::RefreshGuestOutputImpl(
+ 
+ VkSwapchainKHR VulkanPresenter::PaintContext::CreateSwapchainForVulkanSurface(
+     const VulkanDevice* vulkan_device, VkSurfaceKHR surface, uint32_t width, uint32_t height,
+-    VkSwapchainKHR old_swapchain, uint32_t& present_queue_family_out, VkFormat& image_format_out,
+-    VkExtent2D& image_extent_out, bool& is_fifo_out, bool& ui_surface_unusable_out) {
++    VkSwapchainKHR old_swapchain, VulkanHdr& hdr, uint32_t& present_queue_family_out,
++    VkFormat& image_format_out, VkExtent2D& image_extent_out, bool& is_fifo_out, bool& ui_surface_unusable_out) {
+   ui_surface_unusable_out = false;
+ 
+   const VulkanInstance::Functions& ifn = vulkan_device->vulkan_instance()->functions();
+@@ -1256,6 +1294,9 @@ VkSwapchainKHR VulkanPresenter::PaintContext::CreateSwapchainForVulkanSurface(
+     }
+   }
+ 
++  const VkSurfaceFormatKHR normal_format = image_format;
++  const bool picked_hdr = hdr.Pick(physical_device, surface_formats, image_format);
++
+   // Get presentation modes.
+   std::vector<VkPresentModeKHR> present_modes;
+   VkResult present_modes_get_result;
+@@ -1298,7 +1339,9 @@ VkSwapchainKHR VulkanPresenter::PaintContext::CreateSwapchainForVulkanSurface(
+   swapchain_create_info.imageColorSpace = image_format.colorSpace;
+   swapchain_create_info.imageExtent = image_extent;
+   swapchain_create_info.imageArrayLayers = 1;
+-  swapchain_create_info.imageUsage = VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT;
++  swapchain_create_info.imageUsage =
++      VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT |
++      (surface_capabilities.supportedUsageFlags & VK_IMAGE_USAGE_TRANSFER_SRC_BIT);  // (tests)
+   uint32_t swapchain_queue_family_indices[2];
+   if (queue_family_index_graphics_compute != queue_family_index_present) {
+     // Using concurrent sharing mode to avoid an explicit ownership transfer
+@@ -1372,7 +1415,19 @@ VkSwapchainKHR VulkanPresenter::PaintContext::CreateSwapchainForVulkanSurface(
+   swapchain_create_info.clipped = VK_TRUE;
+   swapchain_create_info.oldSwapchain = old_swapchain;
+   VkSwapchainKHR swapchain;
+-  if (dfn.vkCreateSwapchainKHR(device, &swapchain_create_info, nullptr, &swapchain) != VK_SUCCESS) {
++  VkResult swapchain_create_result =
++      dfn.vkCreateSwapchainKHR(device, &swapchain_create_info, nullptr, &swapchain);
++  if (swapchain_create_result != VK_SUCCESS && picked_hdr) {
++    // The normal picture then. (The old swapchain is retired even by a failure. Should it be in the
++    // way still, the caller starts over with a new surface, and HDR is refused by then.)
++    hdr.Refuse("the graphics driver couldn't start it");
++    swapchain_create_info.imageFormat = normal_format.format;
++    swapchain_create_info.imageColorSpace = normal_format.colorSpace;
++    swapchain_create_info.oldSwapchain = VK_NULL_HANDLE;
++    swapchain_create_result =
++        dfn.vkCreateSwapchainKHR(device, &swapchain_create_info, nullptr, &swapchain);
++  }
++  if (swapchain_create_result != VK_SUCCESS) {
+     REXLOG_ERROR("VulkanPresenter: Failed to create a swapchain");
+     return VK_NULL_HANDLE;
+   }
+@@ -1403,6 +1458,18 @@ VkSwapchainKHR VulkanPresenter::PaintContext::PrepareForSwapchainRetirement() {
+   }
+   swapchain_framebuffers.clear();
+   swapchain_images.clear();
++  if (!swapchain_present_semaphores.empty()) {
++    // The last pictures may still be on their way to the screen.
++    {
++      const VulkanDevice::Queue::Acquisition queue_acquisition =
++          vulkan_device->AcquireQueue(present_queue_family, 0);
++      dfn.vkQueueWaitIdle(queue_acquisition.queue());
++    }
++    for (VkSemaphore semaphore : swapchain_present_semaphores) {
++      dfn.vkDestroySemaphore(device, semaphore, nullptr);
++    }
++    swapchain_present_semaphores.clear();
++  }
+   swapchain_extent.width = 0;
+   swapchain_extent.height = 0;
+   // The old swapchain must be destroyed externally.
+@@ -1455,7 +1522,8 @@ bool VulkanPresenter::GuestOutputImage::Initialize() {
+   image_create_info.samples = VK_SAMPLE_COUNT_1_BIT;
+   image_create_info.tiling = VK_IMAGE_TILING_OPTIMAL;
+   image_create_info.usage = VK_IMAGE_USAGE_TRANSFER_SRC_BIT | VK_IMAGE_USAGE_SAMPLED_BIT |
+-                            VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_STORAGE_BIT;
++                            VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_STORAGE_BIT |
++                            VK_IMAGE_USAGE_TRANSFER_DST_BIT;  // (the middle of a wide picture)
+   image_create_info.sharingMode = VK_SHARING_MODE_EXCLUSIVE;
+   image_create_info.queueFamilyIndexCount = 0;
+   image_create_info.pQueueFamilyIndices = nullptr;
+@@ -1495,6 +1563,11 @@ bool VulkanPresenter::GuestOutputImage::Initialize() {
+ }
+ 
+ Presenter::PaintResult VulkanPresenter::PaintAndPresentImpl(bool execute_ui_drawers) {
++  // HDR switched on or off, or offered now: the swapchain is to be made right for it.
++  const bool hdr = hdr_->IsOpen();
++  if (hdr_->Wanted(paint_context_.vulkan_surface) != hdr) {
++    return PaintResult::kNotPresentedConnectionOutdated;
++  }
+   // Begin the submission in place of the one not currently potentially used on
+   // the GPU.
+   uint64_t current_paint_submission_index =
+@@ -1591,6 +1664,10 @@ Presenter::PaintResult VulkanPresenter::PaintAndPresentImpl(bool execute_ui_draw
+     swapchain_render_pass_begin_info.pClearValues = &swapchain_image_clear_attachment.clearValue;
+     swapchain_image_clear_needed = false;
+   }
++  if (hdr) {
++    hdr_->BeginPicture(draw_command_buffer, swapchain_render_pass_begin_info);
++    swapchain_image_clear_needed = false;
++  }
+ 
+   bool swapchain_image_pass_begun = false;
+ 
+@@ -1915,6 +1992,28 @@ Presenter::PaintResult VulkanPresenter::PaintAndPresentImpl(bool execute_ui_draw
+           }
+ #endif
+ 
++          VkDescriptorSet shaded = VK_NULL_HANDLE;
++          if (is_final_effect) {
++            if (!shade_) {
++              shade_ = std::make_unique<VulkanShade>(vulkan_device_,
++                                                     guest_output_paint_image_descriptor_set_layout_);
++            }
++            const uint64_t completed =
++                paint_context_.submission_tracker.UpdateAndGetCompletedSubmission();
++            if (!i && GetGuestOutputPaintPipelineLayoutIndex(effect) ==
++                          kGuestOutputPaintPipelineLayoutIndexBilinear) {
++              shaded = shade_->Draw(draw_command_buffer, guest_output_image->image(),
++                                    guest_output_image->extent().width,
++                                    guest_output_image->extent().height, effect_rect_size.first,
++                                    effect_rect_size.second, current_paint_submission_index,
++                                    completed);
++            }
++            shade_->Upload(draw_command_buffer, paint_context_.swapchain_extent.width,
++                           paint_context_.swapchain_extent.height, guest_output_flow.output_x,
++                           guest_output_flow.output_y, effect_rect_size.first,
++                           effect_rect_size.second, current_paint_submission_index, completed);
++          }
++
+           int32_t effect_rect_x, effect_rect_y;
+           if (is_final_effect) {
+             effect_rect_x = guest_output_flow.output_x;
+@@ -1977,7 +2076,9 @@ Presenter::PaintResult VulkanPresenter::PaintAndPresentImpl(bool execute_ui_draw
+           dfn.vkCmdBindDescriptorSets(
+               draw_command_buffer, VK_PIPELINE_BIND_POINT_GRAPHICS,
+               guest_output_paint_pipeline_layout, 0, 1,
+-              &paint_context_.guest_output_descriptor_sets[effect_src_descriptor_set], 0, nullptr);
++              shaded ? &shaded
++                     : &paint_context_.guest_output_descriptor_sets[effect_src_descriptor_set],
++              0, nullptr);
+ 
+           GuestOutputPaintRectangleConstants effect_rect_constants;
+           float effect_x_to_ndc = 2.0f / guest_output_viewport.width;
+@@ -2063,6 +2164,9 @@ Presenter::PaintResult VulkanPresenter::PaintAndPresentImpl(bool execute_ui_draw
+                                         letterbox_clear_vulkan_rectangles);
+             }
+             swapchain_image_clear_needed = false;
++            shade_->Layer(draw_command_buffer, paint_context_.swapchain_render_pass,
++                          paint_context_.swapchain_extent.width,
++                          paint_context_.swapchain_extent.height, current_paint_submission_index);
+           } else {
+             // Still need the swapchain pass to be open for UI drawing.
+             dfn.vkCmdEndRenderPass(draw_command_buffer);
+@@ -2108,6 +2212,10 @@ Presenter::PaintResult VulkanPresenter::PaintAndPresentImpl(bool execute_ui_draw
+   }
+ 
+   if (execute_ui_drawers) {
++    if (hdr) {  // (its own layer: it isn't made brighter)
++      dfn.vkCmdEndRenderPass(draw_command_buffer);
++      hdr_->BeginMenu(draw_command_buffer);
++    }
+     // Draw the UI.
+     VulkanUIDrawContext ui_draw_context(
+         *this, paint_context_.swapchain_extent.width, paint_context_.swapchain_extent.height,
+@@ -2119,6 +2227,19 @@ Presenter::PaintResult VulkanPresenter::PaintAndPresentImpl(bool execute_ui_draw
+ 
+   dfn.vkCmdEndRenderPass(draw_command_buffer);
+ 
++  if (shade_) {  // (in HDR without the menu, as in d3d12)
++    shade_->Copy(draw_command_buffer,
++                 hdr ? hdr_->picture() : paint_context_.swapchain_images[swapchain_image_index],
++                 paint_context_.swapchain_render_pass_format, paint_context_.swapchain_extent.width,
++                 paint_context_.swapchain_extent.height, current_paint_submission_index,
++                 hdr ? VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL : VK_IMAGE_LAYOUT_PRESENT_SRC_KHR);
++  }
++  if (hdr) {
++    hdr_->Convert(draw_command_buffer, paint_context_.swapchain,
++                  paint_context_.swapchain_images[swapchain_image_index],
++                  paint_context_.swapchain_framebuffers[swapchain_image_index].framebuffer);
++  }
++
+   dfn.vkEndCommandBuffer(draw_command_buffer);
+ 
+   VkPipelineStageFlags acquire_semaphore_wait_stage = VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT;
+@@ -2140,7 +2261,7 @@ Presenter::PaintResult VulkanPresenter::PaintAndPresentImpl(bool execute_ui_draw
+     paint_context_.ui_setup_command_buffer_current_index = SIZE_MAX;
+   }
+   command_buffers[command_buffer_count++] = draw_command_buffer;
+-  VkSemaphore present_semaphore = paint_submission.present_semaphore();
++  VkSemaphore present_semaphore = paint_context_.swapchain_present_semaphores[swapchain_image_index];
+   VkSubmitInfo submit_info;
+   submit_info.sType = VK_STRUCTURE_TYPE_SUBMIT_INFO;
+   submit_info.pNext = nullptr;
+@@ -2208,6 +2329,14 @@ Presenter::PaintResult VulkanPresenter::PaintAndPresentImpl(bool execute_ui_draw
+         vulkan_device_->AcquireQueue(paint_context_.present_queue_family, 0);
+     present_result = dfn.vkQueuePresentKHR(queue_acquisition.queue(), &present_info);
+   }
++  if (shade_ && shade_->WantsPicture()) {
++    paint_context_.submission_tracker.AwaitAllSubmissionsCompletion();
++    shade_->TakePicture();
++  }
++  if (hdr && hdr_->WantsFile()) {
++    paint_context_.submission_tracker.AwaitAllSubmissionsCompletion();
++    hdr_->WriteFile();
++  }
+   switch (present_result) {
+     case VK_SUCCESS:
+       return PaintResult::kPresented;
+@@ -2249,7 +2378,9 @@ bool VulkanPresenter::InitializeSurfaceIndependent() {
+   guest_output_image_sampler_bindings[0].stageFlags = VK_SHADER_STAGE_FRAGMENT_BIT;
+   guest_output_image_sampler_bindings[0].pImmutableSamplers = nullptr;
+   const VkSampler sampler_linear_clamp =
+-      ui_samplers_->samplers()[UISamplers::kSamplerIndexLinearClampToEdge];
++      ui_samplers_->samplers()[REXCVAR_QUERY(bool, present_point_filter)  // [MSXX] as in Direct3D 12
++                                   ? UISamplers::kSamplerIndexNearestClampToEdge
++                                   : UISamplers::kSamplerIndexLinearClampToEdge];
+   guest_output_image_sampler_bindings[1].binding = 1;
+   guest_output_image_sampler_bindings[1].descriptorType = VK_DESCRIPTOR_TYPE_SAMPLER;
+   guest_output_image_sampler_bindings[1].descriptorCount = 1;
+diff --git a/src/ui/window_gtk.cpp b/src/ui/window_gtk.cpp
+index f729067..b74b72b 100644
+--- a/src/ui/window_gtk.cpp
++++ b/src/ui/window_gtk.cpp
+@@ -10,6 +10,7 @@
+  */
+ 
+ #include <algorithm>
++#include <atomic>
+ #include <string>
+ 
+ #include <rex/assert.h>
+@@ -329,6 +330,7 @@ GTKWindow::~GTKWindow() {
+   }
+ }
+ 
++static void NoteScreen();  // (below)
+ bool GTKWindow::OpenImpl() {
+   window_ = gtk_window_new(GTK_WINDOW_TOPLEVEL);
+ 
+@@ -371,6 +373,7 @@ bool GTKWindow::OpenImpl() {
+   g_signal_connect(G_OBJECT(drawing_area_), "draw", G_CALLBACK(DrawHandler),
+                    reinterpret_cast<gpointer>(this));
+ 
++  NoteScreen();
+   // Finally show all the widgets in the window, including the main menu.
+   gtk_widget_show_all(window_);
+ 
+@@ -706,8 +709,39 @@ bool GTKWindow::HandleMouse(GdkEvent* event, WindowDestructionReceiver& destruct
+   return e.is_handled();
+ }
+ 
++// Which keys are held, by their Windows numbers: what the game's own files ask for (xx/linux/windows.h)
++static std::atomic<bool> g_keys_held[256];
++bool KeyHeld(int windows_key) { return windows_key > 0 && windows_key < 256 && g_keys_held[windows_key]; }
++// The screen's size in its own pixels, for anybody on any thread
++static std::atomic<int> g_screen_width{1280}, g_screen_height{800};
++static void NoteScreen() {
++  GdkDisplay* display = gdk_display_get_default();
++  GdkMonitor* monitor = display ? gdk_display_get_primary_monitor(display) : nullptr;
++  if (!monitor && display) monitor = gdk_display_get_monitor(display, 0);
++  if (!monitor) return;
++  GdkRectangle place;
++  gdk_monitor_get_geometry(monitor, &place);
++  const int scale = gdk_monitor_get_scale_factor(monitor);
++  if (place.width > 0 && place.height > 0) g_screen_width = place.width * scale, g_screen_height = place.height * scale;
++}
++int ScreenSize(bool height) {
++  static const bool once = (NoteScreen(), true);  // (first asked for on the window's own thread, before there is a window)
++  (void)once;
++  return height ? g_screen_height : g_screen_width;
++}
++static void NoteKey(const GdkEventKey* event) {
++  // (as if Shift weren't held: "1", not "!")
++  guint keyval = event->keyval;
++  gdk_keymap_translate_keyboard_state(gdk_keymap_get_for_display(gdk_display_get_default()), event->hardware_keycode,
++                                      GdkModifierType(event->state & GDK_MOD2_MASK), event->group, &keyval, nullptr, nullptr, nullptr);
++  if (const uint16_t key = uint16_t(TranslateGdkKeyvalToVirtualKey(keyval)); key && key < 256) {
++    g_keys_held[key] = event->type == GDK_KEY_PRESS;
++  }
++}
++
+ bool GTKWindow::HandleKeyboard(GdkEventKey* event,
+                                WindowDestructionReceiver& destruction_receiver) {
++  NoteKey(event);
+   unsigned int modifiers = event->state;
+   bool shift_pressed = modifiers & GDK_SHIFT_MASK;
+   bool ctrl_pressed = modifiers & GDK_CONTROL_MASK;
+@@ -768,6 +802,9 @@ gboolean GTKWindow::WindowEventHandler(GdkEvent* event) {
+ 
+     case GDK_FOCUS_CHANGE: {
+       auto focus_event = reinterpret_cast<const GdkEventFocus*>(event);
++      if (!focus_event->in) {
++        for (auto& held : g_keys_held) held = false;
++      }
+       WindowDestructionReceiver destruction_receiver(this);
+       OnFocusUpdate(bool(focus_event->in), destruction_receiver);
+       if (destruction_receiver.IsWindowDestroyedOrClosed()) {
+diff --git a/src/ui/window_win.cpp b/src/ui/window_win.cpp
+index fcb4ed2..660e35a 100644
+--- a/src/ui/window_win.cpp
++++ b/src/ui/window_win.cpp
+@@ -316,7 +316,7 @@ bool Win32Window::OpenImpl() {
+   }
+ 
+   // Finally show the window.
+-  ShowWindow(hwnd_, SW_SHOWNORMAL);
++  ShowWindow(hwnd_, GetEnvironmentVariableW(L"MSXX_HIDDEN", nullptr, 0) ? SW_HIDE : SW_SHOWNORMAL);
+ 
+   // Report the initial actual state after opening, messages for which might
+   // have missed if they were processed during CreateWindowExW when the HWND was
+@@ -624,6 +624,13 @@ std::unique_ptr<Surface> Win32Window::CreateSurfaceImpl(Surface::TypeFlags allow
+ }
+ 
+ void Win32Window::RequestPaintImpl() {
++  // (tests: a hidden window is never asked to paint by the system)
++  static const bool hidden = GetEnvironmentVariableW(L"MSXX_HIDDEN", nullptr, 0) != 0;
++  if (hidden) {
++    MSG waiting;
++    if (!PeekMessageW(&waiting, hwnd_, WM_PAINT, WM_PAINT, PM_NOREMOVE | PM_QS_POSTMESSAGE)) PostMessageW(hwnd_, WM_PAINT, 0, 0);
++    return;
++  }
+   InvalidateRect(hwnd_, nullptr, FALSE);
+ }
+ 
+@@ -778,7 +785,8 @@ void Win32Window::ApplyFullscreenEntry(WindowDestructionReceiver& destruction_re
+   SetWindowPos(hwnd_, HWND_TOP, monitor_info.rcMonitor.left, monitor_info.rcMonitor.top,
+                monitor_info.rcMonitor.right - monitor_info.rcMonitor.left,
+                monitor_info.rcMonitor.bottom - monitor_info.rcMonitor.top,
+-               SWP_NOOWNERZORDER | SWP_FRAMECHANGED);
++               SWP_NOOWNERZORDER | SWP_FRAMECHANGED |
++                   (GetEnvironmentVariableW(L"MSXX_HIDDEN", nullptr, 0) ? SWP_NOACTIVATE | SWP_NOZORDER : 0));
+   if (destruction_receiver.IsWindowDestroyedOrClosed()) {
+     if (!destruction_receiver.IsWindowDestroyed()) {
+       EndBatchedSizeUpdate(destruction_receiver);
+diff --git a/src/ui/windowed_app_context_win.cpp b/src/ui/windowed_app_context_win.cpp
+index d18820d..66e3be0 100644
+--- a/src/ui/windowed_app_context_win.cpp
++++ b/src/ui/windowed_app_context_win.cpp
+@@ -40,23 +40,23 @@ bool Win32WindowedAppContext::Initialize() {
+     per_monitor_dpi_v1_api_available_ = true;
+     per_monitor_dpi_v1_api_available_ &=
+         (*reinterpret_cast<void**>(&per_monitor_dpi_v1_api_.get_dpi_for_monitor) =
+-             GetProcAddress(shcore_module_, "GetDpiForMonitor")) != nullptr;
++             reinterpret_cast<void*>(GetProcAddress(shcore_module_, "GetDpiForMonitor"))) != nullptr;
+   }
+   user32_module_ = LoadLibraryW(L"user32.dll");
+   if (user32_module_) {
+     per_monitor_dpi_v2_api_available_ = true;
+     per_monitor_dpi_v2_api_available_ &=
+         (*reinterpret_cast<void**>(&per_monitor_dpi_v2_api_.adjust_window_rect_ex_for_dpi) =
+-             GetProcAddress(user32_module_, "AdjustWindowRectExForDpi")) != nullptr;
++             reinterpret_cast<void*>(GetProcAddress(user32_module_, "AdjustWindowRectExForDpi"))) != nullptr;
+     per_monitor_dpi_v2_api_available_ &=
+         (*reinterpret_cast<void**>(&per_monitor_dpi_v2_api_.enable_non_client_dpi_scaling) =
+-             GetProcAddress(user32_module_, "EnableNonClientDpiScaling")) != nullptr;
++             reinterpret_cast<void*>(GetProcAddress(user32_module_, "EnableNonClientDpiScaling"))) != nullptr;
+     per_monitor_dpi_v2_api_available_ &=
+         (*reinterpret_cast<void**>(&per_monitor_dpi_v2_api_.get_dpi_for_system) =
+-             GetProcAddress(user32_module_, "GetDpiForSystem")) != nullptr;
++             reinterpret_cast<void*>(GetProcAddress(user32_module_, "GetDpiForSystem"))) != nullptr;
+     per_monitor_dpi_v2_api_available_ &=
+         (*reinterpret_cast<void**>(&per_monitor_dpi_v2_api_.get_dpi_for_window) =
+-             GetProcAddress(user32_module_, "GetDpiForWindow")) != nullptr;
++             reinterpret_cast<void*>(GetProcAddress(user32_module_, "GetDpiForWindow"))) != nullptr;
+   }
+ 
+   // Create the message-only window for executing pending functions - using a
+diff --git a/src/ui/windowed_app_main_posix.cpp b/src/ui/windowed_app_main_posix.cpp
+index ebabe7f..c69523b 100644
+--- a/src/ui/windowed_app_main_posix.cpp
++++ b/src/ui/windowed_app_main_posix.cpp
+@@ -16,6 +16,7 @@
+ #include <string>
+ #include <vector>
+ 
++#include <rex/crash_posix.h>
+ #include <rex/cvar.h>
+ #include <rex/logging.h>
+ #include <rex/ui/windowed_app.h>
+@@ -24,6 +25,7 @@
+ #include <gtk/gtk.h>
+ 
+ extern "C" int main(int argc_pre_gtk, char** argv_pre_gtk) {
++  rex::InstallCrashReport();
+   // Before touching anything GTK+, make sure that when running on Wayland,
+   // we'll still get an X11 (Xwayland) window
+   setenv("GDK_BACKEND", "x11", 1);
+diff --git a/thirdparty/CMakeLists.txt b/thirdparty/CMakeLists.txt
+index b5641c4..0c6e7ce 100644
+--- a/thirdparty/CMakeLists.txt
++++ b/thirdparty/CMakeLists.txt
+@@ -113,7 +113,7 @@ target_compile_options(aes128 PRIVATE -w)
+ 
+ # libmspack - LZX decompression (only lzxd.c needed for XEX decompression)
+ # Uses cabextract version which has all needed headers in one place
+-set(MSPACK_DIR "${CMAKE_CURRENT_SOURCE_DIR}/libmspack/cabextract/mspack")
++set(MSPACK_DIR "${CMAKE_CURRENT_SOURCE_DIR}/libmspack/libmspack/mspack")
+ add_library(mspack STATIC
+     ${MSPACK_DIR}/lzxd.c
+ )
+@@ -257,7 +257,7 @@ set(SDL_METAL OFF CACHE BOOL "" FORCE)
+ 
+ # Disable dummy drivers
+ set(SDL_DISKAUDIO OFF CACHE BOOL "" FORCE)
+-set(SDL_DUMMYAUDIO OFF CACHE BOOL "" FORCE)
++set(SDL_DUMMYAUDIO ON CACHE BOOL "" FORCE)
+ set(SDL_DUMMYVIDEO OFF CACHE BOOL "" FORCE)
+ 
+ # Linux audio backends
+@@ -409,6 +409,7 @@ configure_file(
+   COPYONLY
+ )
+ set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${FFMPEG_WMAPRO_PATCH}")
++if(EXISTS "${FFMPEG_WMAPRO_PATCH}")
+ find_program(GIT_EXECUTABLE git REQUIRED)
+ execute_process(
+   COMMAND "${GIT_EXECUTABLE}" rev-parse --show-toplevel
+@@ -455,6 +456,9 @@ if(FFMPEG_WMAPRO_PATCH_MARKER EQUAL -1)
+   )
+ endif()
+ unset(FFMPEG_WMAPRO_PATCHED_CONTENT)
++else()
++  message(WARNING "ffmpeg-overlay/wmaprodec-xma-loop.patch is not in the repository: building the stock XMA decoder (no sample trimming at loop/end)")
++endif()
+ 
+ # Common defines for both libraries
+ set(FFMPEG_COMMON_DEFINES

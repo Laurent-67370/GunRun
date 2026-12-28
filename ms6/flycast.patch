@@ -1,0 +1,4538 @@
+Flycast as in https://github.com/PocketLucho/Dolphin-Blue---Recomp, commit 9ec0ce0d741c56e56ac78ad9bc1a3dabe9c4dafd; xbyak (a submodule there) is unpacked in core/deps/xbyak
+
+ CMakeLists.txt                     |   19 +-
+ core/build.h                       |    4 +
+ core/chd.h                         |   60 +-
+ core/game_config.h                 |   24 +-
+ core/hw/naomi/awcartridge.h        |    1 +
+ core/hw/naomi/naomi_cart.cpp       |    4 +-
+ core/hw/pvr/spg.cpp                |   11 +-
+ core/hw/pvr/ta_vtx.cpp             |  504 ++++++++++++
+ core/hw/sh4/aot/aot_boot.cpp       |   12 +-
+ core/hw/sh4/aot/aot_dll_api.h      |    6 +-
+ core/hw/sh4/aot/aot_executor.cpp   |   70 +-
+ core/hw/sh4/dyna/driver.cpp        |   19 +
+ core/hw/sh4/modules/tmu.cpp        |    4 +-
+ core/imgread/chd.cpp               |  310 +------
+ core/input/dreampotato.cpp         |  236 +-----
+ core/network/dcnet.cpp             |  822 +------------------
+ core/network/picoppp.cpp           | 1551 +-----------------------------------
+ core/oslib/i18n.cpp                |  272 +------
+ core/rend/gles/gles.cpp            |   30 +
+ core/rend/transform_matrix.cpp     |    9 +-
+ core/ui/gui.cpp                    |    9 +
+ core/ui/vnba/vnba_menu_flycast.cpp |   27 +
+ shell/libretro/libretro.cpp        |   11 +
+ shell/libretro/link.T              |    2 +-
+ vnba/builder/Makefile              |    4 +-
+ vnba/tools/mingw-toolchain.cmake   |    6 +-
+ 26 files changed, 793 insertions(+), 3234 deletions(-)
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+index 187d6eb..f4ffc91 100644
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -597,7 +597,17 @@ if(NOT WITH_SYSTEM_ZLIB)
+ 	set(ZLIB_INCLUDE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/${ZLIB_RELATIVE_PATH}" "${CMAKE_CURRENT_BINARY_DIR}/${ZLIB_RELATIVE_PATH}")
+ endif()
+ 
+-if(PKG_CONFIG_FOUND AND USE_HOST_LIBCHDR)
++option(MS6_MINIMAL "Build without libchdr, zstd, xbyak (no dynarec)" OFF)
++if(MS6_MINIMAL)
++	target_link_options(${PROJECT_NAME} PRIVATE "-Wl,-Map=core.map")
++	target_compile_definitions(${PROJECT_NAME} PRIVATE TARGET_NO_AREC)
++	# xbyak: only for the sound DSP code generator, as the reference does
++	add_subdirectory(core/deps/xbyak EXCLUDE_FROM_ALL)
++	target_link_libraries(${PROJECT_NAME} PRIVATE xbyak::xbyak)
++	target_compile_definitions(${PROJECT_NAME} PRIVATE MS6_DSPREC)
++	target_link_libraries(${PROJECT_NAME} PRIVATE ${ZLIB_LIBRARY})
++	target_include_directories(${PROJECT_NAME} PRIVATE ${ZLIB_INCLUDE_DIR} core/deps/libretro-common/include)
++elseif(PKG_CONFIG_FOUND AND USE_HOST_LIBCHDR)
+ 	pkg_check_modules(LIBCHDR IMPORTED_TARGET libchdr)
+ 	target_link_libraries(${PROJECT_NAME} PRIVATE PkgConfig::LIBCHDR)
+ else()
+@@ -826,6 +836,7 @@ if(NOT LIBRETRO AND NOT NINTENDO_SWITCH)
+ 	endif()
+ endif()
+ 
++if(NOT MS6_MINIMAL)
+ set(TINYGETTEXT_WO_ICONV ON)
+ add_subdirectory(core/deps/tinygettext EXCLUDE_FROM_ALL)
+ if(MSVC)
+@@ -838,6 +849,8 @@ endif()
+ target_include_directories(${PROJECT_NAME} PRIVATE core/deps/tinygettext/include)
+ target_link_libraries(${PROJECT_NAME} PRIVATE tinygettext::tinygettext)
+ 
++endif()
++
+ target_include_directories(${PROJECT_NAME} PRIVATE core/deps/picotcp/include core/deps/picotcp/modules)
+ target_sources(${PROJECT_NAME} PRIVATE
+ 		core/deps/picotcp/include/arch/pico_arm9.h
+@@ -1205,7 +1218,7 @@ if("arm64" IN_LIST ARCHITECTURE)
+ 		core/deps/vixl/utils-vixl.h)
+ 	target_sources(${PROJECT_NAME} PRIVATE core/rec-ARM64/rec_arm64.cpp core/rec-ARM64/arm64_regalloc.h)
+ endif()
+-if("x86" IN_LIST ARCHITECTURE OR "x86_64" IN_LIST ARCHITECTURE)
++if(NOT MS6_MINIMAL AND ("x86" IN_LIST ARCHITECTURE OR "x86_64" IN_LIST ARCHITECTURE))
+ 	add_subdirectory(core/deps/xbyak EXCLUDE_FROM_ALL)
+ 	target_link_libraries(${PROJECT_NAME} PRIVATE xbyak::xbyak)
+ 	if(CMAKE_SIZEOF_VOID_P EQUAL 4)
+@@ -1591,5 +1604,5 @@ option(VNBA_PRODUCT "Build the Dolphin Blue Recompiled product (standalone only)
+ if(VNBA_PRODUCT AND NOT LIBRETRO)
+ 	target_compile_definitions(${PROJECT_NAME} PRIVATE VNBA_PRODUCT)
+ 	target_sources(${PROJECT_NAME} PRIVATE core/vnba_product.cpp)
+-	set_target_properties(${PROJECT_NAME} PROPERTIES OUTPUT_NAME "DolphinBlue-Recompiled")
++	set_target_properties(${PROJECT_NAME} PROPERTIES OUTPUT_NAME "MetalSlug6-Recomp")
+ endif()
+diff --git a/core/build.h b/core/build.h
+index 6ea5355..1c8eefa 100755
+--- a/core/build.h
++++ b/core/build.h
+@@ -56,8 +56,12 @@
+ #if defined(TARGET_NO_AREC)
+ #define FEAT_SHREC DYNAREC_JIT
+ #define FEAT_AREC DYNAREC_NONE
++#ifdef MS6_DSPREC
++#define FEAT_DSPREC DYNAREC_JIT
++#else
+ #define FEAT_DSPREC DYNAREC_NONE
+ #endif
++#endif
+ 
+ #ifdef __SWITCH__
+ #define FEAT_NO_RWX_PAGES
+diff --git a/core/chd.h b/core/chd.h
+index a08ab5d..e0c1bbd 100644
+--- a/core/chd.h
++++ b/core/chd.h
+@@ -1,54 +1,6 @@
+-#pragma once
+-
+-#include <utility>
+-
+-#include <libchdr/chd.h>
+-
+-#include "oslib/storage.h"
+-
+-namespace CHD
+-{
+-	namespace Callbacks
+-	{
+-		// Moved out here to avoid being duplicated by the template.
+-		inline uint64_t fsize(struct chd_core_file *core_file)
+-		{
+-			auto file = static_cast<hostfs::File*>(core_file->argp);
+-			return file->size();
+-		}
+-
+-		inline size_t fread(void* buffer, size_t size, size_t count, struct chd_core_file *core_file)
+-		{
+-			auto file = static_cast<hostfs::File*>(core_file->argp);
+-			return file->read(buffer, size, count);
+-		}
+-
+-		inline int fclose(struct chd_core_file *core_file)
+-		{
+-			auto file = static_cast<hostfs::File*>(core_file->argp);
+-			delete file;
+-			delete core_file;
+-			return 0;
+-		}
+-
+-		inline int fseek(struct chd_core_file *core_file, int64_t offset, int whence)
+-		{
+-			auto file = static_cast<hostfs::File*>(core_file->argp);
+-			return file->seek(offset, whence);
+-		}
+-	}
+-}
+-
+-template<typename... Ts>
+-inline auto chd_open_file(hostfs::File *file, Ts &&...args)
+-{
+-	auto core_file = new struct chd_core_file();
+-
+-	core_file->argp = file;
+-	core_file->fsize = CHD::Callbacks::fsize;
+-	core_file->fread = CHD::Callbacks::fread;
+-	core_file->fclose = CHD::Callbacks::fclose;
+-	core_file->fseek = CHD::Callbacks::fseek;
+-
+-	return chd_open_core_file(core_file, std::forward<Ts>(args)...);
+-}
++#pragma once
++// MS6: libchdr is not available; opening a CHD always fails (not used by Atomiswave).
++#include <libchdr/chd.h>
++#include "oslib/storage.h"
++template<typename... Ts>
++inline chd_error chd_open_file(hostfs::File *file, Ts &&...args) { delete file; return CHDERR_UNSUPPORTED_FORMAT; }
+diff --git a/core/game_config.h b/core/game_config.h
+index 3efc813..f158a4c 100644
+--- a/core/game_config.h
++++ b/core/game_config.h
+@@ -3,13 +3,13 @@
+ #pragma once
+ 
+ // ---- Product ----
+-#define GAME_WINDOW_TITLE   "DOLPHIN BLUE - RECOMP"
+-#define GAME_PRODUCT_NAME   "Dolphin Blue Recompiled"
+-#define GAME_SHORT_NAME     "Dolphin Blue"
+-#define GAME_ROM_ZIP        "dolphin.zip"	// MAME romset name
++#define GAME_WINDOW_TITLE   "METAL SLUG 6 - RECOMP"
++#define GAME_PRODUCT_NAME   "Metal Slug 6 Recompiled"
++#define GAME_SHORT_NAME     "Metal Slug 6"
++#define GAME_ROM_ZIP        "mslug6.zip"	// MAME romset name
+ #define GAME_BIOS_ZIP       "awbios.zip"	// Atomiswave BIOS (first start only)
+-#define GAME_BOOT_SNAPSHOT  "dblue_boot.state"
+-#define GAME_CONFIG_SECTION "dblue"
++#define GAME_BOOT_SNAPSHOT  "ms6_boot.state"
++#define GAME_CONFIG_SECTION "ms6"
+ 
+ // ---- Atomiswave board ----
+ // Main RAM is 16 MB (NAOMI: 32 MB), sound RAM 8 MB, BIOS 128 KB of flash: the lower 64 KB hold the
+@@ -22,7 +22,7 @@
+ // to 0xAC010000. The program never runs BIOS code after that point.
+ #define GAME_ENTRY          0x0C010000u
+ #define GAME_PROG_START     0x0C010000u
+-#define GAME_PROG_END       0x0C370000u
++#define GAME_PROG_END       0x0C35A620u
+ 
+ // FPSCR the game runs with (PR=0, SZ=0, RM=0 round to nearest, DN=1). Virtua NBA used RM=1.
+ // The static generator decodes every block with this value and with SZ=1 (64-bit fmov).
+@@ -32,3 +32,13 @@
+ // (0xAC010000). Virtua NBA ran from P0 (0x0C......). Blocks are keyed by their full address, so
+ // the generator emits code for the segment that is actually executed.
+ #define GAME_CODE_SEGMENT   0x80000000u
++
++// ---- Idle wait ----
++// The game waits for the next frame in a four-block loop at 0x8C05B3A4 (blocks 8C05B3A4, 8C05B3D0,
++// 8C05B3D6, 8C05B68E; 10+4+1+1 = 16 cycles; it only reads a counter and a flag). Over 90% of all
++// block runs in Mission 1 are this loop. Memory cannot change before the end of the timeslice, so
++// once one whole turn has run, the remaining whole turns of the slice are charged without running
++// them: same registers, same cycle counter, same events.
++#define GAME_IDLE_HEAD      0x8C05B3A4u
++#define GAME_IDLE_HEAD_HASH 0x7FDCDEE4u
++#define GAME_IDLE_CYCLES    16
+diff --git a/core/hw/naomi/awcartridge.h b/core/hw/naomi/awcartridge.h
+index 8c07c8f..1a11589 100644
+--- a/core/hw/naomi/awcartridge.h
++++ b/core/hw/naomi/awcartridge.h
+@@ -33,6 +33,7 @@ private:
+ 	u16 decrypt16(u32 address);
+ 	void recalc_dma_offset(int mode);
+ public:
++	u16 romWord(u32 byteAddress) { return decrypt16(byteAddress / 2); }
+ 	u32 vnbaDmaOffset() const override { return dma_offset; }
+ private:
+ 
+diff --git a/core/hw/naomi/naomi_cart.cpp b/core/hw/naomi/naomi_cart.cpp
+index a05157a..61ab88e 100644
+--- a/core/hw/naomi/naomi_cart.cpp
++++ b/core/hw/naomi/naomi_cart.cpp
+@@ -247,8 +247,8 @@ static void loadMameRom(const std::string& path, const std::string& fileName, Lo
+ 			throw NaomiCartException(strprintf(T("Cannot open %s"), fileName.c_str()));
+ 	}
+ 
+-	// Load the BIOS
+-	naomi_cart_LoadBios(fileName.c_str());
++	// Load the BIOS (MS6: full path, so a BIOS inside the game zip is found from any folder)
++	naomi_cart_LoadBios(path.c_str());
+ 
+ 	// Now load the cartridge data
+ 	try {
+diff --git a/core/hw/pvr/spg.cpp b/core/hw/pvr/spg.cpp
+index bd27b9c..58591f5 100755
+--- a/core/hw/pvr/spg.cpp
++++ b/core/hw/pvr/spg.cpp
+@@ -8,7 +8,7 @@
+ #include "hw/pvr/Renderer_if.h"
+ #include "stdclass.h"
+ #include <array>
+-
++#include "../ms6/core/ms6_show.h"
+ #ifdef TEST_AUTOMATION
+ #include "input/gamepad_device.h"
+ #endif
+@@ -290,8 +290,13 @@ void spg_Reset(bool hard)
+ 	lightgun_hpos = 0;
+ }
+ 
++u32 ms6_wide_extra_ta_bytes();
++
++// Tests: how long the graphics chip takes to draw, in percent of the emulator's estimate
++extern "C" { MS6_SHOW int ms6_render_part = 100; }
+ void scheduleRenderDone(TA_context *cntx)
+ {
++	const int extra = (int)ms6_wide_extra_ta_bytes();
+ 	int cycles = 4096;
+ 	if (cntx != nullptr)
+ 	{
+@@ -303,9 +308,11 @@ void scheduleRenderDone(TA_context *cntx)
+ 			int size = 0;
+ 			for (TA_context *c = cntx; c != nullptr; c = c->nextContext)
+ 				size += c->tad.thd_data - c->tad.thd_root;
+-			cycles = std::min(450000 + size * 100, 1500000);
++			cycles = std::min(450000 + std::max(size - extra, 0) * 100, 1500000);
+ 		}
+ 	}
++	if (ms6_render_part != 100)
++		cycles = cycles / 100 * ms6_render_part;
+ 	sh4_sched_request(render_end_schid, cycles);
+ }
+ 
+diff --git a/core/hw/pvr/ta_vtx.cpp b/core/hw/pvr/ta_vtx.cpp
+index e47eb0e..da11d99 100644
+--- a/core/hw/pvr/ta_vtx.cpp
++++ b/core/hw/pvr/ta_vtx.cpp
+@@ -9,11 +9,14 @@
+ #include "pvr_mem.h"
+ #include "Renderer_if.h"
+ #include "cfg/option.h"
++#include "../ms6/core/ms6_menu.h"
+ 
+ #include <algorithm>
+ #include <utility>
+ 
+ #include <cmath>
++#include <cstring>
++#include "../ms6/core/ms6_show.h"
+ float vnba_sprite_squeeze = 1.f;
+ float vnba_sprite_keep_z = 0.f;
+ bool vnba_sprite_fill_edges = true;
+@@ -1029,6 +1032,25 @@ private:
+ 		}
+ 		const bool full = minx <= 1.f && maxx >= 639.f && minx >= -1.f && maxx <= 641.f;
+ 		const bool flat = maxz - minz <= std::fabs(maxz) * 1e-4f;
++		// MS6 survey: MS6_TA_DUMP="f1,f2" prints every primitive of those frames
++		// MS6 survey: the host sets MS6_TA_NOW=1 for the frames to print
++		char now[4];
++		if (GetEnvironmentVariableA("MS6_TA_NOW", now, sizeof(now)) == 1 && now[0] == '1')
++		{
++						{
++				float u0 = v[0].u, u1 = v[0].u, v0 = v[0].v, v1 = v[0].v;
++				for (u32 i = 1; i < count; i++)
++				{
++					u0 = std::min(u0, v[i].u); u1 = std::max(u1, v[i].u);
++					v0 = std::min(v0, v[i].v); v1 = std::max(v1, v[i].v);
++				}
++				const bool tx = CurrentPP->pcw.Texture;
++				printf("TA f=%u list=%d %s n=%u x=%.1f..%.1f y=%.1f..%.1f z=%g tex=%d %dx%d fmt=%d addr=%06x uv=%.3f..%.3f,%.3f..%.3f\n",
++						(unsigned)FrameCount, (int)CurrentList, sprite ? "sprite" : "strip", count, minx, maxx, miny, maxy, maxz, tx ? 1 : 0,
++						tx ? 8 << CurrentPP->tsp.TexU : 0, tx ? 8 << CurrentPP->tsp.TexV : 0, tx ? (int)CurrentPP->tcw.PixelFmt : -1,
++						tx ? (unsigned)(CurrentPP->tcw.TexAddr << 3) : 0, u0, u1, v0, v1);
++			}
++		}
+ 		if (vnbaWideDebug() && maxx - minx >= 500.f)
+ 			printf("WIDE %s n=%u x %.1f..%.1f y %.1f..%.1f z %g..%g list %d%s\n", sprite ? "sprite" : "strip", count,
+ 					minx, maxx, miny, maxy, minz, maxz, (int)CurrentList, full && flat ? " -> widen" : "");
+@@ -1331,6 +1353,484 @@ void setTileClipping(rend_context& ctx)
+ 	ctx.tileClip.size.y = ymax - ctx.tileClip.origin.y;
+ }
+ 
++// MS6 widescreen: 2D screens (logos, title, select, ranking) lay a 640 wide picture out of 256 wide quads at
++// x 0, 256, 512. Continue it to both sides: an edge of one colour is carried on, anything else is mirrored.
++// Missions never match: their tiles always have a neighbour (or a mirrored one) ending at x=0.
++static bool ms6EdgeFlat(const PolyParam& pp, int col, float v0, float v1)
++{
++	if (!pp.tcw.VQ_Comp || pp.tcw.MipMapped || pp.tcw.ScanOrder || pp.tsp.TexU != 5 || pp.tsp.TexV != 5)
++		return false;
++	const u32 addr = pp.tcw.TexAddr << 3;
++	int lo[3] = { 99, 99, 99 }, hi[3] = { -1, -1, -1 };
++	const int y0 = std::max(0, (int)(v0 * 256.f + 0.5f)), y1 = std::min(256, (int)(v1 * 256.f + 0.5f));
++	for (int y = y0; y < y1; y++)
++	{
++		u32 idx = 0;
++		for (int b = 0; b < 7; b++)
++			idx |= (((y >> 1) >> b) & 1) << (2 * b) | (((col >> 1) >> b) & 1) << (2 * b + 1);
++		const u8 code = vram[(addr + 2048 + idx) & VRAM_MASK];
++		const u32 t = (addr + code * 8 + ((y & 1) | (col & 1) << 1) * 2) & VRAM_MASK;
++		const int c = vram[t] | vram[t + 1] << 8;
++		const int k[3] = { c >> 11, (c >> 6) & 31, c & 31 };
++		for (int i = 0; i < 3; i++)
++		{
++			lo[i] = std::min(lo[i], k[i]);
++			hi[i] = std::max(hi[i], k[i]);
++		}
++	}
++	return hi[0] - lo[0] <= 1 && hi[1] - lo[1] <= 1 && hi[2] - lo[2] <= 1;
++}
++
++// Scene changes wipe the screen with 40x30 cells of 16x16 at depth 1: repeat the outer columns over the sides
++static void ms6ExtendWipe(rend_context& ctx, u32 from)
++{
++	auto& tr = ctx.global_param_tr;
++	std::vector<u32> side[2];
++	const u32 count = (u32)tr.size();
++	for (u32 i = from; i < count; i++)
++	{
++		const PolyParam& pp = tr[i];
++		if (pp.count != 4 || !pp.pcw.Texture)
++			continue;
++		const Vertex *v = &ctx.verts[pp.first];
++		if (std::fabs(v[0].z - 1.f) > 1e-4f)
++			continue;
++		float x0 = v[0].x, x1 = x0, y0 = v[0].y, y1 = y0;
++		for (int k = 1; k < 4; k++)
++		{
++			x0 = std::min(x0, v[k].x); x1 = std::max(x1, v[k].x);
++			y0 = std::min(y0, v[k].y); y1 = std::max(y1, v[k].y);
++		}
++		if (std::fabs(x1 - x0 - 16.f) > 0.1f || std::fabs(y1 - y0 - 16.f) > 0.1f)
++			continue;
++		if (std::fabs(x0) < 0.1f)
++			side[0].push_back(i);
++		else if (std::fabs(x0 - 624.f) < 0.1f)
++			side[1].push_back(i);
++	}
++	for (int s = 0; s < 2; s++)
++		if (side[s].size() >= 28 && side[s].size() <= 32)	// a whole column: never text
++			for (u32 i : side[s])
++				for (int n = 1; n <= 7; n++)
++				{
++					PolyParam add = tr[i];
++					const u32 first = (u32)ctx.verts.size();
++					ctx.verts.resize(first + 4);
++					for (int k = 0; k < 4; k++)
++					{
++						ctx.verts[first + k] = ctx.verts[add.first + k];
++						ctx.verts[first + k].x += s == 0 ? -16.f * n : 16.f * n;
++					}
++					add.first = first;
++					tr.push_back(add);
++				}
++}
++
++// checks only (MS6_LISTLOG=n): every n-th picture, what is drawn over the first and last 16 rows, by list, in drawing order
++static void ms6ListLog(rend_context& ctx)
++{
++	static const int every = getenv("MS6_LISTLOG") ? atoi(getenv("MS6_LISTLOG")) : 0; static int n;
++	if (!every || ++n % every) return;
++	fprintf(stderr, "LIST %d clip %d %d %d %d tiles %d %d %d %d\n", n, ctx.fbClip.origin.x, ctx.fbClip.origin.y, ctx.fbClip.size.x, ctx.fbClip.size.y, ctx.tileClip.origin.x, ctx.tileClip.origin.y, ctx.tileClip.size.x, ctx.tileClip.size.y);
++	int l = 0;
++	for (auto *g : { &ctx.global_param_op, &ctx.global_param_pt, &ctx.global_param_tr }) {
++		for (size_t i = 0; i < g->size(); i++) {
++			const PolyParam& pp = (*g)[i]; if (pp.count < 3 || pp.first + pp.count > ctx.verts.size()) continue;
++			const Vertex *v = &ctx.verts[pp.first]; float x0 = 1e9f, x1 = -1e9f, y0 = 1e9f, y1 = -1e9f;
++			for (u32 k = 0; k < pp.count; k++) x0 = std::min(x0, v[k].x), x1 = std::max(x1, v[k].x), y0 = std::min(y0, v[k].y), y1 = std::max(y1, v[k].y);
++			static const bool all = getenv("MS6_LISTALL") != nullptr; if (!all && y0 > 8 && y1 < 472) continue;
++			fprintf(stderr, "Q %c%d x %.0f %.0f y %.0f %.0f z %.5f tex %d tcw %08x col %02x%02x%02x%02x uv %.4f %.4f\n", "opt"[l], (int)i, x0, x1, y0, y1, v[0].z, (int)pp.pcw.Texture, pp.tcw.full, v[0].col[0], v[0].col[1], v[0].col[2], v[0].col[3], v[0].u, v[0].v);
++		}
++		l++;
++	}
++}
++// While playing, the game covers the first and last 16 rows, as an MVS did: a black quad and a row of 40 black text cells each. The level goes on
++// underneath, so they are left out unless the player wants them. A cell stays while the one next to it is the same (a scene change wiping the picture)
++extern "C" { MS6_SHOW int ms6_bars = 1; }	// (the player's row "Arcade black bars"; without our program: as the arcade)
++static void ms6OpenStrips(rend_context& ctx, u32 from)
++{
++	auto& tr = ctx.global_param_tr;
++	int cell[30][40]; memset(cell, -1, sizeof(cell));
++	const auto at = [](float v, float to) { return std::fabs(v - to) < 0.1f; };
++	const auto black = [&](const PolyParam& pp) { const Vertex& v = ctx.verts[pp.first]; return v.col[0] == 0 && v.col[1] == 0 && v.col[2] == 0 && v.col[3] == 255; };
++	for (u32 i = from; i < tr.size(); i++)
++	{
++		PolyParam& pp = tr[i];
++		if (pp.count != 4 || std::fabs(ctx.verts[pp.first].z - 1.f) > 1e-4f) continue;
++		const Vertex *v = &ctx.verts[pp.first];
++		float x0 = v[0].x, x1 = x0, y0 = v[0].y, y1 = y0;
++		for (int k = 1; k < 4; k++)
++		{
++			x0 = std::min(x0, v[k].x); x1 = std::max(x1, v[k].x);
++			y0 = std::min(y0, v[k].y); y1 = std::max(y1, v[k].y);
++		}
++		if (!at(y1 - y0, 16.f)) continue;
++		if (!pp.pcw.Texture)
++		{
++			if ((at(y0, 0.f) || at(y0, 464.f)) && x0 < 0.1f && x1 > 639.9f && black(pp)) pp.count = 0;
++		}
++		else if (at(x1 - x0, 16.f) && x0 > -0.1f && x0 < 624.1f && y0 > -0.1f && y0 < 464.1f)
++		{
++			const int c = (int)(x0 / 16.f + 0.5f), r = (int)(y0 / 16.f + 0.5f);
++			if (at(x0, c * 16.f) && at(y0, r * 16.f)) cell[r][c] = (int)i;
++		}
++	}
++	const auto same = [&](int a, int b) {
++		if (a < 0 || b < 0) return false;
++		const Vertex& p = ctx.verts[tr[a].first], & q = ctx.verts[tr[b].first];
++		return tr[a].tcw.full == tr[b].tcw.full && p.u == q.u && p.v == q.v;
++	};
++	for (int row : { 0, 29 })
++	{
++		bool mask = true;	// (the same black cell all along the row: never text)
++		for (int c = 0; c < 40 && mask; c++) mask = same(cell[row][c], cell[row][0]) && black(tr[cell[row][c]]);
++		for (int c = 0; c < 40 && mask; c++)
++			if (!same(cell[row][c], cell[row ? 28 : 1][c])) tr[cell[row][c]].count = 0;
++	}
++}
++
++static void ms6ExtendSides(rend_context& ctx, u32 from)
++{
++	if (vnba_sprite_widen == 1.f)
++		return;
++	ms6ExtendWipe(ctx, from);
++	constexpr float OUT = 107.5f;
++	struct Q { u32 pp; float x0, x1, y0, y1, u0, u1, v0, v1; };
++	std::vector<Q> qs;
++	bool have[3] = {}, neighbour = false, plain = true;
++	std::vector<Ms6MenuQuad> parts;	// of one 640 wide picture, texel for texel, if that is what it is
++	auto& tr = ctx.global_param_tr;
++	for (u32 i = from; i < tr.size(); i++)
++	{
++		const PolyParam& pp = tr[i];
++		if (pp.count != 4 || !pp.pcw.Texture || pp.tcw.PixelFmt != Pixel565)
++			continue;
++		const Vertex *v = &ctx.verts[pp.first];
++		Q q { i, v[0].x, v[0].x, v[0].y, v[0].y, 0, 0, 0, 0 };
++		for (int k = 1; k < 4; k++)
++		{
++			q.x0 = std::min(q.x0, v[k].x); q.x1 = std::max(q.x1, v[k].x);
++			q.y0 = std::min(q.y0, v[k].y); q.y1 = std::max(q.y1, v[k].y);
++		}
++		if ((std::fabs(v[0].z - 0.4f) > 0.0005f && v[0].z != 1.f) || q.x1 - q.x0 > 256.5f || q.x1 - q.x0 < 127.f || q.y1 - q.y0 < 100.f)
++			continue;
++		bool ok = true;
++		for (int k = 0; k < 4; k++)
++		{
++			const bool l = v[k].x - q.x0 < 0.01f, r = q.x1 - v[k].x < 0.01f, t = v[k].y - q.y0 < 0.01f, b = q.y1 - v[k].y < 0.01f;
++			ok = ok && (l || r) && (t || b);
++			(l ? q.u0 : q.u1) = v[k].u;
++			(t ? q.v0 : q.v1) = v[k].v;
++		}
++		if (!ok || q.u1 <= q.u0 || q.v1 <= q.v0)
++			continue;
++		if (std::fabs(q.x1) < 0.3f)
++			neighbour = true;
++		int c = -1;
++		for (int k = 0; k < 3; k++)
++			if (std::fabs(q.x0 - k * 256.f) < 0.3f)
++				c = k;
++		if (c < 0)
++			continue;
++		have[c] = true;
++		// (the menus' quads lie up to 0.25 pixel beside their place)
++		Ms6MenuQuad m { (u32)(pp.tcw.TexAddr << 3), c * 256, (int)std::lround(q.y0), c == 2 ? 128 : 256, std::min((int)std::lround(q.y1), 480) - (int)std::lround(q.y0),
++				(int)std::lround(q.u0 * 256.f), (int)std::lround(q.v0 * 256.f) };
++		const float du = (q.u1 - q.u0) * 256.f / (q.x1 - q.x0), dv = (q.v1 - q.v0) * 256.f / (q.y1 - q.y0);
++		if (!pp.tcw.VQ_Comp || pp.tcw.MipMapped || pp.tcw.ScanOrder || pp.tsp.TexU != 5 || pp.tsp.TexV != 5 || std::fabs(du - 1.f) > 0.005f
++				|| std::fabs(dv - 1.f) > 0.005f || ((m.y | m.h | m.u | m.v) & 1) || m.y < 0 || m.h < 2 || m.u + m.w > 256 || m.v + m.h > 256)
++			plain = false;
++		parts.push_back(m);
++		if (c != 1)
++			qs.push_back(q);
++	}
++	if (neighbour || !have[0] || !have[1] || !have[2])
++		return;
++	static const bool quadLog = std::getenv("MS6_QUADLOG") != nullptr;	// (tests only)
++	static int quadCalls = 0;
++	if (quadLog && quadCalls++ % 600 == 0)
++		for (u32 i = from; i < tr.size(); i++)
++		{
++			const PolyParam& pp = tr[i];
++			float x0 = 1e9f, x1 = -1e9f, y0 = 1e9f, y1 = -1e9f, u0 = 1e9f, u1 = -1e9f;
++			for (u32 k = 0; k < pp.count; k++)
++			{
++				const Vertex& v = ctx.verts[pp.first + k];
++				x0 = std::min(x0, v.x); x1 = std::max(x1, v.x); y0 = std::min(y0, v.y); y1 = std::max(y1, v.y); u0 = std::min(u0, v.u); u1 = std::max(u1, v.u);
++			}
++			if (x1 - x0 > 60.f)
++				printf("QUAD %d n=%u tex=%x fmt=%u x=%.1f..%.1f y=%.1f..%.1f u=%.3f..%.3f z=%.4f blend=%u/%u\n", quadCalls - 1, pp.count, pp.tcw.TexAddr, (u32)pp.tcw.PixelFmt, x0, x1, y0, y1, u0, u1, ctx.verts[pp.first].z, pp.tsp.SrcInstr, pp.tsp.DstInstr);
++		}
++	int top = 480, bottom = 0, area = 0;
++	for (const Ms6MenuQuad& m : parts)
++	{
++		top = std::min(top, m.y);
++		bottom = std::max(bottom, m.y + m.h);
++		area += m.w * m.h;
++	}
++	plain = plain && area == 640 * (bottom - top);	// nothing missing, nothing twice
++	// drifting clouds: 512 wide pieces side by side; add the one that is missing at either end
++	for (u32 i = from; i < tr.size(); i++)
++	{
++		float lo = 1e9f, hi = -1e9f;
++		u32 li = 0, hi_i = 0, n = 0;
++		const u32 tex = tr[i].tcw.TexAddr;
++		auto range = [&](const PolyParam& pp, float& a, float& b) {
++			a = 1e9f; b = -1e9f;
++			for (int k = 0; k < 4; k++)
++			{
++				a = std::min(a, ctx.verts[pp.first + k].x);
++				b = std::max(b, ctx.verts[pp.first + k].x);
++			}
++			return pp.count == 4 && pp.pcw.Texture && pp.tcw.PixelFmt == Pixel565 && std::fabs(b - a - 512.4f) < 1.5f;
++		};
++		float a, b;
++		if (!range(tr[i], a, b))
++			continue;
++		u32 j = i;
++		for (; j < tr.size() && tr[j].tcw.TexAddr == tex && range(tr[j], a, b); j++, n++)
++		{
++			if (a < lo) { lo = a; li = j; }
++			if (b > hi) { hi = b; hi_i = j; }
++		}
++		auto copy = [&](u32 from, float dx) {
++			PolyParam add = tr[from];
++			const u32 first = (u32)ctx.verts.size();
++			ctx.verts.resize(first + 4);
++			for (int k = 0; k < 4; k++)
++			{
++				ctx.verts[first + k] = ctx.verts[add.first + k];
++				ctx.verts[first + k].x += dx;
++			}
++			add.first = first;
++			tr.insert(tr.begin() + j, add);
++			for (Q& q : qs)
++				if (q.pp >= j) q.pp++;
++			j++;
++		};
++		range(tr[li], a, b);
++		const float w = b - a;
++		if (lo > -OUT && lo <= 0.5f)
++			copy(li, -w);
++		if (hi < 640.f + OUT && hi >= 639.5f)
++			copy(hi_i, w);
++		i = j - 1;
++	}
++	// the staff roll's bands: four 256 wide pieces that go round, glowing; the next round where the last one ends inside the wide picture
++	{
++		struct Band { float y, lo, hi, w; std::vector<u32> pps; };
++		std::vector<Band> bands;
++		for (u32 i = from; i < tr.size(); i++)
++		{
++			const PolyParam& pp = tr[i];
++			if (pp.count != 4 || !pp.pcw.Texture || pp.tcw.PixelFmt != Pixel565 || pp.tsp.SrcInstr != 6 || pp.tsp.DstInstr != 3)
++				continue;
++			const Vertex *v = &ctx.verts[pp.first];
++			float x0 = v[0].x, x1 = x0, y0 = v[0].y, y1 = y0;
++			for (int k = 1; k < 4; k++)
++			{
++				x0 = std::min(x0, v[k].x); x1 = std::max(x1, v[k].x);
++				y0 = std::min(y0, v[k].y); y1 = std::max(y1, v[k].y);
++			}
++			if (std::fabs(x1 - x0 - 256.f) > 1.5f || std::fabs(y1 - y0 - 128.f) > 1.f)
++				continue;
++			Band *b = nullptr;
++			for (Band& o : bands)
++				if (std::fabs(o.y - y0) < 0.5f) b = &o;
++			if (b == nullptr)
++			{
++				bands.push_back({ y0, x0, x1, 0.f, {} });
++				b = &bands.back();
++			}
++			b->lo = std::min(b->lo, x0); b->hi = std::max(b->hi, x1); b->w += x1 - x0;
++			b->pps.push_back(i);
++		}
++		for (const Band& b : bands)
++		{
++			const float round = b.hi - b.lo;
++			if (b.pps.size() != 4 || std::fabs(b.w - round) > 1.f || b.lo > 0.5f || b.hi < 639.5f)	// one whole round without a gap, all over the 4:3 picture
++				continue;
++			for (int s = -1; s <= 1; s += 2)
++				if (s < 0 ? b.lo > -OUT : b.hi < 640.f + OUT)
++					for (u32 i : b.pps)
++					{
++						PolyParam add = tr[i];
++						const u32 first = (u32)ctx.verts.size();
++						ctx.verts.resize(first + 4);
++						for (int k = 0; k < 4; k++)
++						{
++							ctx.verts[first + k] = ctx.verts[add.first + k];
++							ctx.verts[first + k].x += s * round;
++						}
++						add.first = first;
++						tr.push_back(add);
++					}
++		}
++	}
++	bool flat[2] = { true, true };
++	for (const Q& q : qs)
++	{
++		const bool right = q.x0 > 1.f;
++		const int col = right ? (int)(q.u0 * 256.f + 0.5f) + 127 : (int)(q.u0 * 256.f + 0.5f);
++		flat[right] = flat[right] && ms6EdgeFlat(tr[q.pp], col, q.v0,
++				q.v0 + (std::min(q.y1, 479.f) - q.y0) / (q.y1 - q.y0) * (q.v1 - q.v0));	// rows below the screen hold anything
++	}
++	for (size_t n = qs.size(); n-- > 0;)	// from the last, so that the numbers before it stay right
++	{
++		const Q& q = qs[n];
++		const bool right = q.x0 > 1.f;
++		const float du = (q.u1 - q.u0) / (q.x1 - q.x0);
++		const u32 first = (u32)ctx.verts.size(), src = tr[q.pp].first;
++		ctx.verts.resize(first + 4);
++		float edge = q.x0, uEdge = q.u0;
++		if (right)
++		{
++			edge = std::min(q.x1, 640.f);
++			uEdge = q.u0 + (edge - q.x0) * du;
++		}
++		for (int k = 0; k < 4; k++)
++		{
++			Vertex& s = ctx.verts[src + k];
++			Vertex& d = ctx.verts[first + k];
++			const bool isLeft = s.x - q.x0 < 0.01f;
++			d = s;
++			// d's left side at the quad's edge on the right, at the outer end on the left
++			const bool outer = right ? !isLeft : isLeft;
++			d.x = outer ? (right ? edge + OUT : edge - OUT) : edge;
++			if (flat[right])
++				d.u = right ? uEdge - 0.5f * du : uEdge + 0.5f * du;
++			else
++				d.u = outer ? (right ? uEdge - OUT * du : uEdge + OUT * du) : uEdge;
++			if (right && !isLeft && q.x1 > 640.f)
++			{
++				s.x = edge;
++				s.u = uEdge;
++			}
++		}
++		PolyParam add = tr[q.pp];
++		add.first = first;
++		// new art instead of a mirror: one piece for each 256 lines of the picture
++		const float yTop = (float)top + (q.y0 - std::round(q.y0));
++		u32 art[2] = {};
++		if (plain && !flat[right])
++			for (int r = 0; r < 2; r++)
++				if (q.y1 > yTop + r * 256 + 0.5f && q.y0 < yTop + (r + 1) * 256 - 0.5f && (art[r] = ms6_wide_menu_side(parts, top, bottom - top, right, r)) == 0)
++					plain = false;
++		if (!plain || flat[right] || art[0] == 1 || art[1] == 1)
++		{
++			if (!flat[right] && (!plain || art[0] == 1 || art[1] == 1))
++			{	// no mirror: black
++				for (int k = 0; k < 4; k++)
++				{
++					memset(ctx.verts[first + k].col, 0, sizeof(ctx.verts[first + k].col));
++					memset(ctx.verts[first + k].spc, 0, sizeof(ctx.verts[first + k].spc));
++				}
++				add.tsp.ShadInstr = 1;
++				add.tsp.UseAlpha = 0;
++			}
++			tr.insert(tr.begin() + q.pp + 1, add);
++			continue;
++		}
++		const Vertex keep[4] = { ctx.verts[first], ctx.verts[first + 1], ctx.verts[first + 2], ctx.verts[first + 3] };
++		for (int r = 1; r >= 0; r--)
++		{
++			if (art[r] == 0)
++				continue;
++			const float y0 = std::max(q.y0, yTop + r * 256), y1 = std::min(q.y1, yTop + (r + 1) * 256);
++			add.first = (u32)ctx.verts.size();
++			ctx.verts.resize(add.first + 4);
++			for (int k = 0; k < 4; k++)
++			{
++				Vertex& d = ctx.verts[add.first + k];
++				d = keep[k];
++				d.y = keep[k].y - q.y0 < 0.01f ? y0 : y1;
++				d.v = (d.y - yTop - r * 256) / 256.f;
++				d.u = std::fabs(d.x - edge) > 1.f ? (right ? OUT / 256.f : 1.f - OUT / 256.f) : (right ? 0.f : 1.f);
++			}
++			add.tcw.TexAddr = art[r] >> 3;
++			add.texture = renderer->GetTexture(add.tsp, add.tcw);
++			tr.insert(tr.begin() + q.pp + 1, add);
++		}
++	}
++}
++
++// The full screens (selects, high scores ...) start 16 lines down and have two black bars of their own over the edges. The picture has
++// nothing under them (a plain color at the bottom), so without the bars its first and last 16 lines go on over the edge, turned over
++static void ms6OpenScreen(rend_context& ctx, u32 from)
++{
++	auto& tr = ctx.global_param_tr;
++	struct Box { float x0, x1, y0, y1, z; };
++	const auto box = [&](const PolyParam& pp, Box& b) {
++		if (pp.count != 4 || !pp.pcw.Texture) return false;
++		const Vertex *v = &ctx.verts[pp.first];
++		b = { v[0].x, v[0].x, v[0].y, v[0].y, v[0].z };
++		for (int k = 1; k < 4; k++)
++		{
++			b.x0 = std::min(b.x0, v[k].x); b.x1 = std::max(b.x1, v[k].x);
++			b.y0 = std::min(b.y0, v[k].y); b.y1 = std::max(b.y1, v[k].y);
++		}
++		return true;
++	};
++	Box b;
++	int bar[2] = { -1, -1 };
++	std::vector<u32> piece[2];
++	float covered[2] = {};
++	for (u32 i = from; i < tr.size(); i++)
++	{
++		if (!box(tr[i], b)) continue;
++		if (b.z > 0.4003f && b.z < 0.4012f && b.x0 < 0.5f && b.x1 > 639.5f)
++		{
++			if (b.y0 < 0.5f && std::fabs(b.y1 - 16.f) < 1.5f) bar[0] = (int)i;
++			else if (std::fabs(b.y0 - 464.f) < 1.5f && b.y1 > 479.5f) bar[1] = (int)i;
++		}
++		else if (b.z > 0.3998f && b.z < 0.4006f && b.y1 - b.y0 > 100.f)
++		{
++			// the wall or the picture itself (565) must cover the whole edge; what lies over it (a flash, the staff roll's green drawing, a fade) goes along
++			const float w = std::fabs(b.z - 0.4f) < 0.0002f && tr[i].tcw.PixelFmt == Pixel565 ? std::min(b.x1, 640.f) - std::max(b.x0, 0.f) : 0.f;
++			if (std::fabs(b.y0 - 16.f) < 1.f) { piece[0].push_back(i); covered[0] += std::max(w, 0.f); }
++			if (b.y0 < 440.f && b.y1 > 463.5f) { piece[1].push_back(i); covered[1] += std::max(w, 0.f); }
++		}
++	}
++	std::vector<std::pair<u32, PolyParam>> strips;
++	for (int low = 0; low < 2; low++)
++	{
++		if (bar[low] < 0 || covered[low] < 639.f) continue;
++		tr[bar[low]].count = 0;
++		for (u32 i : piece[low])
++		{
++			PolyParam add = tr[i];
++			box(add, b);
++			const u32 first = (u32)ctx.verts.size();
++			ctx.verts.resize(first + 4);
++			const Vertex *v = &ctx.verts[add.first];
++			float v0 = 0, v1 = 0;
++			for (int k = 0; k < 4; k++) (v[k].y - b.y0 < 0.01f ? v0 : v1) = v[k].v;
++			const float dv = (v1 - v0) / (b.y1 - b.y0), edge = low ? 464.f : b.y0;	// the line it is turned over at
++			for (int k = 0; k < 4; k++)
++			{
++				Vertex& d = ctx.verts[first + k];
++				d = v[k];
++				const bool upper = v[k].y - b.y0 < 0.01f;
++				d.y = low ? (upper ? edge : 480.f) : (upper ? 0.f : edge);
++				d.v = v0 + (2 * edge - d.y - b.y0) * dv;
++				d.z += 0.000004f;
++			}
++			add.first = first;
++			strips.push_back({ i + 1, add });
++		}
++	}
++	std::sort(strips.begin(), strips.end(), [](const auto& x, const auto& y) { return x.first > y.first; });	// from the last, so that the places before it stay right
++	for (const auto& t : strips) tr.insert(tr.begin() + t.first, t.second);
++}
++static void ms6Extend2D(rend_context& ctx, u32 from)
++{
++	if (!ms6_bars)
++		ms6OpenStrips(ctx, from);
++	ms6ExtendSides(ctx, from);
++	if (!ms6_bars)
++		ms6OpenScreen(ctx, from);
++}
++
+ static void ta_parse_vdrc(TA_context* ctx, bool primRestart)
+ {
+ 	verify(vd_ctx == nullptr);
+@@ -1358,6 +1858,10 @@ static void ta_parse_vdrc(TA_context* ctx, bool primRestart)
+ 				break;
+ 			}
+ 
++		if (childCtx->nextContext == nullptr) ms6ListLog(vd_rc);
++		if (childCtx->nextContext == nullptr)
++			ms6Extend2D(vd_rc, pass == 0 ? 0 : vd_rc.render_passes.back().tr_count);
++
+ 		// Disable blending for opaque polys of the first pass
+ 		if (pass == 0)
+ 		{
+diff --git a/core/hw/sh4/aot/aot_boot.cpp b/core/hw/sh4/aot/aot_boot.cpp
+index 212c112..cfba8bf 100644
+--- a/core/hw/sh4/aot/aot_boot.cpp
++++ b/core/hw/sh4/aot/aot_boot.cpp
+@@ -34,6 +34,8 @@
+ #include <iterator>
+ #include <cmath>
+ 
++void ms6_wide_enable(bool v);	// ms6_wide.inc
++
+ namespace {
+ 
+ constexpr u32 MAGIC = 0x544F4244;	// "DBOT"
+@@ -225,6 +227,13 @@ void aot_run_hook(u32 pc, Sh4Context *ctx)
+ {
+ }
+ 
++// the wide picture's width (16:9 854, 16:10 768 at 480 high)
++int ms6_wide_width()
++{
++	static const int w = getenv("MS6_WIDTH") != nullptr && atoi(getenv("MS6_WIDTH")) == 768 ? 768 : 854;
++	return w;
++}
++
+ static void applyGamePatches()
+ {
+ 	extern float vnba_sprite_squeeze;
+@@ -233,11 +242,12 @@ static void applyGamePatches()
+ 	// widescreen: 16:9 shows 4/3 times the 4:3 width (super-widescreen: the screen's aspect)
+ 	vnba_sprite_widen = !wsEnabled() ? 1.f
+ 			: config::SuperWidescreen && settings.display.height > 0
+-				? std::max(1.f, (float)settings.display.width / settings.display.height * 0.75f) : 4.f / 3.f;
++				? std::max(1.f, (float)settings.display.width / settings.display.height * 0.75f) : ms6_wide_width() / 640.f;
+ 	vnba_sprite_squeeze = 1.f;
+ 	vnba_sprite_fill_edges = false;
+ 	config::ScreenStretching.override(100);
+ 	config::Widescreen.override(wsEnabled());
++	::ms6_wide_enable(wsEnabled());
+ 	applyGameSettings();
+ 	NOTICE_LOG(BOOT, "%s: widescreen %s", GAME_SHORT_NAME, wsEnabled() ? "on" : "off");
+ }
+diff --git a/core/hw/sh4/aot/aot_dll_api.h b/core/hw/sh4/aot/aot_dll_api.h
+index 4cda024..2d3fba7 100644
+--- a/core/hw/sh4/aot/aot_dll_api.h
++++ b/core/hw/sh4/aot/aot_dll_api.h
+@@ -1,5 +1,5 @@
+ // Interface between the engine (DolphinBlue-Recompiled.exe, distributable, contains no game code)
+-// and the game module (dblue_game.dll / libdblue_game.so) that every user builds from their own
++// and the game module (ms6_game.dll / libms6_game.so) that every user builds from their own
+ // ROM with the builder. The module only contains the recompiled SH-4 blocks.
+ #pragma once
+ #include "aot_runtime.h"
+@@ -43,7 +43,7 @@ typedef const AotBlockEntry *(*VnbaGameInitFn)(const AotHostApi *host, size_t *c
+ #define VNBA_GAME_INIT_SYMBOL "vnba_game_init"
+ 
+ #ifdef _WIN32
+-#define VNBA_GAME_MODULE "dblue_game.dll"
++#define VNBA_GAME_MODULE "ms6_game.dll"
+ #else
+-#define VNBA_GAME_MODULE "libdblue_game.so"
++#define VNBA_GAME_MODULE "libms6_game.so"
+ #endif
+diff --git a/core/hw/sh4/aot/aot_executor.cpp b/core/hw/sh4/aot/aot_executor.cpp
+index 8963d4e..00442c2 100644
+--- a/core/hw/sh4/aot/aot_executor.cpp
++++ b/core/hw/sh4/aot/aot_executor.cpp
+@@ -6,7 +6,31 @@
+ //   VNBA_AOT=1            select this executor
+ //   VNBA_AOT_MISSES=path  write the set of PCs that needed the interpreter
+ //   VNBA_AOT_STATS=1      print block/fallback statistics on exit
++#if __has_include("ms6_load.h")
++#include <vector>
++#include <algorithm>
++#include "../ms6/core/ms6_show.h"
++extern "C" { MS6_SHOW unsigned long long ms6_idle; }
++// where the processor's time went since the last call: the five block addresses with the most cycles
++static std::vector<unsigned> ms6Hist(1u << 23), ms6Touched;
++static inline void ms6Count(unsigned pc, int cycles) { unsigned &h = ms6Hist[(pc >> 1) & 0x7fffff]; if (h == 0) ms6Touched.push_back((pc >> 1) & 0x7fffff); h += cycles; }
++extern "C" MS6_SHOW void ms6_top(char *out, int size, int tell)
++{
++	int n = 0; out[0] = 0;
++	if (tell) {
++		std::sort(ms6Touched.begin(), ms6Touched.end(), [](unsigned a, unsigned b) { return ms6Hist[a] > ms6Hist[b]; });
++		for (size_t i = 0; i < 5 && i < ms6Touched.size() && n < size - 24; i++) n += snprintf(out + n, size - n, " %06X:%u", ms6Touched[i] * 2, ms6Hist[ms6Touched[i]] / 1000);
++	}
++	for (unsigned i : ms6Touched) ms6Hist[i] = 0; ms6Touched.clear();
++}
++#endif
++#include "../ms6/core/ms6_show.h"
++extern "C" { MS6_SHOW int ms6_slice = 448; }	// Cycles the processor gets per 448 cycles of the machine's clock (display, timers, sound and scheduler keep the clock): 448 = the board's own speed
+ #include "game_config.h"
++#include <climits>
++#include <unordered_map>
++#include <vector>
++#include "hw/pvr/pvr_regs.h"
+ #include "hw/pvr/Renderer_if.h"
+ #include "hw/sh4/aot/aot_cputimer.h"
+ #include "aot_runtime.h"
+@@ -48,6 +72,7 @@ struct Slot {
+ 	std::vector<const AotBlockEntry *> versions;
+ 	const AotBlockEntry *cur = nullptr;	// version matching guest memory, valid while gen matches
+ 	u32 gen = 0;
++	bool wide = false;	// ms6_wide.inc wants to see this address
+ };
+ 
+ // RAM page tracking (4 KB pages): a generation counter that changes whenever the page is
+@@ -173,6 +198,8 @@ bool aotRamWrite(u32 addr)
+ 
+ } // namespace
+ 
++#include "../ms6/core/ms6_wide.inc"	// ours: src/ms6/core
++
+ bool aot_verify_replay;
+ u32 aot_hook_pc = 0xFFFFFFFF, aot_hook_pc2 = 0xFFFFFFFF;
+ void aot_run_hook(u32 pc, Sh4Context *ctx);
+@@ -285,6 +312,12 @@ public:
+ 			}
+ 			sp->versions.push_back(&e);
+ 		}
++		for (u32 a : ms6wide::HOOKS)
++			if (Slot *const *pg = pageDir[a >> 12].get())
++				if (Slot *h = pg[(a & 0xfff) >> 1])
++					h->wide = true;
++				else
++					WARN_LOG(DYNAREC, "wide hook %08x: no block", a);
+ 		INFO_LOG(DYNAREC, "AOT executor: %zu precompiled blocks at %zu addresses", blockCount, slots.size());
+ 		trackPages = getenv("VNBA_AOT_NOPROTECT") == nullptr;
+ 		if (const char *p = getenv("VNBA_AOT_MISSES"))
+@@ -366,7 +399,8 @@ public:
+ 						do
+ 							step();
+ 						while (ctx->cycle_counter > 0);
+-						ctx->cycle_counter += SH4_TIMESLICE;
++						ctx->cycle_counter += ms6_slice;
++						idleMark = INT_MIN;
+ 						if (AOT_UNLIKELY(overlayDir != nullptr))
+ 							watchOverlay();
+ 						if (AOT_UNLIKELY(!pokes.empty()))
+@@ -563,6 +597,16 @@ private:
+ 	{
+ 		blockRuns++;
+ 		aot_cur_block = e.vaddr;
++#if __has_include("ms6_load.h")
++		struct Count { Sh4Context *c; u32 pc; int was; ~Count() { ms6Count(pc, was - c->cycle_counter); } } count { ctx, e.vaddr, ctx->cycle_counter };
++#endif
++		if (AOT_UNLIKELY(ms6wide::freeRun))
++		{
++			const int cc = ctx->cycle_counter;
++			e.fn(ctx);
++			ctx->cycle_counter = cc;
++			return;
++		}
+ 		if (AOT_UNLIKELY(e.vaddr == aot_hook_pc || e.vaddr == aot_hook_pc2))
+ 		{
+ 			e.fn(ctx);
+@@ -653,9 +697,17 @@ private:
+ 		if (sp != nullptr)
+ 		{
+ 			Slot& s = *sp;
++			if (AOT_UNLIKELY(s.wide) && (ms6wide::on || ms6half.on || ms6_box_on))
++			{
++				ms6wide::hook(pc, ctx);
++				if (ctx->pc != pc)
++					return;
++			}
+ 			const AotBlockEntry *e = s.cur;
+ 			if (AOT_LIKELY(e != nullptr && e->fpu == fpu))
+ 			{
++				if (AOT_UNLIKELY(pc == GAME_IDLE_HEAD))
++					skipIdle(e);
+ 				u32 gen = blockGen(pc, e->size);
+ 				if (AOT_LIKELY(gen != 0 && gen == s.gen))
+ 				{
+@@ -685,6 +737,22 @@ private:
+ 		runFallback(pc, fpu);
+ 	}
+ 
++	// See game_config.h (idle wait)
++	const bool idleSkip = getenv("MS6_NO_IDLESKIP") == nullptr;
++	int idleMark = INT_MIN;	// cycle counter at the last arrival at the loop head
++	void skipIdle(const AotBlockEntry *e)
++	{
++		if (!idleSkip || e->hash != GAME_IDLE_HEAD_HASH)
++			return;
++		int cc = ctx->cycle_counter;
++#if __has_include("ms6_load.h")	// (a counting test build only: run/load.sh)
++		ms6_idle += GAME_IDLE_CYCLES + (idleMark == cc + GAME_IDLE_CYCLES && cc > GAME_IDLE_CYCLES ? (cc - 1) / GAME_IDLE_CYCLES * GAME_IDLE_CYCLES : 0);
++#endif
++		if (idleMark == cc + GAME_IDLE_CYCLES && cc > GAME_IDLE_CYCLES)
++			cc -= (cc - 1) / GAME_IDLE_CYCLES * GAME_IDLE_CYCLES;
++		ctx->cycle_counter = idleMark = cc;
++	}
++
+ 	// Interpret the guest instructions of one block [vaddr, vaddr + size)
+ 	void interpretBlock(u32 vaddr, u32 size, bool withTrace)
+ 	{
+diff --git a/core/hw/sh4/dyna/driver.cpp b/core/hw/sh4/dyna/driver.cpp
+index c19e2c1..66f5f73 100644
+--- a/core/hw/sh4/dyna/driver.cpp
++++ b/core/hw/sh4/dyna/driver.cpp
+@@ -30,6 +30,25 @@ static std::unordered_set<u32> smc_hotspots;
+ 
+ static Sh4CodeBuffer codeBuffer;
+ Sh4Dynarec *sh4Dynarec;
++
++#ifdef TARGET_NO_AREC
++// MS6: no host code generator (xbyak is not available). Only the block decoder and the AOT
++// executor are used; this backend exists so that the recompiler object can initialise.
++namespace {
++struct NoDynarec : Sh4Dynarec {
++	NoDynarec() { sh4Dynarec = this; }
++	void init(Sh4Context&, Sh4CodeBuffer&) override {}
++	void compile(RuntimeBlockInfo*, bool, bool) override { die("no dynarec"); }
++	void mainloop(void*) override { die("no dynarec"); }
++	void handleException(host_context_t&) override {}
++	bool rewrite(host_context_t&, void*) override { return false; }
++	void canonStart(const shil_opcode*) override {}
++	void canonParam(const shil_opcode*, const shil_param*, CanonicalParamType) override {}
++	void canonCall(const shil_opcode*, void*) override {}
++	void canonFinish(const shil_opcode*) override {}
++} noDynarec;
++}
++#endif
+ Sh4Recompiler *Sh4Recompiler::Instance;
+ 
+ void *Sh4CodeBuffer::get()
+diff --git a/core/hw/sh4/modules/tmu.cpp b/core/hw/sh4/modules/tmu.cpp
+index 04e103d..f1a6d98 100644
+--- a/core/hw/sh4/modules/tmu.cpp
++++ b/core/hw/sh4/modules/tmu.cpp
+@@ -20,8 +20,10 @@ static constexpr InterruptID tmu_intID[3] = { sh4_TMU0_TUNI0, sh4_TMU1_TUNI1, sh
+ int tmu_sched[3];
+ static s64 tmu_ch_base[3];
+ 
++extern "C" int ms6_slice;	// aot_executor.cpp
+ inline static u64 now() {
+-	return sh4_sched_now64() + SH4_TIMESLICE - p_sh4rcb->cntx.cycle_counter;
++	const int cc = p_sh4rcb->cntx.cycle_counter;
++	return sh4_sched_now64() + SH4_TIMESLICE - (ms6_slice == SH4_TIMESLICE ? cc : cc * SH4_TIMESLICE / ms6_slice);
+ }
+ 
+ static s64 read_TMU_TCNTch(u32 ch) {
+diff --git a/core/imgread/chd.cpp b/core/imgread/chd.cpp
+index f9af161..af0d2b6 100644
+--- a/core/imgread/chd.cpp
++++ b/core/imgread/chd.cpp
+@@ -1,304 +1,10 @@
+ #include "common.h"
+-#include "stdclass.h"
+-#include "oslib/storage.h"
+-#include "oslib/i18n.h"
+-#include "chd.h"
+-
+-struct CHDDisc : Disc
+-{
+-	// tracks are padded to a multiple of this many frames
+-	static constexpr u32 CD_TRACK_PADDING = 4;
+-	// lead out (01:30:00), lead in (01:00:00) and pregap (00:02:00) between 2 sessions of MIL-CDs
+-	static constexpr u32 SESSION_GAP = 6750 + 4500 + 150;
+-
+-	chd_file *chd = nullptr;
+-	u8* hunk_mem = nullptr;
+-	u32 old_hunk = 0;
+-
+-	u32 hunkbytes = 0;
+-	u32 sph = 0;
+-
+-	void tryOpen(const char* file);
+-
+-	~CHDDisc() override
+-	{
+-		delete[] hunk_mem;
+-
+-		if (chd)
+-			chd_close(chd);
+-	}
+-};
+-
+-struct CHDTrack : TrackFile
+-{
+-	CHDDisc* disc;
+-	s32 Offset;
+-	u32 fmt;
+-	bool swap_bytes;
+-
+-	CHDTrack(CHDDisc* disc, s32 Offset, u32 fmt, bool swap_bytes)
+-	{
+-		this->disc = disc;
+-		this->Offset = Offset;
+-		this->fmt = fmt;
+-		this->swap_bytes = swap_bytes;
+-	}
+-
+-	bool Read(u32 FAD, u8* dst, SectorFormat* sector_type, u8* subcode, SubcodeFormat* subcode_type) override
+-	{
+-		u32 fad_offs = FAD + Offset;
+-		u32 hunk=(fad_offs)/disc->sph;
+-		if (disc->old_hunk!=hunk)
+-		{
+-			if (chd_read(disc->chd,hunk,disc->hunk_mem) != CHDERR_NONE)
+-				return false;
+-			disc->old_hunk = hunk;
+-		}
+-
+-		u32 hunk_ofs = fad_offs%disc->sph;
+-
+-		memcpy(dst, disc->hunk_mem + hunk_ofs * (2352+96), fmt);
+-
+-		if (swap_bytes)
+-		{
+-			for (u32 i = 0; i < fmt; i += 2)
+-			{
+-				u8 b = dst[i];
+-				dst[i] = dst[i + 1];
+-				dst[i + 1] = b;
+-			}
+-		}
+-		switch (fmt)
+-		{
+-		case 2048:
+-			*sector_type = SECFMT_2048_MODE1;
+-			break;
+-		case 2336:
+-			*sector_type = SECFMT_2336_MODE2;
+-			break;
+-		case 2352:
+-		default:
+-			*sector_type = SECFMT_2352;
+-			break;
+-		}
+-
+-		//While space is reserved for it, the images contain no actual subcodes
+-		//memcpy(subcode,disc->hunk_mem+hunk_ofs*(2352+96)+2352,96);
+-		*subcode_type = SUBFMT_NONE;
+-
+-		return true;
+-	}
+-};
+-
+-static u32 getSectorSize(const std::string& type)
+-{
+-	if (type == "AUDIO")
+-		return 2352;	// PCM Audio
+-	else if (type == "MODE1" || type == "MODE1/2048")
+-		return 2048;	// CDROM Mode1 Data (cooked)
+-	else if (type == "MODE1_RAW" || type == "MODE1/2352")
+-		return 2352;	// CDROM Mode1 Data (raw)
+-	else if (type == "MODE2" || type == "MODE2/2336")
+-		return 2336;	// CDROM XA Mode2 Data
+-	else if (type == "MODE2_RAW" || type == "MODE2/2352" || type == "CDI/2352")
+-		return 2352;	// CDROM XA Mode2 Data
+-
+-	throw FlycastException(strprintf(i18n::T("chd: track type %s is not supported"), type.c_str()));
+-}
+-
+-void CHDDisc::tryOpen(const char* file)
+-{
+-	hostfs::File *fp = hostfs::storage().openFile(file, "rb");
+-	if (fp == nullptr)
+-	{
+-		WARN_LOG(COMMON, "Cannot open file '%s' errno %d", file, errno);
+-		throw FlycastException(strprintf(i18n::T("Cannot open CHD file %s"), file));
+-	}
+-
+-	chd_error err = chd_open_file(fp, CHD_OPEN_READ, nullptr, &chd);
+-
+-	if (err != CHDERR_NONE)
+-		// libchdr closes the file even in case of error (well, except in one case)
+-		throw FlycastException(strprintf(i18n::T("Invalid CHD file %s"), file));
+-
+-	INFO_LOG(GDROM, "chd: parsing file %s", file);
+-
+-	const chd_header* head = chd_get_header(chd);
+-
+-	hunkbytes = head->hunkbytes;
+-	hunk_mem = new u8[hunkbytes];
+-	old_hunk=0xFFFFFFF;
+-
+-	sph = hunkbytes/(2352+96);
+-
+-	if (hunkbytes % (2352 + 96) != 0)
+-		throw FlycastException(strprintf(i18n::T("Invalid hunkbytes for CHD file %s"), file));
+-
+-	u32 tag;
+-	u8 flags;
+-	char temp[512];
+-	u32 temp_len;
+-	u32 total_frames = 150;
+-
+-	u32 Offset = 0;
+-	bool isGdrom = head->version < 5;	// MIL-CDs only supported starting with CHD v5
+-	bool needAudioSwap = false;
+-	u32 lastPregap = 0;
+-
+-	for(;;)
+-	{
+-		char type[16], subtype[16], pgtype[16], pgsub[16];
+-		int tkid=-1, frames=0, pregap=0, postgap=0, padframes=0;
+-		strcpy(subtype, "NONE");
+-		strcpy(pgtype, "NONE");
+-		strcpy(pgsub, "NONE");
+-
+-		err = chd_get_metadata(chd, CDROM_TRACK_METADATA2_TAG, (u32)tracks.size(), temp, sizeof(temp), &temp_len, &tag, &flags);
+-		if (err == CHDERR_NONE)
+-		{
+-			//"TRACK:%d TYPE:%s SUBTYPE:%s FRAMES:%d PREGAP:%d PGTYPE:%s PGSUB:%s POSTGAP:%d"
+-			sscanf(temp, CDROM_TRACK_METADATA2_FORMAT, &tkid, type, subtype, &frames, &pregap, pgtype, pgsub, &postgap);
+-			// CD-Rom audio tracks are always stored big-endian
+-			needAudioSwap = true;
+-		}
+-		else if (CHDERR_NONE== (err = chd_get_metadata(chd, CDROM_TRACK_METADATA_TAG, (u32)tracks.size(), temp, sizeof(temp), &temp_len, &tag, &flags)) )
+-		{
+-			//CDROM_TRACK_METADATA_FORMAT	"TRACK:%d TYPE:%s SUBTYPE:%s FRAMES:%d"
+-			sscanf(temp, CDROM_TRACK_METADATA_FORMAT, &tkid, type, subtype, &frames);
+-			// CD-Rom audio tracks are always stored big-endian
+-			needAudioSwap = true;
+-		}
+-		else
+-		{
+-			err = chd_get_metadata(chd, GDROM_OLD_METADATA_TAG, (u32)tracks.size(), temp, sizeof(temp), &temp_len, &tag, &flags);
+-			if (err != CHDERR_NONE)
+-			{
+-				err = chd_get_metadata(chd, GDROM_TRACK_METADATA_TAG, (u32)tracks.size(), temp, sizeof(temp), &temp_len, &tag, &flags);
+-				if (err == CHDERR_NONE)
+-					needAudioSwap = true;
+-			}
+-
+-			if (err != CHDERR_NONE)
+-				break;
+-			//GDROM_TRACK_METADATA_FORMAT	"TRACK:%d TYPE:%s SUBTYPE:%s FRAMES:%d PAD:%d PREGAP:%d PGTYPE:%s PGSUB:%s POSTGAP:%d"
+-			sscanf(temp, GDROM_TRACK_METADATA_FORMAT, &tkid, type, subtype, &frames, &padframes, &pregap, pgtype, pgsub, &postgap);
+-			isGdrom = true;
+-		}
+-
+-		if (tkid != (int)tracks.size() + 1)
+-			throw FlycastException(i18n::Ts("Unexpected track number"));
+-
+-		// Subcode data is stored in the CHD but we don't use it. It doesn't change the sector layout.
+-		if (strcmp(subtype, "NONE") != 0)
+-			WARN_LOG(GDROM, "chd: track %d has subcode data (%s). Ignoring", tkid, subtype);
+-		// Postgap sectors are never stored in the file
+-		if (postgap != 0)
+-			WARN_LOG(GDROM, "chd: track %d has a %d frame postgap. Ignoring", tkid, postgap);
+-
+-		DEBUG_LOG(GDROM, "%s", temp);
+-		// When PGTYPE is prefixed with 'V', the pregap sectors are included in the track data,
+-		// and thus counted in FRAMES. Otherwise they only take up space on the disc.
+-		const u32 pregapInFile = pregap > 0 && pgtype[0] == 'V' ? (u32)pregap : 0;
+-		if ((int)pregapInFile > frames)
+-			throw FlycastException(i18n::Ts("Invalid CHD: pregap is longer than the track"));
+-
+-		Track t;
+-		// StartFAD is the position of INDEX 01, hence after the pregap
+-		t.StartFAD = total_frames + pregap;
+-		lastPregap = pregap;
+-		total_frames = t.StartFAD + frames - pregapInFile;
+-		t.EndFAD = total_frames - 1 - padframes;
+-		t.CTRL = strcmp(type,"AUDIO") == 0 ? 0 : 4;
+-
+-		u32 sectorSize = getSectorSize(type);
+-		t.file = new CHDTrack(this, Offset + pregapInFile - t.StartFAD, sectorSize,
+-							  // audio tracks are byteswapped in recent CHDv5+
+-							  !t.isDataTrack() && needAudioSwap);
+-
+-		// CHD files are padded, so we have to respect the offset
+-		int padded = (frames + CD_TRACK_PADDING - 1) / CD_TRACK_PADDING;
+-		Offset += padded * CD_TRACK_PADDING;
+-
+-		tracks.push_back(t);
+-	}
+-
+-	if (isGdrom)
+-	{
+-		if (total_frames != 549300)
+-			WARN_LOG(GDROM, "WARNING: chd: Total GD-Rom frames is wrong: %u frames (549300 expected) in %zu tracks", total_frames, tracks.size());
+-		if (tracks.size() < 3)
+-			throw FlycastException(i18n::Ts("Invalid CHD: less than 3 tracks"));
+-		FillGDSession();
+-	}
+-	else
+-	{
+-		if (tracks.empty())
+-			throw FlycastException(i18n::Ts("Invalid CHD: no track found"));
+-
+-		Session ses;
+-		ses.FirstTrack = 1;
+-		ses.StartFAD = tracks[0].StartFAD;
+-		sessions.push_back(ses);
+-		DEBUG_LOG(GDROM, "session 1: FAD %d", ses.StartFAD);
+-
+-		// MIL-CDs are multisession CD-Roms whose last session holds the bootable data track.
+-		// CHD files don't carry any session information so we assume that a multi-track disc
+-		// ending with a data track is a MIL-CD, and that its last session has a single track.
+-		if (tracks.size() > 1 && tracks.back().isDataTrack())
+-		{
+-			type = CdRom_XA;
+-			ses.FirstTrack = tracks.size();
+-			// SESSION_GAP includes the pregap of the first track of the second session.
+-			// When these sectors are part of the track data they have already been accounted for.
+-			const u32 gap = SESSION_GAP - std::min(lastPregap, 150u);
+-			tracks.back().StartFAD += gap;
+-			tracks.back().EndFAD += gap;
+-			((CHDTrack *)tracks.back().file)->Offset -= gap;
+-			ses.StartFAD = tracks.back().StartFAD;
+-			sessions.push_back(ses);
+-			DEBUG_LOG(GDROM, "session 2: track %d FAD %d", ses.FirstTrack, ses.StartFAD);
+-
+-			EndFAD = LeadOut.StartFAD = total_frames + gap;
+-		}
+-		else
+-		{
+-			// Single-session disc: mixed mode or audio CD. Single-track CD-ROMs aren't
+-			// supported with the exception of naomi mj1/cdp-10002b.chd
+-			type = CdRom;
+-			if (tracks.size() > 1)
+-				for (const Track& track : tracks)
+-					if (track.isDataTrack()) {
+-						type = CdRom_XA;
+-						break;
+-					}
+-			EndFAD = LeadOut.StartFAD = total_frames;
+-		}
+-	}
+-}
+-
+-
+-Disc* chd_parse(const char* file, std::vector<u8> *digest)
+-{
+-#ifdef LIBRETRO
+-	if (!strstr(&file[strlen(file) - 3], "chd"))
+-		return nullptr;
+-#else
+-	if (get_file_extension(file) != "chd")
+-		return nullptr;
+-#endif
+-
+-	CHDDisc* rv = new CHDDisc();
+-
+-	try {
+-		rv->tryOpen(file);
+-		if (digest != nullptr)
+-		{
+-			digest->resize(sizeof(chd_get_header(rv->chd)->sha1));
+-			memcpy(digest->data(), chd_get_header(rv->chd)->sha1, digest->size());
+-		}
+-		return rv;
+-	} catch (...) {
+-		delete rv;
+-		throw;
+-	}
++#include <libchdr/chd.h>
++// MS6: CHD images are not used by Atomiswave; libchdr is not available.
++Disc* chd_parse(const char* file, std::vector<u8> *digest) { return nullptr; }
++extern "C" {
++void chd_close(chd_file *) {}
++const char *chd_error_string(chd_error) { return "CHD not supported"; }
++const chd_header *chd_get_header(chd_file *) { return nullptr; }
++chd_error chd_read(chd_file *, UINT32, void *) { return CHDERR_UNSUPPORTED_FORMAT; }
+ }
+diff --git a/core/input/dreampotato.cpp b/core/input/dreampotato.cpp
+index 98eede9..826fdab 100644
+--- a/core/input/dreampotato.cpp
++++ b/core/input/dreampotato.cpp
+@@ -1,236 +1,4 @@
+-/*
+-	This file is part of Flycast.
+-
+-    Flycast is free software: you can redistribute it and/or modify
+-    it under the terms of the GNU General Public License as published by
+-    the Free Software Foundation, either version 2 of the License, or
+-    (at your option) any later version.
+-
+-    Flycast is distributed in the hope that it will be useful,
+-    but WITHOUT ANY WARRANTY; without even the implied warranty of
+-    MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+-    GNU General Public License for more details.
+-
+-    You should have received a copy of the GNU General Public License
+-    along with Flycast.  If not, see <https://www.gnu.org/licenses/>.
+- */
+ #include "types.h"
+-#include <asio.hpp> // Must be included first to avoid winsock issues on Windows
+ #include "dreampotato.h"
+-#include "maplelink.h"
+-#include "emulator.h"
+-#include "cfg/option.h"
+-#include <memory>
+-#include <array>
+-#include <iomanip>
+-
+-asio::error_code sendMsg(const MapleMsg& msg, asio::ip::tcp::iostream& stream)
+-{
+-	static char buffer[1024 * 3 + 2];
+-	char *p = buffer;
+-	p += sprintf(p, "%02X %02X %02X %02X", msg.command, msg.destAP, msg.originAP, msg.size);
+-	const u32 sz = msg.getDataSize();
+-	for (u32 i = 0; i < sz; i++)
+-		p += sprintf(p, " %02X", msg.data[i]);
+-	strcpy(p, "\r\n");
+-	p += 2;
+-	asio::ip::tcp::socket& sock = static_cast<asio::ip::tcp::socket&>(stream.socket());
+-	asio::error_code ec;
+-	asio::write(sock, asio::buffer(buffer, p - buffer), ec);
+-	return ec;
+-}
+-
+-bool receiveMsg(MapleMsg& msg, std::istream& stream)
+-{
+-	std::string response;
+-	if (!std::getline(stream, response))
+-		return false;
+-	sscanf(response.c_str(), "%hhx %hhx %hhx %hhx", &msg.command, &msg.destAP, &msg.originAP, &msg.size);
+-	if ((msg.getDataSize() - 1) * 3 + 13 >= response.length())
+-		return false;
+-	for (unsigned i = 0; i < msg.getDataSize(); i++)
+-		sscanf(&response[i * 3 + 12], "%hhx", &msg.data[i]);
+-	return !stream.fail();
+-}
+-
+-namespace dreampotato
+-{
+-
+-class DreamPotato : public BaseMapleLink
+-{
+-	int bus;
+-	asio::ip::tcp::iostream iostream;
+-	bool connected = false;
+-	static constexpr u16 BASE_PORT = 37393;
+-	time_t lastMsg = 0;
+-
+-public:
+-	DreamPotato(int bus)
+-		: BaseMapleLink(true), bus(bus)
+-	{}
+-
+-	bool send(const MapleMsg& msg) override;
+-	bool sendReceive(const MapleMsg& txMsg, MapleMsg& rxMsg) override;
+-
+-	bool isConnected() override {
+-		checkConnection();
+-		return connected;
+-	}
+-
+-	void connect();
+-	void disconnect();
+-	void init();
+-	void term();
+-
+-	void checkConnection()
+-	{
+-		if (!connected)
+-			return;
+-		time_t now = getTimeMs();
+-		if (now - lastMsg < 1000)
+-			return;
+-
+-		lastMsg = now;
+-		asio::ip::tcp::socket& sock = static_cast<asio::ip::tcp::socket&>(iostream.socket());
+-		bool nonBlocking = sock.non_blocking();
+-		std::error_code ec;
+-		if (!nonBlocking)
+-			sock.non_blocking(true, ec);
+-		// We don't expect to have anything to read
+-		u8 buf;
+-		size_t read = sock.read_some(asio::buffer(&buf, 1), ec);
+-		if (!nonBlocking) {
+-			std::error_code ignored;
+-			sock.non_blocking(false, ignored);
+-		}
+-		if (read != 1 && !!ec && ec != asio::error::would_block)
+-			disconnect();
+-	}
+-};
+-
+-static std::array<std::shared_ptr<DreamPotato>, 4> Potatoes;
+-
+-void DreamPotato::init()
+-{
+-	connect();
+-	registerLink(bus, 0);
+-}
+-
+-void DreamPotato::term()
+-{
+-	disconnect();
+-	unregisterLink(bus, 0);
+-}
+-
+-void DreamPotato::connect()
+-{
+-	if (connected)
+-		return;
+-	iostream = asio::ip::tcp::iostream("::1", std::to_string(BASE_PORT + bus), asio::ip::resolver_base::flags::numeric_host);
+-	if (!iostream)
+-		iostream = asio::ip::tcp::iostream("127.0.0.1", std::to_string(BASE_PORT + bus), asio::ip::resolver_base::flags::numeric_host);
+-	if (!iostream) {
+-		WARN_LOG(INPUT, "DreamPotato[%d] connection failed: %s", bus, iostream.error().message().c_str());
+-		disconnect();
+-		return;
+-	}
+-	connected = true;
+-	iostream.expires_from_now(std::chrono::milliseconds(500));
+-
+-	MapleMsg txMsg;
+-	txMsg.command = MDC_DeviceRequest;
+-	txMsg.destAP = (bus << 6) | 1;
+-	txMsg.originAP = bus << 6;
+-	MapleMsg rxMsg;
+-	// Note: connected *must* be true or infinite recursion loop
+-	if (!sendReceive(txMsg, rxMsg))
+-		// error has been logged and disconnect() called
+-		return;
+-	const u32 fnCode = rxMsg.readData<u32>();
+-	if ((fnCode & MFID_1_Storage) == 0)
+-	{
+-		WARN_LOG(INPUT, "Unrecognized response from DreamPotato");
+-		disconnect();
+-		return;
+-	}
+-
+-	NOTICE_LOG(INPUT, "Connected to DreamPotato[%d]", bus);
+-}
+-
+-void DreamPotato::disconnect()
+-{
+-	if (!connected)
+-		return;
+-	if (storageEnabled())
+-		disableStorage();
+-	connected = false;
+-	iostream.close();
+-	NOTICE_LOG(INPUT, "Disconnected from DreamPotato[%d]", bus);
+-}
+-
+-bool DreamPotato::send(const MapleMsg& msg)
+-{
+-	connect();
+-	if (!connected)
+-		return false;
+-
+-	iostream.expires_from_now(std::chrono::milliseconds(100));
+-	asio::error_code ec = sendMsg(msg, iostream);
+-	if (ec)
+-	{
+-		WARN_LOG(INPUT, "DreamPotato[%d] send failed: %s", bus, ec.message().c_str());
+-		disconnect();
+-		return false;
+-	}
+-	lastMsg = getTimeMs();
+-	return true;
+-}
+-
+-bool DreamPotato::sendReceive(const MapleMsg& txMsg, MapleMsg& rxMsg)
+-{
+-	if (!send(txMsg))
+-		return false;
+-
+-	if (!receiveMsg(rxMsg, iostream)) {
+-		WARN_LOG(INPUT, "DreamPotato[%d] receive failed", bus);
+-		disconnect();
+-		return false;
+-	}
+-	return true;
+-}
+-
+-// Instantiate DreamPotato devices where needed and delete the others
+-void update()
+-{
+-	for (unsigned bus = 0; bus < Potatoes.size(); bus++)
+-	{
+-		auto& potato = Potatoes[bus];
+-		if (config::NetworkExpansionDevices[bus][0] == 1
+-				&& config::MapleExpansionDevices[bus][0] == MDT_SegaVMU
+-				&& maple_getPortCount(config::MapleMainDevices[bus]) >= 1)
+-		{
+-			if (potato == nullptr) {
+-				potato = std::make_shared<DreamPotato>(bus);
+-				potato->init();
+-			}
+-		}
+-		else if (potato != nullptr) {
+-			potato->term();
+-			potato = nullptr;
+-		}
+-	}
+-}
+-
+-void term()
+-{
+-	for (unsigned bus = 0; bus < Potatoes.size(); bus++)
+-	{
+-		auto& potato = Potatoes[bus];
+-		if (potato != nullptr) {
+-			potato->term();
+-			potato = nullptr;
+-		}
+-	}
+-}
+-
+-} // namespace dreampotato
++// MS6: asio not available
++namespace dreampotato { void update() {} void term() {} }
+diff --git a/core/network/dcnet.cpp b/core/network/dcnet.cpp
+index f33762b..1e61112 100644
+--- a/core/network/dcnet.cpp
++++ b/core/network/dcnet.cpp
+@@ -1,815 +1,11 @@
+-/*
+-	Copyright 2025 flyinghead
+-
+-	This file is part of Flycast.
+-
+-    Flycast is free software: you can redistribute it and/or modify
+-    it under the terms of the GNU General Public License as published by
+-    the Free Software Foundation, either version 2 of the License, or
+-    (at your option) any later version.
+-
+-    Flycast is distributed in the hope that it will be useful,
+-    but WITHOUT ANY WARRANTY; without even the implied warranty of
+-    MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+-    GNU General Public License for more details.
+-
+-    You should have received a copy of the GNU General Public License
+-    along with Flycast.  If not, see <https://www.gnu.org/licenses/>.
+- */
+ #include "types.h"
+-#include <asio.hpp>
+-#include "netservice.h"
+-#include "util/tsqueue.h"
+-#include "oslib/oslib.h"
+-#include "emulator.h"
+-#include "hw/bba/bba.h"
+-#include "cfg/option.h"
+-#include "stdclass.h"
+-#include "oslib/i18n.h"
+-#ifndef LIBRETRO
+-#include "cfg/cfg.h"
+-#endif
+-
+-#include <thread>
+-#include <memory>
+-#include <array>
+-#include <chrono>
+-#ifndef __ANDROID__
+-//#define WIRESHARK_DUMP 1
+-#endif
+-
+-namespace net::modbba
+-{
+-
+-static TsQueue<u8> toModem;
+-static constexpr size_t MAX_ETH_FRAME_SIZE = 1514;
+-
+-class DCNetService : public Service
+-{
+-public:
+-	bool start() override;
+-	void stop() override;
+-
+-	void writeModem(u8 b) override;
+-	int readModem() override;
+-	int modemAvailable() override;
+-
+-	void receiveEthFrame(const u8 *frame, u32 size) override;
+-};
+-
+-class PPPSocket
+-{
+-public:
+-	PPPSocket(asio::io_context& io_context, const asio::ip::tcp::endpoint& endpoint,
+-			const std::string& endpointName = "")
+-		: socket(io_context)
+-	{
+-		asio::error_code ec;
+-		socket.connect(endpoint, ec);
+-		if (ec)
+-			throw FlycastException(ec.message());
+-		os_notify(i18n::T("Connected to DCNet with modem"), 5000, endpointName.c_str());
+-		receive();
+-	}
+-
+-	virtual ~PPPSocket() {
+-		if (dumpfp != nullptr)
+-			fclose(dumpfp);
+-	}
+-
+-	void send(u8 b)
+-	{
+-		if (sendBufSize == sendBuffer.size()) {
+-			WARN_LOG(NETWORK, "PPP output buffer overflow");
+-			return;
+-		}
+-		sendBuffer[sendBufSize++] = b;
+-		doSend();
+-	}
+-
+-protected:
+-	virtual void receive()
+-	{
+-		socket.async_read_some(asio::buffer(recvBuffer),
+-			[this](const std::error_code& ec, size_t len)
+-			{
+-				if (ec || len == 0)
+-				{
+-					if (ec && ec != asio::error::eof)
+-						ERROR_LOG(NETWORK, "Receive error: %s", ec.message().c_str());
+-					close();
+-					return;
+-				}
+-				pppdump(recvBuffer.data(), len, false);
+-				for (size_t i = 0; i < len; i++)
+-					toModem.push(recvBuffer[i]);
+-				receive();
+-			});
+-	}
+-
+-	void doSend()
+-	{
+-		if (sending)
+-			return;
+-		pppdump(sendBuffer.data(), sendBufSize, true);
+-		sending = true;
+-		asio::async_write(socket, asio::buffer(sendBuffer, sendBufSize),
+-			[this](const std::error_code& ec, size_t len)
+-			{
+-				if (ec)
+-				{
+-					ERROR_LOG(NETWORK, "Send error: %s", ec.message().c_str());
+-					close();
+-					return;
+-				}
+-				sending = false;
+-				sendBufSize -= len;
+-				if (sendBufSize > 0) {
+-					memmove(&sendBuffer[0], &sendBuffer[len], sendBufSize);
+-					doSend();
+-				}
+-			});
+-	}
+-
+-	void close() {
+-		std::error_code ignored;
+-		socket.close(ignored);
+-	}
+-
+-	void pppdump(uint8_t *buf, int len, bool egress)
+-	{
+-#ifdef WIRESHARK_DUMP
+-		if (!len)
+-			return;
+-		if (dumpfp == nullptr)
+-		{
+-			dumpfp = fopen("ppp.dump", "a");
+-			if (dumpfp == nullptr)
+-	            return;
+-			time_t now;
+-			time(&now);
+-			u32 reset_time = ntohl((u32)now);
+-	        fputc(7, dumpfp);                    // Reset time
+-	        fwrite(&reset_time, sizeof(reset_time), 1, dumpfp);
+-	        dump_last_time_ms = getTimeMs();
+-		}
+-
+-		u32 delta = getTimeMs() / 100 - dump_last_time_ms / 100;
+-		if (delta < 256) {
+-			fputc(6, dumpfp);					// Time step (short)
+-			fwrite(&delta, 1, 1, dumpfp);
+-		}
+-		else
+-		{
+-			delta = ntohl(delta);
+-			fputc(5, dumpfp);					// Time step (long)
+-			fwrite(&delta, sizeof(delta), 1, dumpfp);
+-		}
+-		dump_last_time_ms = getTimeMs();
+-		fputc(egress ? 1 : 2, dumpfp);			// Sent/received data
+-		uint16_t slen = htons(len);
+-		fwrite(&slen, 2, 1, dumpfp);
+-		fwrite(buf, 1, len, dumpfp);
+-#endif
+-	}
+-
+-	asio::ip::tcp::socket socket;
+-	std::array<u8, 1542> recvBuffer;
+-	std::array<u8, 1542> sendBuffer;
+-	u32 sendBufSize = 0;
+-	bool sending = false;
+-
+-	FILE *dumpfp = nullptr;
+-	u64 dump_last_time_ms;
+-};
+-
+-class PowerSmashPPPSocket : public PPPSocket
+-{
+-public:
+-	PowerSmashPPPSocket(asio::io_context& io_context, const asio::ip::tcp::endpoint& endpoint,
+-			const std::string& endpointName = "")
+-		: PPPSocket(io_context, endpoint, endpointName) {}
+-
+-private:
+-	void receive() override
+-	{
+-		socket.async_read_some(asio::buffer(&recvBuffer[recvBufSize], recvBuffer.size() - recvBufSize),
+-			[this](const std::error_code& ec, size_t len)
+-			{
+-				if (ec || len == 0)
+-				{
+-					if (ec)
+-						ERROR_LOG(NETWORK, "Receive error: %s", ec.message().c_str());
+-					close();
+-					return;
+-				}
+-				recvBufSize += len;
+-				while (recvBufSize != 0)
+-				{
+-					u32 frameSize = 0;
+-					for (u32 i = 1; i < recvBufSize; i++)
+-					{
+-						if (recvBuffer[i] == '~') {
+-							frameSize = i + 1;
+-							break;
+-						}
+-					}
+-					if (frameSize == 0)
+-						break;
+-					pppdump(recvBuffer.data(), frameSize, false);
+-					// Power Smash requires both start and end Flag Sequences
+-					if (recvBuffer[0] != '~')
+-						toModem.push('~');
+-					for (size_t i = 0; i < frameSize; i++)
+-						toModem.push(recvBuffer[i]);
+-					recvBufSize -= frameSize;
+-					if (recvBufSize != 0)
+-						memmove(&recvBuffer[0], &recvBuffer[frameSize], recvBufSize);
+-				}
+-				receive();
+-			});
+-	}
+-
+-	u32 recvBufSize = 0;
+-};
+-
+-class EthSocket
+-{
+-public:
+-	EthSocket(asio::io_context& io_context, const asio::ip::tcp::endpoint& endpoint,
+-			const std::string& endpointName = "")
+-		: socket(io_context)
+-	{
+-		asio::error_code ec;
+-		socket.connect(endpoint, ec);
+-		if (ec)
+-			throw FlycastException(ec.message());
+-		os_notify(i18n::T("Connected to DCNet with Ethernet"), 5000, endpointName.c_str());
+-		receive();
+-		u8 prolog[] = { 'D', 'C', 'N', 'E', 'T', 1 };
+-		send(prolog, sizeof(prolog));
+-	}
+-
+-	~EthSocket() {
+-		if (dumpfp != nullptr)
+-			fclose(dumpfp);
+-	}
+-
+-	void send(const u8 *frame, u32 size)
+-	{
+-		if (sendBufferIdx + size >= sendBuffer.size()) {
+-			WARN_LOG(NETWORK, "Dropped out frame (buffer:%d + %d bytes). Increase send buffer size", sendBufferIdx, size);
+-			return;
+-		}
+-		if (size >= 32) // skip prolog
+-			ethdump(frame, size);
+-		*(u16 *)&sendBuffer[sendBufferIdx] = size;
+-		sendBufferIdx += 2;
+-		memcpy(&sendBuffer[sendBufferIdx], frame, size);
+-		sendBufferIdx += size;
+-		doSend();
+-	}
+-
+-private:
+-	using iterator = asio::buffers_iterator<asio::const_buffers_1>;
+-
+-	std::pair<iterator, bool>
+-	static packetMatcher(iterator begin, iterator end)
+-	{
+-		if (end - begin < 3)
+-			return std::make_pair(begin, false);
+-		iterator i = begin;
+-		uint16_t len = (uint8_t)*i++;
+-		len |= uint8_t(*i++) << 8;
+-		if (len > MAX_ETH_FRAME_SIZE)
+-			return std::make_pair(begin + 2, true);
+-		len += 2;
+-		if (end - begin < len)
+-			return std::make_pair(begin, false);
+-		return std::make_pair(begin + len, true);
+-	}
+-
+-	void receive()
+-	{
+-		asio::async_read_until(socket, asio::dynamic_vector_buffer(recvBuffer), packetMatcher,
+-			[this](const std::error_code& ec, size_t len)
+-			{
+-				if (ec || len == 0)
+-				{
+-					if (ec)
+-						ERROR_LOG(NETWORK, "Receive error: %s", ec.message().c_str());
+-					std::error_code ignored;
+-					socket.close(ignored);
+-					return;
+-				}
+-				uint16_t frameLen = recvBuffer[0] | recvBuffer[1] << 8;
+-				if (frameLen > MAX_ETH_FRAME_SIZE || len != (size_t)frameLen + 2)
+-				{
+-					ERROR_LOG(NETWORK, "Invalid Ethernet frame size: %d", frameLen);
+-					std::error_code ignored;
+-					socket.close(ignored);
+-					return;
+-				}
+-				/*
+-				verify(len - 2 == *(u16 *)&recvBuffer[0]);
+-				printf("In frame: dest %02x:%02x:%02x:%02x:%02x:%02x "
+-					   "src %02x:%02x:%02x:%02x:%02x:%02x, ethertype %04x, size %d bytes\n",
+-					   recvBuffer[2], recvBuffer[3], recvBuffer[4], recvBuffer[5], recvBuffer[6], recvBuffer[7],
+-					   recvBuffer[8], recvBuffer[9], recvBuffer[10], recvBuffer[11], recvBuffer[12], recvBuffer[13],
+-					*(u16 *)&recvBuffer[14], (int)len - 2);
+-				*/
+-				ethdump(&recvBuffer[2], len - 2);
+-				bba_recv_frame(&recvBuffer[2], len - 2);
+-				if (len < recvBuffer.size())
+-					recvBuffer.erase(recvBuffer.begin(), recvBuffer.begin() + len);
+-				else
+-					recvBuffer.clear();
+-				receive();
+-			});
+-	}
+-
+-	void doSend()
+-	{
+-		if (sending)
+-			return;
+-		sending = true;
+-		asio::async_write(socket, asio::buffer(sendBuffer, sendBufferIdx),
+-			[this](const std::error_code& ec, size_t len)
+-			{
+-				sending = false;
+-				if (ec)
+-				{
+-					ERROR_LOG(NETWORK, "Send error: %s", ec.message().c_str());
+-					std::error_code ignored;
+-					socket.close(ignored);
+-					return;
+-				}
+-				sendBufferIdx -= len;
+-				if (sendBufferIdx != 0) {
+-					memmove(sendBuffer.data(), sendBuffer.data() + len, sendBufferIdx);
+-					doSend();
+-				}
+-			});
+-	}
+-
+-	void ethdump(const uint8_t *frame, int size)
+-	{
+-#ifdef WIRESHARK_DUMP
+-		if (dumpfp == nullptr)
+-		{
+-			dumpfp = fopen("bba.pcapng", "wb");
+-			if (dumpfp == nullptr)
+-			{
+-				const char *home = getenv("HOME");
+-				if (home != nullptr)
+-				{
+-					std::string path = home + std::string("/bba.pcapng");
+-					dumpfp = fopen(path.c_str(), "wb");
+-				}
+-				if (dumpfp == nullptr)
+-					return;
+-			}
+-			u32 blockType = 0x0A0D0D0A; // Section Header Block
+-			fwrite(&blockType, sizeof(blockType), 1, dumpfp);
+-			u32 blockLen = 28;
+-			fwrite(&blockLen, sizeof(blockLen), 1, dumpfp);
+-			u32 magic = 0x1A2B3C4D;
+-			fwrite(&magic, sizeof(magic), 1, dumpfp);
+-			u32 version = 1; // 1.0
+-			fwrite(&version, sizeof(version), 1, dumpfp);
+-			u64 sectionLength = ~0; // unspecified
+-			fwrite(&sectionLength, sizeof(sectionLength), 1, dumpfp);
+-			fwrite(&blockLen, sizeof(blockLen), 1, dumpfp);
+-
+-			blockType = 1; // Interface Description Block
+-			fwrite(&blockType, sizeof(blockType), 1, dumpfp);
+-			blockLen = 20;
+-			fwrite(&blockLen, sizeof(blockLen), 1, dumpfp);
+-			const u32 linkType = 1; // Ethernet
+-			fwrite(&linkType, sizeof(linkType), 1, dumpfp);
+-			const u32 snapLen = 0; // no limit
+-			fwrite(&snapLen, sizeof(snapLen), 1, dumpfp);
+-			// TODO options? if name, ip/mac address
+-			fwrite(&blockLen, sizeof(blockLen), 1, dumpfp);
+-		}
+-		const u32 blockType = 6; // Extended Packet Block
+-		fwrite(&blockType, sizeof(blockType), 1, dumpfp);
+-		u32 roundedSize = ((size + 3) & ~3) + 32;
+-		fwrite(&roundedSize, sizeof(roundedSize), 1, dumpfp);
+-		u32 ifId = 0;
+-		fwrite(&ifId, sizeof(ifId), 1, dumpfp);
+-		u64 now = getTimeMs() * 1000;
+-		fwrite((u32 *)&now + 1, 4, 1, dumpfp);
+-		fwrite(&now, 4, 1, dumpfp);
+-		fwrite(&size, sizeof(size), 1, dumpfp);
+-		fwrite(&size, sizeof(size), 1, dumpfp);
+-		fwrite(frame, 1, size, dumpfp);
+-		fwrite(frame, 1, roundedSize - size - 32, dumpfp);
+-		fwrite(&roundedSize, sizeof(roundedSize), 1, dumpfp);
+-#endif
+-	}
+-
+-	asio::ip::tcp::socket socket;
+-	std::vector<u8> recvBuffer;
+-	std::array<u8, 1600> sendBuffer;
+-	u32 sendBufferIdx = 0;
+-	bool sending = false;
+-
+-	FILE *dumpfp = nullptr;
+-};
+-
+-class AccessPointFinder
+-{
+-public:
+-	AccessPointFinder(asio::io_context& io_context)
+-		: io_context(io_context), socket(io_context, asio::ip::udp::endpoint()),
+-		  timer(io_context)
+-	{
+-	}
+-
+-	template<typename Handler>
+-	void find(const Handler& handler)
+-	{
+-		this->handler = std::function<void(const std::error_code&, const asio::ip::address&, const std::string&)>(handler);
+-		try {
+-			asio::ip::udp::resolver resolver(io_context);
+-			auto it = resolver.resolve(asio::ip::udp::v4(), "dcnet.flyca.st", std::to_string(PORT));
+-			if (it.empty()) {
+-				finish();
+-				return;
+-			}
+-			mainEndpoint = *it.begin();
+-
+-			std::array<uint8_t, 5> buf;
+-			memcpy(&buf[0], &MAGIC, sizeof(MAGIC));
+-			buf[4] = DISCOVER;	// discover access points
+-			socket.send_to(asio::buffer(buf), mainEndpoint);
+-
+-			timer.expires_after(asio::chrono::milliseconds(500));
+-			timer.async_wait([this](const std::error_code& ec)
+-			{
+-				if (ec)
+-					return;
+-				// Re-ping access points that didn't answer after 500 ms
+-				for (const auto& ap : accessPoints) {
+-					if (ap.count == 0)
+-						sendPing(ap.endpoint);
+-				}
+-				timer.expires_after(asio::chrono::milliseconds(500));
+-				timer.async_wait([this](const std::error_code& ec)
+-				{
+-					// 1 sec final timeout
+-					if (ec)
+-						return;
+-					std::error_code err;
+-					socket.close(err);
+-					finish();
+-				});
+-			});
+-			receiveAccessPoints();
+-		} catch (const std::system_error& e) {
+-			finish(e.code());
+-		}
+-	}
+-
+-private:
+-	void receiveAccessPoints()
+-	{
+-		socket.async_receive_from(asio::buffer(recvbuf), recvEndpoint, [this](const std::error_code& ec, size_t len)
+-			{
+-				if (recvEndpoint != mainEndpoint || len < 5
+-						|| memcmp(&recvbuf[0], &MAGIC, sizeof(MAGIC)) || recvbuf[4] != DISCOVER) {
+-					// Unexpected or invalid packet
+-					receiveAccessPoints();
+-					return;
+-				}
+-				const uint8_t *p = &recvbuf[5];
+-				while (p - &recvbuf[0] < (int)len)
+-				{
+-					accessPoints.emplace_back();
+-					uint32_t addr;
+-					memcpy(&addr, p, sizeof(uint32_t));
+-					accessPoints.back().endpoint = asio::ip::udp::endpoint(asio::ip::address_v4(htonl(addr)), PORT);
+-					p += 4;
+-					size_t l = *p++;
+-					accessPoints.back().name = std::string((const char *)p, (const char *)(p + l));
+-					p += l;
+-				}
+-				if (accessPoints.size() > 1)
+-				{
+-					// Need to ping
+-					for (const auto& ap : accessPoints)
+-						sendPing(ap.endpoint);
+-				}
+-				else {
+-					finish();
+-				}
+-			});
+-	}
+-
+-	void sendPing(const asio::ip::udp::endpoint& endpoint)
+-	{
+-		std::array<uint8_t, 13> buf;
+-		memcpy(&buf[0], &MAGIC, sizeof(MAGIC));
+-		buf[4] = PING;
+-		u64 now = (u64)getTimeMs();
+-		memcpy(&buf[5], &now, sizeof(u64));
+-		socket.send_to(asio::buffer(buf), endpoint);
+-		receivePing();
+-	}
+-
+-	void receivePing()
+-	{
+-		if (receiving)
+-			return;
+-		receiving = true;
+-		socket.async_receive_from(asio::buffer(recvbuf), recvEndpoint, [this](const std::error_code& ec, size_t len)
+-			{
+-				receiving = false;
+-				if (ec)
+-				{
+-					if (ec != asio::error::operation_aborted && ec != asio::error::bad_descriptor)
+-						INFO_LOG(NETWORK, "receivePing error: %s", ec.message().c_str());
+-					return;
+-				}
+-				if (len != 13 || recvbuf[4] != PONG) {
+-					receivePing();
+-					return;
+-				}
+-				u64 ts;
+-				memcpy(&ts, &recvbuf[5], sizeof(ts));
+-				int ping = getTimeMs() - (time_t)ts;
+-				for (auto& ap : accessPoints)
+-				{
+-					if (ap.endpoint == recvEndpoint)
+-					{
+-						ap.ping += ping;
+-						ap.count++;
+-						if (ap.count < 5)
+-							sendPing(ap.endpoint);
+-						else
+-							// we have 5 answers from one AP so let's stop here
+-							finish();
+-						return;
+-					}
+-				}
+-				receivePing();
+-			});
+-	}
+-
+-	void finish(const std::error_code& ec = {})
+-	{
+-		std::error_code e;
+-		socket.close(e);
+-		timer.cancel(e);
+-		if (ec) {
+-			handler(ec, {}, {});
+-		}
+-		else if (accessPoints.empty()) {
+-			handler({}, mainEndpoint.address(), {});
+-		}
+-		else
+-		{
+-			int bestPing = 1000000;
+-			const AccessPoint *bestAP = nullptr;
+-			for (const AccessPoint& ap : accessPoints)
+-			{
+-				if (ap.count == 0) {
+-					INFO_LOG(NETWORK, "AP %s (%s): no answer", ap.name.c_str(), ap.endpoint.address().to_string().c_str());
+-					continue;
+-				}
+-				const int ping = ap.ping / ap.count;
+-				INFO_LOG(NETWORK, "AP %s (%s): ping %d ms (%d pings)", ap.name.c_str(), ap.endpoint.address().to_string().c_str(), ping, ap.count);
+-				if (ping < bestPing) {
+-					bestPing = ping;
+-					bestAP = &ap;
+-				}
+-			}
+-			if (bestAP == nullptr)
+-				bestAP = &accessPoints[0];
+-			handler({}, bestAP->endpoint.address(), bestAP->name);
+-		}
+-	}
+-
+-	struct AccessPoint
+-	{
+-		asio::ip::udp::endpoint endpoint;
+-		std::string name;
+-		int ping = 0;
+-		int count = 0;
+-	};
+-
+-	asio::io_context& io_context;
+-	asio::ip::udp::socket socket;
+-	std::array<uint8_t, 512> recvbuf;
+-	asio::ip::udp::endpoint recvEndpoint;
+-	asio::ip::udp::endpoint mainEndpoint;
+-	std::vector<AccessPoint> accessPoints;
+-	bool receiving = false;
+-	asio::steady_timer timer;
+-	std::function<void(const std::error_code&, const asio::ip::address&, const std::string&)> handler;
+-
+-	static constexpr uint16_t PORT = 7655;
+-	static constexpr uint32_t MAGIC = 0xDC15C001;
+-	static constexpr uint8_t PING = 1;
+-	static constexpr uint8_t PONG = 2;
+-	static constexpr uint8_t DISCOVER = 3;
+-};
+-
+-class DCNetThread
+-{
+-public:
+-	void start()
+-	{
+-		if (thread.joinable())
+-			return;
+-		io_context = std::make_unique<asio::io_context>();
+-		thread = std::thread(&DCNetThread::run, this);
+-	}
+-
+-	void stop()
+-	{
+-		if (!thread.joinable())
+-			return;
+-		io_context->stop();
+-		thread.join();
+-		pppSocket.reset();
+-		ethSocket.reset();
+-		io_context.reset();
+-		os_notify(i18n::T("DCNet disconnected"), 3000);
+-	}
+-
+-	void sendModem(u8 v)
+-	{
+-		if (io_context == nullptr || pppSocket == nullptr)
+-			return;
+-		io_context->post([this, v]() {
+-			pppSocket->send(v);
+-		});
+-	}
+-	void sendEthFrame(const u8 *frame, u32 len)
+-	{
+-		if (io_context != nullptr && ethSocket != nullptr)
+-		{
+-			std::vector<u8> vbuf(frame, frame + len);
+-			io_context->post([this, vbuf]() {
+-				ethSocket->send(vbuf.data(), vbuf.size());
+-			});
+-		}
+-		else {
+-			// restart the thread if previously stopped
+-			start();
+-		}
+-	}
+-
+-private:
+-	void run();
+-	void connect(const asio::ip::address& address = {}, const std::string& apname = {});
+-
+-	std::thread thread;
+-	std::unique_ptr<asio::io_context> io_context;
+-	std::unique_ptr<PPPSocket> pppSocket;
+-	std::unique_ptr<EthSocket> ethSocket;
+-
+-	static constexpr uint16_t PPP_PORT = 7654;
+-	static constexpr uint16_t TAP_PORT = 7655;
+-	static constexpr uint16_t POWER_SMASH_PPP_PORT = 7656;
+-	friend DCNetService;
+-};
+-static DCNetThread thread;
+-
+-bool DCNetService::start()
+-{
+-	emu.setNetworkState(true);
+-	thread.start();
+-	return true;
+-}
+-
+-void DCNetService::stop() {
+-	thread.stop();
+-	emu.setNetworkState(false);
+-}
+-
+-void DCNetService::writeModem(u8 b) {
+-	thread.sendModem(b);
+-}
+-
+-int DCNetService::readModem()
+-{
+-	if (toModem.empty())
+-		return -1;
+-	else
+-		return toModem.pop();
+-}
+-
+-int DCNetService::modemAvailable() {
+-	return toModem.size();
+-}
+-
+-void DCNetService::receiveEthFrame(u8 const *frame, unsigned int len)
+-{
+-	/*
+-    printf("Out frame: dest %02x:%02x:%02x:%02x:%02x:%02x "
+-           "src %02x:%02x:%02x:%02x:%02x:%02x, ethertype %04x, size %d bytes %s\n",
+-        frame[0], frame[1], frame[2], frame[3], frame[4], frame[5],
+-        frame[6], frame[7], frame[8], frame[9], frame[10], frame[11],
+-        *(u16 *)&frame[12], len, EthSocket::Instance == nullptr ? "LOST" : "");
+-    */
+-    // Stop DCNet on DHCP Release
+-	if (len >= 0x11d
+-			&& *(u16 *)&frame[0xc] == 0x0008		// type: IPv4
+-			&& frame[0x17] == 0x11					// UDP
+-			&& ntohs(*(u16 *)&frame[0x22]) == 68	// src port: dhcpc
+-			&& ntohs(*(u16 *)&frame[0x24]) == 67)	// dest port: dhcps
+-	{
+-		const u8 *options = &frame[0x11a];
+-		while (options - frame < len && *options != 0xff)
+-		{
+-			if (*options == 53		// message type
+-				&& options[2] == 7)	// release
+-			{
+-				stop();
+-				return;
+-			}
+-			options += options[1] + 2;
+-		}
+-	}
+-	thread.sendEthFrame(frame, len);
+-}
+-
+-void DCNetThread::connect(const asio::ip::address& address, const std::string& apname)
+-{
+-	const bool powerSmash = settings.content.gameId == "HDR-0113"	// Power Smash
+-			|| settings.content.gameId == "HDR-0091"				// Pro Yakyuu Team de Asobou Net!
+-			|| settings.content.gameId == "HDR-0040";				// Virtual-On Oratorio Tangram
+-	asio::ip::tcp::endpoint endpoint;
+-	if (address.is_unspecified())
+-	{
+-		std::string hostname = "dcnet.flyca.st";
+-#ifndef LIBRETRO
+-		hostname = config::loadStr("network", "DCNetServer", hostname);
+-#endif
+-		std::string port;
+-		if (config::EmulateBBA)
+-			port = std::to_string(TAP_PORT);
+-		else if (powerSmash)
+-			port = std::to_string(POWER_SMASH_PPP_PORT);
+-		else
+-			port = std::to_string(PPP_PORT);
+-		asio::ip::tcp::resolver resolver(*io_context);
+-		asio::error_code ec;
+-		auto it = resolver.resolve(hostname, port, ec);
+-		if (ec)
+-			throw FlycastException(ec.message());
+-		if (it.empty())
+-			throw FlycastException(i18n::Ts("Host not found"));
+-		endpoint = *it.begin();
+-	}
+-	else
+-	{
+-		endpoint.address(address);
+-		if (config::EmulateBBA)
+-			endpoint.port(TAP_PORT);
+-		else if (powerSmash)
+-			endpoint.port(POWER_SMASH_PPP_PORT);
+-		else
+-			endpoint.port(PPP_PORT);
+-	}
+-	if (config::EmulateBBA)
+-		ethSocket = std::make_unique<EthSocket>(*io_context, endpoint, apname);
+-	else if (powerSmash)
+-		pppSocket = std::make_unique<PowerSmashPPPSocket>(*io_context, endpoint, apname);
+-	else
+-		pppSocket = std::make_unique<PPPSocket>(*io_context, endpoint, apname);
+-}
+-
+-void DCNetThread::run()
+-{
+-	toModem.clear();
+-	try {
+-		std::string hostname;
+-#ifndef LIBRETRO
+-		hostname = config::loadStr("network", "DCNetServer");
+-		if (!hostname.empty())
+-			connect({}, hostname);
+-#endif
+-		AccessPointFinder finder(*io_context);
+-		if (hostname.empty())
+-			finder.find([this](const std::error_code& ec,
+-					const asio::ip::address& address, const std::string& apname)
+-				{
+-					if (ec)
+-						WARN_LOG(NETWORK, "AP discovery failed: %s", ec.message().c_str());
+-					this->connect(address, apname);
+-				});
+-
+-		io_context->run();
+-	} catch (const FlycastException& e) {
+-		ERROR_LOG(NETWORK, "DCNet connection error: %s", e.what());
+-		os_notify(i18n::T("Can't connect to DCNet"), 8000, e.what());
+-	} catch (const std::runtime_error& e) {
+-		ERROR_LOG(NETWORK, "DCNetThread::run error: %s", e.what());
+-	}
+-}
+-
++#include "dcnet.h"
++// MS6: asio not available, no networking
++namespace net::modbba {
++bool DCNetService::start() { return false; }
++void DCNetService::stop() {}
++void DCNetService::writeModem(u8) {}
++int DCNetService::readModem() { return -1; }
++int DCNetService::modemAvailable() { return 0; }
++void DCNetService::receiveEthFrame(const u8 *, u32) {}
+ }
+diff --git a/core/network/picoppp.cpp b/core/network/picoppp.cpp
+index 52cfc91..ff081e5 100644
+--- a/core/network/picoppp.cpp
++++ b/core/network/picoppp.cpp
+@@ -1,1541 +1,18 @@
+-/*
+-	Copyright 2024 flyinghead
+-
+-	This file is part of Flycast.
+-
+-    Flycast is free software: you can redistribute it and/or modify
+-    it under the terms of the GNU General Public License as published by
+-    the Free Software Foundation, either version 2 of the License, or
+-    (at your option) any later version.
+-
+-    Flycast is distributed in the hope that it will be useful,
+-    but WITHOUT ANY WARRANTY; without even the implied warranty of
+-    MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+-    GNU General Public License for more details.
+-
+-    You should have received a copy of the GNU General Public License
+-    along with Flycast.  If not, see <https://www.gnu.org/licenses/>.
+- */
+-
+-#ifdef _WIN32
+-#include <ws2tcpip.h>
+-#endif
+-
+ #include "types.h"
+-
+-//#define BBA_PCAPNG_DUMP
+-
+-#ifdef __MINGW32__
+-#define _POSIX_SOURCE
+-#endif
+-
+-extern "C" {
+-#include <pico_stack.h>
+-#include <pico_dev_ppp.h>
+-#include <pico_socket.h>
+-#include <pico_socket_tcp.h>
+-#include <pico_ipv4.h>
+-#include <pico_tcp.h>
+-#include <pico_dhcp_server.h>
+-#ifdef _MSC_VER
+-#pragma pack(pop)
+-#endif
+-}
+-#include <asio.hpp>
+-
+-#include "net_platform.h"
+ #include "picoppp.h"
+-#include "miniupnp.h"
+-#include "cfg/option.h"
+-#include "emulator.h"
+-#include "oslib/oslib.h"
+-#include "util/tsqueue.h"
+-#include "util/shared_this.h"
+-#include "hw/bba/bba.h"
+-
+-#include <unordered_map>
+-#include <deque>
+-#include <mutex>
+-#include <future>
+-#include <vector>
+-
+-#define RESOLVER1_OPENDNS_COM "208.67.222.222"
+-#define AFO_ORIG_IP 0x83f2fb3f		// 63.251.242.131 in network order
+-#define IGP_ORIG_IP 0xef2bd2cc		// 204.210.43.239 in network order
+-
+-constexpr int PICO_TICK_MS = 5;
+-static pico_device *pico_dev;
+-
+-static TsQueue<u8> in_buffer;
+-static TsQueue<u8> out_buffer;
+-
+-static pico_ip4 dcaddr;
+-static pico_ip4 dnsaddr;
+-
+-struct pico_ip4 public_ip;
+-static pico_ip4 afo_ip;
+-
+-struct GamePortList {
+-	const char *gameId[10];
+-	uint16_t udpPorts[10];
+-	uint16_t tcpPorts[10];
+-};
+-static const GamePortList GamesPorts[] = {
+-	{ // Alien Front Online, Alien Front (naomi)
+-		{ "MK-51171", "ALIEN FRONT" },
+-		{ 7980 },
+-		{ },
+-	},
+-	{ // ChuChu Rocket
+-		{ "MK-51049", "HDR-0039", "MK-5104950" },
+-		{ 9789 },
+-		{ },
+-	},
+-	{
+-		{
+-			"MK-51037", "HDR-0106"	// Daytona USA
+-			"HDR-0073"				// Sega Tetris
+-			"GENERIC", "T44501M"	// Golf Shiyouyo 2
+-									// (the dreamcastlive patched versions are id'ed as GENERIC)
+-		},
+-		{ 12079, 20675 },
+-	},
+-	{ // Dee Dee Planet
+-		{ "HDR-0041" },
+-		{ 9879 },
+-	},
+-	{ // Driving Strikers online demo
+-		{ "IND-161053" },
+-		{ 30099 },
+-	},
+-	{ // Floigan Bros
+-		{ "MK-51114" },
+-		{},
+-		{ 37001 },
+-	},
+-	{ // Internet Game Pack
+-		{ "MK-51138" },
+-		{ 5656 },
+-		{ 5011, 10500, 10501, 10502, 10503 },
+-	},
+-	{ // NBA 2K1,2K2 / NFL 2K1,2K2 / NCAA 2K2
+-		{ "MK-51063", "HDR-0150",				// NBA 2K1
+-		  "MK-51178", "HDR-0197", "MK-5117850",	// NBA 2K2
+-		  "MK-51062", "HDR-0144",				// NFL 2K1
+-		  "MK-51168", "HDR-0196",				// NFL 2K2
+-		  "MK-51176" },							// NCAA 2K2
+-		{ 5502, 5503, 5656 },
+-		{ 5011, 6666 },
+-	},
+-	{ // The Next Tetris
+-		{ "T40214N", "T17717D 50" },
+-		{ 3512 },
+-		{ 3512 },
+-	},
+-	{ // Ooga Booga
+-		{ "MK-51140" },
+-		{ 6001 },
+-		{ },
+-	},
+-	{ // PBA Tour Bowling 2001
+-		{ "T26702N" },
+-		{ 6500, 47624, 13139 }, // +dynamic DirectPlay port 2300-2400
+-		{ 47624 },				// +dynamic DirectPlay port 2300-2400
+-	},
+-	{ // Planet Ring
+-		{ "MK-5114864", "MK-5112550" },
+-		{ 7648, 1285, 1028 },
+-		{ },
+-	},
+-	{ // StarLancer
+-		{ "T40209N", "T17723D 05" },
+-		{ 6500, 47624 },	// +dynamic DirectPlay port 2300-2400
+-		{ 47624 },			// +dynamic DirectPlay port 2300-2400
+-	},
+-	{ // World Series Baseball 2K2
+-		{ "MK-51152", "HDR-0198" },
+-		{ 37171, 13713 },
+-		{ },
+-	},
+-	{ // Worms World Party
+-		{ "T22904N", "T7016D  50" },
+-		{ },
+-		{ 17219 },
+-	},
+-
+-	{ // Atomiswave
+-		{ "FASTER THAN SPEED" },
+-		{ 8888 },
+-		{ },
+-	},
+-};
+-
+-static bool pico_thread_running = false;
+-extern "C" int dont_reject_opt_vj_hack;
+-// ppp: wait until the game sends some data before responding. Required for WinCE games.
+-static bool passiveMode = true;
+-
+-static bool start_pico();
+-u32 makeDnsQueryPacket(void *buf, const char *host);
+-pico_ip4 parseDnsResponsePacket(const void *buf, size_t len);
+-
+-static int modem_read(pico_device *dev, void *data, int len)
+-{
+-	u8 *p = (u8 *)data;
+-	int count = 0;
+-	for (; !out_buffer.empty() && count < len; count++)
+-		*p++ = out_buffer.pop();
+-
+-    return count;
+-}
+-
+-static int modem_write(pico_device *dev, const void *data, int len)
+-{
+-	u8 *p = (u8 *)data;
+-
+-	for (int i = 0; i < len; i++)
+-	{
+-		while (in_buffer.size() > 1024)
+-		{
+-			if (!pico_thread_running)
+-				return 0;
+-			PICO_IDLE();
+-		}
+-		in_buffer.push(*p++);
+-	}
+-
+-    return len;
+-}
+-
+-static void write_pico(u8 b)
+-{
+-	if (passiveMode) {
+-		in_buffer.clear();
+-		passiveMode = false;
+-	}
+-	out_buffer.push(b);
+-}
+-
+-static int read_pico()
+-{
+-	if (in_buffer.empty() || passiveMode)
+-		return -1;
+-	else
+-		return in_buffer.pop();
+-}
+-
+-static int pico_available() {
+-	return passiveMode ? 0 : in_buffer.size();
+-}
+-
+-class DirectPlay
+-{
+-public:
+-	virtual ~DirectPlay() = default;
+-	virtual void processOutPacket(const u8 *data, int len) = 0;
+-};
+-
+-class TcpSocket : public SharedThis<TcpSocket>
+-{
+-public:
+-	void connect(pico_socket *pico_sock)
+-	{
+-		this->pico_sock = pico_sock;
+-		attachPicoSocket();
+-		u32 remoteIp = pico_sock->local_addr.ip4.addr;
+-        if (remoteIp == AFO_ORIG_IP			// Alien Front Online
+-			|| remoteIp == IGP_ORIG_IP)		// Internet Game Pack
+-		{
+-        	remoteIp = afo_ip.addr;		// same ip for both for now
+-		}
+-		pico.state = Established;
+-        asio::ip::address_v4 addrv4(*(std::array<u8, 4> *)&remoteIp);
+-		asio::ip::tcp::endpoint endpoint(addrv4, htons(pico_sock->local_port));
+-		setName(endpoint);
+-		socket.async_connect(endpoint,
+-				std::bind(&TcpSocket::onConnect, shared_from_this(), asio::placeholders::error));
+-	}
+-
+-	void start()
+-	{
+-		pico_sock = pico_socket_open(PICO_PROTO_IPV4, PICO_PROTO_TCP, nullptr);
+-		if (pico_sock == nullptr) {
+-			INFO_LOG(NETWORK, "pico_socket_open failed: error %d", pico_err);
+-			return;
+-		}
+-		attachPicoSocket();
+-		const auto& endpoint = socket.remote_endpoint();
+-		setName(endpoint);
+-		memcpy(&pico_sock->local_addr.ip4.addr, endpoint.address().to_v4().to_bytes().data(), 4);
+-		pico_sock->local_port = htons(endpoint.port());
+-		if (pico_socket_connect(pico_sock, &dcaddr.addr, htons(socket.local_endpoint().port())) != 0)
+-		{
+-			INFO_LOG(NETWORK, "pico_socket_connect failed: error %d", pico_err);
+-			pico_socket_close(pico_sock);
+-			return;
+-		}
+-		asio.state = Established;
+-		socket.set_option(asio::ip::tcp::no_delay(true));
+-	}
+-
+-	asio::ip::tcp::socket& getSocket() {
+-		return socket;
+-	}
+-
+-	void close() {
+-		closeAll();
+-		directPlay.reset();
+-	}
+-
+-private:
+-	TcpSocket(asio::io_context& io_context, std::shared_ptr<DirectPlay> directPlay)
+-		: io_context(io_context), socket(io_context), directPlay(directPlay) {
+-	}
+-
+-	void setName(const asio::ip::tcp::endpoint& endpoint)
+-	{
+-		// for logging
+-		if (socket.is_open())
+-			name = std::to_string(socket.local_endpoint().port())
+-					+ " -> " + endpoint.address().to_string() + ":" + std::to_string(endpoint.port());
+-		else
+-			name = "? -> " + endpoint.address().to_string() + ":" + std::to_string(endpoint.port());
+-	}
+-
+-	void attachPicoSocket()
+-	{
+-		pico_sock->wakeup = [](uint16_t ev, pico_socket *picoSock)
+-			{
+-				if (picoSock == nullptr || picoSock->priv == nullptr)
+-					ERROR_LOG(NETWORK, "Pico callback with null tcp socket");
+-				else
+-					static_cast<Ptr *>(picoSock->priv)->get()->picoCallback(ev);
+-			};
+-		pico_sock->priv = new Ptr(shared_from_this());
+-	}
+-
+-	void detachPicoSocket()
+-	{
+-		pico.state = Closed;
+-		if (pico_sock != nullptr)
+-		{
+-			pico_sock->wakeup = nullptr;
+-			void *priv = pico_sock->priv;
+-			pico_sock = nullptr;
+-			delete static_cast<Ptr *>(priv);
+-			// Note: 'this' might have been deleted at this point
+-		}
+-	}
+-
+-	void closeAll()
+-	{
+-		asio.state = Closed;
+-		asio::error_code ec;
+-		socket.close(ec);
+-		pico.state = Closed;
+-		if (pico_sock != nullptr)
+-			pico_socket_close(pico_sock);
+-	}
+-
+-	void onConnect(const std::error_code& ec)
+-	{
+-		if (ec) {
+-			INFO_LOG(NETWORK, "TcpSocket[%s] outbound_connect failed: %s", name.c_str(), ec.message().c_str());
+-			closeAll();
+-		}
+-		else
+-		{
+-			asio.state = Established;
+-			socket.set_option(asio::ip::tcp::no_delay(true));
+-			setName(socket.remote_endpoint());
+-			DEBUG_LOG(NETWORK, "TcpSocket[%s] outbound connected", name.c_str());
+-			readAsync();
+-			picoCallback(0);
+-		}
+-	}
+-
+-	void readAsync()
+-	{
+-		if (asio.readInProgress || asio.state != Established)
+-			return;
+-		verify(pico.pendingWrite == 0);
+-		asio.readInProgress = true;
+-		socket.async_read_some(asio::buffer(in_buffer),
+-				std::bind(&TcpSocket::onRead, shared_from_this(),
+-						asio::placeholders::error,
+-						asio::placeholders::bytes_transferred));
+-	}
+-
+-	void onRead(const std::error_code& ec, size_t len)
+-	{
+-		asio.readInProgress = false;
+-		if (ec || len == 0)
+-		{
+-			if (ec && ec != asio::error::eof && ec != asio::error::operation_aborted)
+-				INFO_LOG(NETWORK, "TcpSocket[%s] read error %s", name.c_str(),
+-						ec.message().c_str());
+-			else
+-				DEBUG_LOG(NETWORK, "TcpSocket[%s] asio EOF", name.c_str());
+-			if (pico_sock != nullptr)
+-			{
+-				if (pico.state == Established)
+-					pico_socket_shutdown(pico_sock, PICO_SHUT_WR);
+-				else if (pico.state == Closed)
+-					pico_socket_close(pico_sock);
+-			}
+-			asio.state = Closed;
+-			return;
+-		}
+-		if (pico_sock == nullptr)
+-			return;
+-		DEBUG_LOG(NETWORK, "TcpSocket[%s] inbound %d bytes", name.c_str(), (int)len);
+-		if (pico_sock->remote_port == short_be(5011) && len >= 5 && in_buffer[0] == 1)
+-			// Visual Concepts sport games
+-			memcpy((void *)&in_buffer[1], &pico_sock->local_addr.ip4.addr, 4);
+-		pico.pendingWrite = len;
+-		picoCallback(PICO_SOCK_EV_WR);
+-	}
+-
+-	void onWritten(const std::error_code& ec, size_t len)
+-	{
+-		asio.writeInProgress = false;
+-		if (ec) {
+-			INFO_LOG(NETWORK, "TcpSocket[%s] write error: %s", name.c_str(), ec.message().c_str());
+-			closeAll();
+-		}
+-		else {
+-			DEBUG_LOG(NETWORK, "TcpSocket[%s] outbound %d bytes", name.c_str(), (int)len);
+-			// A read notification can cover more data than fits in sendbuf.
+-			// Resume draining after the asynchronous write releases that buffer,
+-			// even if no new packet (and therefore no new read event) arrives.
+-			picoCallback(pico_sock != nullptr && pico.state != Closed ? PICO_SOCK_EV_RD : 0);
+-		}
+-	}
+-
+-	void picoCallback(u16 ev)
+-	{
+-		ev |= pico.pendingEvent;
+-		pico.pendingEvent = 0;
+-		if (!socket.is_open())
+-		{
+-			if (ev & PICO_SOCK_EV_DEL) {
+-				detachPicoSocket();
+-			}
+-			else {
+-				if (ev != PICO_SOCK_EV_FIN)
+-					INFO_LOG(NETWORK, "TcpSocket[%s] asio socket is closed (ev %x, pendingW %d)", name.c_str(), ev, pico.pendingWrite);
+-				pico_socket_close(pico_sock);
+-			}
+-			return;
+-		}
+-		if (ev & PICO_SOCK_EV_RD)
+-		{
+-			verify(pico.state != Closed);
+-			if (asio.state == Connecting || asio.writeInProgress) {
+-				pico.pendingEvent |= PICO_SOCK_EV_RD;
+-			}
+-			else
+-			{
+-				// This callback might be called recursively if FIN is received
+-				pico.readInProgress = true;
+-				int r = pico_socket_read(pico_sock, sendbuf, sizeof(sendbuf));
+-				pico.readInProgress = false;
+-				DEBUG_LOG(NETWORK, "TcpSocket[%s] read event: pico.state %d, %d bytes", name.c_str(), pico.state, r);
+-				if (r > 0)
+-				{
+-					if (pico_sock->local_port == short_be(5011) && r >= 5 && sendbuf[0] == 1)
+-						// Visual Concepts sport games
+-						memcpy(&sendbuf[1], &public_ip.addr, 4);
+-					else
+-						directPlay->processOutPacket((const u8 *)&sendbuf[0], r);
+-					asio::async_write(socket, asio::buffer(sendbuf, r),
+-							std::bind(&TcpSocket::onWritten, shared_from_this(),
+-											asio::placeholders::error,
+-											asio::placeholders::bytes_transferred));
+-					asio.writeInProgress = true;
+-				}
+-				else if (r < 0)
+-				{
+-					INFO_LOG(NETWORK, "TcpSocket[%s] pico read error: %s", name.c_str(), strerror(pico_err));
+-					if (socket.is_open())
+-					{
+-						if (asio.state == Closed)
+-							socket.close();
+-						else
+-							socket.shutdown(asio::socket_base::shutdown_send);
+-					}
+-					pico_socket_close(pico_sock);
+-					pico.state = Closed;
+-				}
+-			}
+-		}
+-
+-		if (ev & PICO_SOCK_EV_WR)
+-		{
+-			if (pico.pendingWrite > 0)
+-			{
+-				DEBUG_LOG(NETWORK, "TcpSocket[%s] write event: pico.state %d, %d bytes", name.c_str(), pico.state, pico.pendingWrite);
+-				if (pico.state == Connecting) {
+-					pico.pendingEvent |= PICO_SOCK_EV_WR;
+-				}
+-				else
+-				{
+-					int sent = pico_socket_write(pico_sock, &in_buffer[0], (int)pico.pendingWrite);
+-					if (sent < 0)
+-					{
+-						INFO_LOG(NETWORK, "TcpSocket[%s] pico send error: %s", name.c_str(), strerror(pico_err));
+-						pico.pendingWrite = 0;
+-						closeAll();
+-					}
+-					else if (sent < (int)pico.pendingWrite)
+-					{
+-						if (sent > 0)
+-						{
+-							// FIXME how to handle partial pico writes if any? PICO_SOCK_EV_WR?
+-							WARN_LOG(NETWORK, "TcpSocket[%s] Partial pico send: %d -> %d", name.c_str(), (int)pico.pendingWrite, sent);
+-							asio.state = Closed;
+-						}
+-					}
+-					else {
+-						pico.pendingWrite = 0;
+-						readAsync();
+-					}
+-				}
+-			}
+-			else {
+-				readAsync();
+-			}
+-		}
+-
+-		if (ev & PICO_SOCK_EV_CONN)
+-		{
+-			DEBUG_LOG(NETWORK, "TcpSocket[%s] connect event", name.c_str());
+-			verify(pico.state == Connecting);
+-			pico.state = Established;
+-			readAsync();
+-		}
+-
+-		if (ev & PICO_SOCK_EV_CLOSE)	// FIN received
+-		{
+-			DEBUG_LOG(NETWORK, "TcpSocket[%s] close event (pending ev %x, pico.reading %d, asio.writing %d)", name.c_str(),
+-					pico.pendingEvent, pico.readInProgress, asio.writeInProgress);
+-			if (pico.pendingEvent == 0 && !pico.readInProgress && !asio.writeInProgress)
+-			{
+-				pico.state = Closed;
+-				if (socket.is_open()) {
+-					pico_socket_shutdown(pico_sock, PICO_SHUT_RD);
+-					socket.shutdown(asio::socket_base::shutdown_send);
+-				}
+-				else {
+-					pico_socket_close(pico_sock);
+-				}
+-			}
+-			else {
+-				pico.pendingEvent |= PICO_SOCK_EV_CLOSE;
+-			}
+-		}
+-
+-		if (ev & PICO_SOCK_EV_FIN)		// Socket is in the closed state
+-		{
+-			DEBUG_LOG(NETWORK, "TcpSocket[%s] FIN event (pending ev %x, asio.writing %d, pico.reading %d)", name.c_str(),
+-					pico.pendingEvent, asio.writeInProgress, pico.readInProgress);
+-			if (pico.pendingEvent == 0 && !asio.writeInProgress && !pico.readInProgress)
+-				closeAll();
+-			else
+-				pico.pendingEvent |= PICO_SOCK_EV_FIN;
+-		}
+-
+-		if (ev & PICO_SOCK_EV_ERR) {
+-			INFO_LOG(NETWORK, "TcpSocket[%s] Pico socket error received: %s", name.c_str(), strerror(pico_err));
+-			closeAll();
+-		}
+-
+-		if (ev & PICO_SOCK_EV_DEL)
+-			detachPicoSocket();
+-	}
+-
+-	asio::io_context& io_context;
+-	asio::ip::tcp::socket socket;
+-	std::shared_ptr<DirectPlay> directPlay;
+-	pico_socket *pico_sock = nullptr;
+-	std::array<char, 536> in_buffer;
+-	char sendbuf[1510];
+-	enum State { Connecting, Established, Closed };
+-	struct {
+-		State state = Connecting;
+-		bool readInProgress = false;
+-		bool writeInProgress = false;
+-	} asio;
+-	struct {
+-		State state = Connecting;
+-		u16 pendingEvent = 0;
+-		u32 pendingWrite = 0;
+-		bool readInProgress = false;
+-	} pico;
+-	std::string name;
+-	friend super;
+-};
+-
+-// Handles inbound tcp connections
+-class TcpAcceptor : public SharedThis<TcpAcceptor>
+-{
+-public:
+-	void start()
+-	{
+-		TcpSocket::Ptr newSock = TcpSocket::create(io_context, directPlay);
+-		sockets.push_back(newSock);
+-
+-		acceptor.async_accept(newSock->getSocket(),
+-				std::bind(&TcpAcceptor::onAccept, shared_from_this(), newSock, asio::placeholders::error));
+-	}
+-
+-	void stop() {
+-		acceptor.close();
+-		for (auto& socket : sockets)
+-			socket->close();
+-		sockets.clear();
+-		directPlay.reset();
+-	}
+-
+-private:
+-	TcpAcceptor(asio::io_context& io_context, u16 port, std::shared_ptr<DirectPlay> directPlay)
+-		: io_context(io_context),
+-		  acceptor(asio::ip::tcp::acceptor(io_context,
+-				asio::ip::tcp::endpoint(asio::ip::tcp::v4(), port))),
+-		  directPlay(directPlay)
+-	{
+-	}
+-
+-	void onAccept(TcpSocket::Ptr newSock, const std::error_code& ec)
+-	{
+-		if (ec) {
+-			if (ec != asio::error::operation_aborted)
+-				INFO_LOG(NETWORK, "accept failed: %s", ec.message().c_str());
+-		}
+-		else
+-		{
+-			DEBUG_LOG(NETWORK, "Inbound TCP connection to port %d  from %s:%d", acceptor.local_endpoint().port(),
+-					newSock->getSocket().remote_endpoint().address().to_string().c_str(), newSock->getSocket().remote_endpoint().port());
+-			newSock->start();
+-			start();
+-		}
+-	}
+-
+-	asio::io_context& io_context;
+-	asio::ip::tcp::acceptor acceptor;
+-	std::shared_ptr<DirectPlay> directPlay;
+-	std::vector<TcpSocket::Ptr> sockets;
+-	friend super;
+-};
+-
+-// Handles outbound dc tcp sockets
+-class TcpSink
+-{
+-public:
+-	TcpSink(asio::io_context& io_context, std::shared_ptr<DirectPlay> directPlay)
+-		: io_context(io_context), directPlay(directPlay)
+-	{
+-		pico_sock = pico_socket_open(PICO_PROTO_IPV4, PICO_PROTO_TCP, [](uint16_t ev, pico_socket *picoSock) {
+-			if (picoSock == nullptr || picoSock->priv == nullptr)
+-				WARN_LOG(NETWORK, "Pico callback with null tcp socket");
+-			else
+-				static_cast<TcpSink *>(picoSock->priv)->picoCallback(ev);
+-		});
+-		if (pico_sock == nullptr)
+-			ERROR_LOG(NETWORK, "error opening TCP socket: %s", strerror(pico_err));
+-		pico_sock->priv = this;
+-		int yes = 1;
+-		pico_socket_setoption(pico_sock, PICO_TCP_NODELAY, &yes);
+-		pico_ip4 inaddr_any = {};
+-		uint16_t listen_port = 0;
+-		int ret = pico_socket_bind(pico_sock, &inaddr_any, &listen_port);
+-		if (ret < 0)
+-			ERROR_LOG(NETWORK, "error binding TCP socket to port %u: %s", short_be(listen_port), strerror(pico_err));
+-		else if (pico_socket_listen(pico_sock, 10) != 0)
+-			ERROR_LOG(NETWORK, "error listening on port %u", short_be(listen_port));
+-	}
+-
+-	~TcpSink() {
+-		if (pico_sock != nullptr)
+-			pico_sock->wakeup = nullptr;
+-	}
+-
+-	void stop()
+-	{
+-		if (pico_sock != nullptr)
+-			pico_socket_close(pico_sock);
+-		directPlay.reset();
+-		for (auto& socket : sockets)
+-			socket->close();
+-		sockets.clear();
+-	}
+-
+-private:
+-	void picoCallback(uint16_t ev)
+-	{
+-		if (ev & PICO_SOCK_EV_CONN)
+-		{
+-			pico_ip4 orig;
+-			uint16_t port;
+-
+-			pico_socket *sock_a = pico_socket_accept(pico_sock, &orig, &port);
+-			if (sock_a == nullptr) {
+-				// Also called for child sockets
+-				INFO_LOG(NETWORK, "pico_socket_accept error: %s", strerror(pico_err));
+-			}
+-			else
+-			{
+-				char peer[30];
+-				int yes = 1;
+-				pico_ipv4_to_string(peer, sock_a->local_addr.ip4.addr);
+-				DEBUG_LOG(NETWORK, "TcpSink: Outbound from port %d to %s:%d", short_be(port), peer, short_be(sock_a->local_port));
+-				pico_socket_setoption(sock_a, PICO_TCP_NODELAY, &yes);
+-				pico_tcp_set_linger(sock_a, 10000);
+-
+-				TcpSocket::Ptr psock = TcpSocket::create(io_context, directPlay);
+-				psock->connect(sock_a);
+-				sockets.push_back(psock);
+-			}
+-		}
+-
+-		if (ev & PICO_SOCK_EV_ERR) {
+-			INFO_LOG(NETWORK, "TcpSink error: %s", strerror(pico_err));
+-			pico_socket_close(pico_sock);
+-		}
+-
+-		if (ev & PICO_SOCK_EV_FIN)
+-			pico_socket_close(pico_sock);
+-
+-		if (ev & (PICO_SOCK_EV_RD | PICO_SOCK_EV_WR))
+-			WARN_LOG(NETWORK, "TcpSink: R/W event %x", ev);
+-
+-		if (ev & PICO_SOCK_EV_DEL) {
+-			pico_sock->priv = nullptr;
+-			pico_sock = nullptr;
+-		}
+-	}
+-
+-	asio::io_context& io_context;
+-	std::shared_ptr<DirectPlay> directPlay;
+-	pico_socket *pico_sock;
+-	std::vector<TcpSocket::Ptr> sockets;
+-};
+-
+-// Handles inbound datagram to a given port
+-class UdpSocket : public SharedThis<UdpSocket>
+-{
+-public:
+-	void start() {
+-		readAsync();
+-	}
+-
+-	void sendto(const char *buf, size_t len, u32 addr, u16 port)
+-	{
+-		asio::ip::udp::endpoint destination(asio::ip::address_v4(addr), port);
+-		DEBUG_LOG(NETWORK, "UdpSocket: outbound %d bytes from %d to %s:%d", (int)len, socket.local_endpoint().port(),
+-				destination.address().to_string().c_str(), destination.port());
+-		std::error_code ec;
+-		socket.send_to(asio::buffer(buf, len), destination, 0, ec);
+-		if (ec && ec != asio::error::would_block)
+-			INFO_LOG(NETWORK, "UDP sendto failed: %s", ec.message().c_str());
+-	}
+-
+-	void close() {
+-		asio::error_code ec;
+-		socket.close(ec);
+-	}
+-
+-private:
+-	UdpSocket(asio::io_context& io_context, u16 port, pico_socket *pico_sock, u16 dcport)
+-		: io_context(io_context),
+-		  socket(io_context, asio::ip::udp::endpoint(asio::ip::udp::v4(), port)),
+-		  pico_sock(pico_sock),
+-		  dcport(dcport)
+-	{
+-		asio::socket_base::broadcast option(true);
+-		socket.set_option(option);
+-		socket.non_blocking(true);
+-	}
+-
+-	void readAsync()
+-	{
+-		socket.async_receive_from(asio::buffer(recvbuf), source,
+-			[this](const std::error_code& ec, size_t len)
+-			{
+-				if (ec) {
+-					INFO_LOG(NETWORK, "UDP recv_from failed: %s", ec.message().c_str());
+-					return;
+-				}
+-				DEBUG_LOG(NETWORK, "UdpSocket: received %d bytes to port %d from %s:%d", (int)len,
+-						dcport, source.address().to_string().c_str(), source.port());
+-				if (len == 0)
+-					WARN_LOG(NETWORK, "Received empty datagram");
+-
+-				// filter out messages coming from ourselves (happens for broadcasts)
+-				u32 srcAddr = htonl(source.address().to_v4().to_uint());
+-				if (socket.local_endpoint().port() != source.port() || !is_local_address(srcAddr))
+-				{
+-					pico_msginfo msginfo;
+-					msginfo.dev = pico_dev;
+-					msginfo.tos = 0;
+-					msginfo.ttl = 0;
+-					msginfo.local_addr.ip4.addr = srcAddr;
+-					msginfo.local_port = htons(source.port());
+-
+-					int r = pico_socket_sendto_extended(pico_sock, &recvbuf[0], len, &dcaddr, htons(dcport), &msginfo);
+-					if (r < (int)len)
+-						INFO_LOG(NETWORK, "error UDP sending to port %d: %s", dcport, strerror(pico_err));
+-				}
+-				readAsync();
+-			});
+-	}
+-
+-	asio::io_context& io_context;
+-	asio::ip::udp::socket socket;
+-	pico_socket *pico_sock;
+-	std::array<u8, 1510> recvbuf;
+-	asio::ip::udp::endpoint source;	// source endpoint when receiving packets
+-	u16 dcport;
+-	friend super;
+-};
+-
+-// Handles all outbound datagrams
+-class UdpSink
+-{
+-public:
+-	UdpSink(asio::io_context& io_context)
+-		: io_context(io_context)
+-	{
+-		pico_sock = pico_socket_open(PICO_PROTO_IPV4, PICO_PROTO_UDP, [](u16 ev, pico_socket *picoSock) {
+-			if (picoSock == nullptr || picoSock->priv == nullptr)
+-				ERROR_LOG(NETWORK, "Pico callback with null udp sink");
+-			else
+-				static_cast<UdpSink *>(picoSock->priv)->picoCallback(ev);
+-		});
+-	    if (pico_sock == nullptr) {
+-	    	ERROR_LOG(NETWORK, "error opening UDP socket: %s", strerror(pico_err));
+-	    	return;
+-	    }
+-	    pico_sock->priv = this;
+-	    pico_ip4 inaddr_any = {0};
+-	    uint16_t listen_port = 0;
+-	    int ret = pico_socket_bind(pico_sock, &inaddr_any, &listen_port);
+-	    if (ret < 0)
+-	    	ERROR_LOG(NETWORK, "error binding UDP socket to port %u: %s", short_be(listen_port), strerror(pico_err));
+-	}
+-
+-	~UdpSink() {
+-		if (pico_sock != nullptr)
+-			pico_sock->wakeup = nullptr;
+-	}
+-
+-	void setDirectPlay(std::shared_ptr<DirectPlay> directPlay) {
+-		this->directPlay = directPlay;
+-	}
+-
+-	UdpSocket::Ptr findSocket(u16 port)
+-	{
+-		auto it = sockets.find(port);
+-		if (it != sockets.end())
+-			return it->second;
+-		try {
+-			UdpSocket::Ptr sock;
+-			try {
+-				sock = UdpSocket::create(io_context, port, pico_sock, port);
+-			} catch (const std::system_error& e) {
+-				if (e.code() != asio::error::address_in_use)
+-					throw;
+-				// Use a random local port
+-				WARN_LOG(NETWORK, "Server UDP socket on port %d: address in use, using random port instead", port);
+-				sock = UdpSocket::create(io_context, 0, pico_sock, port);
+-			}
+-			sock->start();
+-			sockets[port] = sock;
+-			return sock;
+-		} catch (const std::system_error& e) {
+-			WARN_LOG(NETWORK, "Server UDP socket on port %d: %s", port, e.what());
+-			return nullptr;
+-		}
+-	}
+-
+-	void stop()
+-	{
+-		for (auto& [port,sock] : sockets)
+-			sock->close();
+-		sockets.clear();
+-		if (pico_sock != nullptr)
+-			pico_socket_close(pico_sock);
+-		directPlay.reset();
+-	}
+-
+-private:
+-	void picoCallback(u16 ev)
+-	{
+-		if (ev & PICO_SOCK_EV_RD)
+-		{
+-			char buf[1510];
+-			pico_ip4 src_addr;
+-			uint16_t src_port;
+-			pico_msginfo msginfo;
+-			int r = 0;
+-			while (true)
+-			{
+-				src_port = 0;
+-				src_addr = {};
+-				r = pico_socket_recvfrom_extended(pico_sock, buf, sizeof(buf), &src_addr.addr, &src_port, &msginfo);
+-
+-				if (r < 0) {
+-					INFO_LOG(NETWORK, "error UDP recv: %s", strerror(pico_err));
+-					break;
+-				}
+-				if (r == 0 && src_port == 0 && src_addr.addr == 0)
+-					// No more packets
+-					break;
+-				if (r == 0)
+-					WARN_LOG(NETWORK, "Sending empty datagram");
+-				// Daytona USA
+-				if (msginfo.local_port == 0x2F2F && r >= 3 && buf[0] == 0x20 && buf[2] == 0x42)
+-				{
+-					if (buf[1] == 0x2b && r >= 37 + (int)sizeof(public_ip.addr))
+-					{
+-						// Start session packet
+-						char *p = &buf[37];
+-						if (memcmp(p, &dcaddr.addr, sizeof(dcaddr.addr)) == 0)
+-							memcpy(p, &public_ip.addr, sizeof(public_ip.addr));
+-					}
+-					else if (buf[1] == 0x15 && r >= 14 + (int)sizeof(public_ip.addr))
+-					{
+-						char *p = &buf[5];
+-						if (memcmp(p, &dcaddr.addr, sizeof(dcaddr.addr)) == 0)
+-							memcpy(p, &public_ip.addr, sizeof(public_ip.addr));
+-						p = &buf[14];
+-						if (memcmp(p, &dcaddr.addr, sizeof(dcaddr.addr)) == 0)
+-							memcpy(p, &public_ip.addr, sizeof(public_ip.addr));
+-					}
+-				}
+-				else if (msginfo.local_port == htons(47624))
+-					directPlay->processOutPacket((const u8 *)buf, r);
+-				UdpSocket::Ptr sock = findSocket(htons(src_port));
+-				if (sock)
+-					sock->sendto(buf, r, htonl(msginfo.local_addr.ip4.addr), htons(msginfo.local_port));
+-			}
+-		}
+-		if (ev & PICO_SOCK_EV_DEL) {
+-			pico_sock->wakeup = nullptr;
+-			pico_sock = nullptr;
+-		}
+-	}
+-
+-	asio::io_context& io_context;
+-	pico_socket *pico_sock = nullptr;
+-	std::unordered_map<u16, UdpSocket::Ptr> sockets;
+-	std::shared_ptr<DirectPlay> directPlay;
+-};
+-
+-class DirectPlayImpl : public DirectPlay, public SharedThis<DirectPlayImpl>
+-{
+-public:
+-	void processOutPacket(const u8 *data, int len) override
+-	{
+-		if (!isDirectPlay(data, len))
+-			return;
+-
+-		u16 port = htons(*(u16 *)&data[6]);
+-		if (port >= 2300 && port <= 2400 && port != this->port)
+-		{
+-			NOTICE_LOG(NETWORK, "DirectPlay4 local port is %d", port);
+-			if (acceptor) {
+-				acceptor->stop();
+-				acceptor.reset();
+-			}
+-			forwardPorts(port, false);
+-			this->port = port;
+-			udpSink.findSocket(port);
+-			try {
+-				acceptor = TcpAcceptor::create(io_context, port, shared_from_this());
+-				acceptor->start();
+-			} catch (const std::system_error& e) {
+-				WARN_LOG(NETWORK, "DirectPlay TCP socket on port %d: %s", port, e.what());
+-			}
+-		}
+-		if (*(u16 *)&data[24] == 0x13)	// Add Forward Request
+-		{
+-			// This one is the guest game port, only UDP is used
+-			u16 port = htons(*(u16 *)&data[0x72]);
+-			if (port >= 2300 && port <= 2400 && port != this->gamePort)
+-			{
+-				if (*(u16 *)&data[0x62] == this->port)
+-					WARN_LOG(NETWORK, "DirectPlay4 AddForwardRequest expected port %d got %d", this->port, *(u16 *)&data[0x62]);
+-				NOTICE_LOG(NETWORK, "DirectPlay4 game port is %d", port);
+-				forwardPorts(port, true);
+-				this->gamePort = port;
+-				udpSink.findSocket(port);
+-			}
+-		}
+-	}
+-
+-	~DirectPlayImpl()
+-	{
+-		stop();
+-		if (upnpCmd.valid())
+-			upnpCmd.get();
+-	}
+-
+-	void stop() {
+-		if (acceptor)
+-			acceptor->stop();
+-		acceptor.reset();
+-	}
+-
+-private:
+-	DirectPlayImpl(asio::io_context& io_context, UdpSink& udpSink, std::shared_ptr<MiniUPnP> upnp)
+-		: io_context(io_context), udpSink(udpSink), upnp(upnp) {
+-	}
+-
+-	bool isDirectPlay(const u8 *data, int len)
+-	{
+-		return len >= 24 && (data[2] & 0xf0) == 0xb0 && data[3] == 0xfa
+-				// DirectPlay4 signature
+-				&& !memcmp(&data[20], "play", 4);
+-	}
+-
+-	void forwardPorts(u16 port, bool udpOnly)
+-	{
+-		if (upnp && upnp->isInitialized())
+-		{
+-			if (upnpCmd.valid())
+-				upnpCmd.get();
+-			upnpCmd = std::async(std::launch::async, [this, port, udpOnly]()
+-			{
+-				if (!upnp->AddPortMapping(port, false))
+-					WARN_LOG(NETWORK, "UPNP AddPortMapping UDP %d failed", port);
+-				if (!udpOnly && !upnp->AddPortMapping(port, true))
+-					WARN_LOG(NETWORK, "UPNP AddPortMapping TCP %d failed", port);
+-			});
+-		}
+-	}
+-
+-	u16 port = 0;
+-	u16 gamePort = 0;
+-	TcpAcceptor::Ptr acceptor;
+-	asio::io_context& io_context;
+-	UdpSink& udpSink;
+-	std::shared_ptr<MiniUPnP> upnp;
+-	std::future<void> upnpCmd;
+-	friend super;
+-};
+-
+-class DnsResolver : public SharedThis<DnsResolver>
+-{
+-public:
+-	void resolve(const char *host, pico_ip4 *result)
+-	{
+-		// need to introduce a dns query object if concurrency is needed
+-		verify(!busy);
+-		busy = true;
+-		u32 len = makeDnsQueryPacket(buf, host);
+-		socket.async_send_to(asio::buffer(buf, len), nsEndpoint,
+-				std::bind(&DnsResolver::querySent, shared_from_this(),
+-						result,
+-						asio::placeholders::error,
+-						asio::placeholders::bytes_transferred));
+-	}
+-
+-private:
+-	DnsResolver(asio::io_context& io_context, const char *nameServer)
+-		: io_context(io_context), socket(io_context)
+-	{
+-		using namespace asio::ip;
+-		udp::resolver resolver(io_context);
+-		nsEndpoint = *resolver.resolve(udp::v4(), nameServer, "53").begin();
+-		socket.open(udp::v4());
+-	}
+-
+-	void querySent(pico_ip4 *result, const std::error_code& ec, size_t len)
+-	{
+-		if (!ec)
+-		{
+-			socket.async_receive_from(asio::mutable_buffer(buf, sizeof(buf)), nsEndpoint,
+-					std::bind(&DnsResolver::responseReceived, shared_from_this(),
+-						result,
+-						asio::placeholders::error,
+-						asio::placeholders::bytes_transferred));
+-		}
+-		else {
+-			busy = false;
+-		}
+-	}
+-
+-	void responseReceived(pico_ip4 *result, const std::error_code& ec, size_t len)
+-	{
+-		if (!ec)
+-		{
+-			*result = parseDnsResponsePacket(buf, len);
+-			DEBUG_LOG(NETWORK, "dns resolved: %s (using %s)",
+-					asio::ip::address_v4(*(std::array<u8, 4> *)result).to_string().c_str(),
+-					nsEndpoint.address().to_string().c_str());
+-		}
+-		busy = false;
+-	}
+-
+-	asio::io_context& io_context;
+-	asio::ip::udp::endpoint nsEndpoint;
+-	asio::ip::udp::socket socket;
+-	char buf[1024];
+-	bool busy = false;
+-	friend super;
+-};
+-
+-static void resolveDns(asio::io_context& io_context)
+-{
+-	public_ip.addr = 0;
+-	afo_ip.addr = 0;
+-	DnsResolver::Ptr resolver = DnsResolver::create(io_context, RESOLVER1_OPENDNS_COM);
+-	resolver->resolve("myip.opendns.com", &public_ip);
+-	char str[16];
+-	pico_ipv4_to_string(str, dnsaddr.addr);
+-	resolver = DnsResolver::create(io_context, str);
+-	resolver->resolve("auriga.segasoft.com", &afo_ip);
+-}
+-
+-static pico_device *pico_eth_create()
+-{
+-    pico_device *eth = (pico_device *)PICO_ZALLOC(sizeof(pico_device));
+-    if (!eth)
+-        return nullptr;
+-
+-    const u8 mac_addr[6] = { 0xc, 0xa, 0xf, 0xe, 0, 1 };
+-	if (0 != pico_device_init(eth, "ETHPEER", mac_addr))
+-		return nullptr;
+-
+-	DEBUG_LOG(NETWORK, "Device %s created", eth->name);
+-
+-    return eth;
+-}
+-
+-static FILE *pcapngDump;
+-
+-static void dumpFrame(const u8 *frame, u32 size)
+-{
+-#ifdef BBA_PCAPNG_DUMP
+-	if (pcapngDump == nullptr)
+-	{
+-		pcapngDump = fopen("bba.pcapng", "wb");
+-		if (pcapngDump == nullptr)
+-		{
+-			const char *home = getenv("HOME");
+-			if (home != nullptr)
+-			{
+-				std::string path = home + std::string("/bba.pcapng");
+-				pcapngDump = fopen(path.c_str(), "wb");
+-			}
+-			if (pcapngDump == nullptr)
+-				return;
+-		}
+-		u32 blockType = 0x0A0D0D0A; // Section Header Block
+-		fwrite(&blockType, sizeof(blockType), 1, pcapngDump);
+-		u32 blockLen = 28;
+-		fwrite(&blockLen, sizeof(blockLen), 1, pcapngDump);
+-		u32 magic = 0x1A2B3C4D;
+-		fwrite(&magic, sizeof(magic), 1, pcapngDump);
+-		u32 version = 1; // 1.0
+-		fwrite(&version, sizeof(version), 1, pcapngDump);
+-		u64 sectionLength = ~0; // unspecified
+-		fwrite(&sectionLength, sizeof(sectionLength), 1, pcapngDump);
+-		fwrite(&blockLen, sizeof(blockLen), 1, pcapngDump);
+-
+-		blockType = 1; // Interface Description Block
+-		fwrite(&blockType, sizeof(blockType), 1, pcapngDump);
+-		blockLen = 20;
+-		fwrite(&blockLen, sizeof(blockLen), 1, pcapngDump);
+-		const u32 linkType = 1; // Ethernet
+-		fwrite(&linkType, sizeof(linkType), 1, pcapngDump);
+-		const u32 snapLen = 0; // no limit
+-		fwrite(&snapLen, sizeof(snapLen), 1, pcapngDump);
+-		// TODO options? if name, ip/mac address
+-		fwrite(&blockLen, sizeof(blockLen), 1, pcapngDump);
+-	}
+-	const u32 blockType = 6; // Extended Packet Block
+-	fwrite(&blockType, sizeof(blockType), 1, pcapngDump);
+-	u32 roundedSize = ((size + 3) & ~3) + 32;
+-	fwrite(&roundedSize, sizeof(roundedSize), 1, pcapngDump);
+-	u32 ifId = 0;
+-	fwrite(&ifId, sizeof(ifId), 1, pcapngDump);
+-	u64 now = getTimeMs() * 1000;
+-	fwrite((u32 *)&now + 1, 4, 1, pcapngDump);
+-	fwrite(&now, 4, 1, pcapngDump);
+-	fwrite(&size, sizeof(size), 1, pcapngDump);
+-	fwrite(&size, sizeof(size), 1, pcapngDump);
+-	fwrite(frame, 1, size, pcapngDump);
+-	fwrite(frame, 1, roundedSize - size - 32, pcapngDump);
+-	fwrite(&roundedSize, sizeof(roundedSize), 1, pcapngDump);
+-#endif
+-}
+-static void closeDumpFile()
+-{
+-	if (pcapngDump != nullptr) {
+-		fclose(pcapngDump);
+-		pcapngDump = nullptr;
+-	}
+-}
+-// Frames sent by the emulated BBA arrive on the emulation thread. picotcp is
+-// built without PICO_SUPPORT_MUTEX, so pico_queue_protect() does nothing and
+-// calling pico_stack_recv() here corrupts the device queue that the pico
+-// thread is draining. Queue the frames and feed them from the pico thread.
+-static std::mutex ethInMutex;
+-static std::deque<std::vector<u8>> ethInQueue;
+-constexpr size_t ETH_IN_QUEUE_MAX = 256;
+-
+-static void pico_receive_eth_frame(const u8 *frame, u32 size)
+-{
+-	if (pico_dev == nullptr) {
+-		start_pico();
+-	}
+-	else {
+-		std::lock_guard<std::mutex> _(ethInMutex);
+-		if (ethInQueue.size() < ETH_IN_QUEUE_MAX)
+-			ethInQueue.emplace_back(frame, frame + size);
+-	}
+-}
+-
+-// Called on the pico thread
+-static void feed_eth_frames()
+-{
+-	std::deque<std::vector<u8>> frames;
+-	{
+-		std::lock_guard<std::mutex> _(ethInMutex);
+-		frames.swap(ethInQueue);
+-	}
+-	if (pico_dev == nullptr)
+-		return;
+-	for (auto& frame : frames)
+-	{
+-		dumpFrame(frame.data(), frame.size());
+-		pico_stack_recv(pico_dev, frame.data(), frame.size());
+-	}
+-}
+-
+-static int send_eth_frame(pico_device *dev, void *data, int len) {
+-	dumpFrame((const u8 *)data, len);
+-	return bba_recv_frame((const u8 *)data, len);
+-}
+-
+-static void picoTick(const std::error_code& ec, asio::steady_timer *timer)
+-{
+-	if (ec) {
+-		ERROR_LOG(NETWORK, "picoTick timer error: %s", ec.message().c_str());
+-		return;
+-	}
+-	feed_eth_frames();
+-	pico_stack_tick();
+-	timer->expires_at(timer->expiry() + asio::chrono::milliseconds(PICO_TICK_MS));
+-	timer->async_wait(std::bind(picoTick, asio::placeholders::error, timer));
+-}
+-
+-class PicoThread
+-{
+-public:
+-	void start()
+-	{
+-		verify(!thread.joinable());
+-		io_context = std::make_unique<asio::io_context>();
+-		thread = std::thread(&PicoThread::run, this);
+-	}
+-
+-	void stop()
+-	{
+-		if (!thread.joinable())
+-			return;
+-		io_context->stop();
+-		thread.join();
+-		io_context.reset();
+-	}
+-
+-private:
+-	void run();
+-
+-	const GamePortList *ports = nullptr;
+-	std::shared_ptr<MiniUPnP> upnp;
+-	bool usingPPP = false;
+-	std::thread thread;
+-	std::unique_ptr<asio::io_context> io_context;
+-};
+-
+-void PicoThread::run()
+-{
+-	ThreadName _("PicoTCP");
+-	passiveMode = true;
+-	// Find the network ports for the current game
+-	ports = nullptr;
+-	for (u32 i = 0; i < std::size(GamesPorts) && ports == nullptr; i++)
+-	{
+-		const auto& game = GamesPorts[i];
+-		for (u32 j = 0; j < std::size(game.gameId) && game.gameId[j] != nullptr; j++)
+-		{
+-			if (settings.content.gameId == game.gameId[j])
+-			{
+-				NOTICE_LOG(NETWORK, "Found network ports for game %s", settings.content.gameId.c_str());
+-				ports = &game;
+-				break;
+-			}
+-		}
+-	}
+-	// Web TV requires the VJ compression option, which picotcp doesn't support.
+-	// This hack allows WebTV to connect although the correct fix would
+-	// be to implement VJ compression.
+-	dont_reject_opt_vj_hack = settings.content.gameId == "6107117"
+-			|| settings.content.gameId == "610-7390" || settings.content.gameId == "610-7391" ? 1 : 0;
+-
+-	std::future<void> pnpFuture;
+-	if (ports != nullptr && config::EnableUPnP)
+-	{
+-		upnp = std::make_shared<MiniUPnP>();
+-		pnpFuture = std::move(
+-			std::async(std::launch::async, [this]()
+-			{
+-				// Initialize miniupnpc and map network ports
+-				ThreadName _("UPNP-init");
+-				if (!upnp->Init())
+-					WARN_LOG(NETWORK, "UPNP Init failed");
+-				else
+-				{
+-					for (u32 i = 0; i < std::size(ports->udpPorts) && ports->udpPorts[i] != 0; i++)
+-						if (!upnp->AddPortMapping(ports->udpPorts[i], false))
+-							WARN_LOG(NETWORK, "UPNP AddPortMapping UDP %d failed", ports->udpPorts[i]);
+-					for (u32 i = 0; i < std::size(ports->tcpPorts) && ports->tcpPorts[i] != 0; i++)
+-						if (!upnp->AddPortMapping(ports->tcpPorts[i], true))
+-							WARN_LOG(NETWORK, "UPNP AddPortMapping TCP %d failed", ports->tcpPorts[i]);
+-				}
+-			}));
+-	}
+-
+-	// Empty queues
+-	in_buffer.clear();
+-	out_buffer.clear();
+-
+-    // Find DNS ip address
+-	{
+-		std::string dnsName = config::DNS;
+-		if (dnsName == "46.101.91.123")
+-			// override legacy default with current one
+-			dnsName = "dns.flyca.st";
+-		asio::ip::udp::resolver resolver(*io_context);
+-		std::error_code ec;
+-		auto it = resolver.resolve(asio::ip::udp::v4(), dnsName, "53", ec);
+-		if (ec)
+-			WARN_LOG(NETWORK, "%s: %s", dnsName.c_str(), ec.message().c_str());
+-		if (!ec && !it.empty())
+-		{
+-			asio::ip::udp::endpoint endpoint = *it.begin();
+-
+-			memcpy(&dnsaddr.addr, &endpoint.address().to_v4().to_bytes()[0], sizeof(dnsaddr.addr));
+-			char s[17];
+-			pico_ipv4_to_string(s, dnsaddr.addr);
+-			NOTICE_LOG(NETWORK, "%s IP is %s", dnsName.c_str(), s);
+-		}
+-		else
+-		{
+-			u32 addr;
+-			pico_string_to_ipv4("46.101.91.123", &addr);
+-			dnsaddr.addr = addr;
+-			WARN_LOG(NETWORK, "Can't resolve dns.flyca.st. Using default 46.101.91.123");
+-		}
+-	}
+-	resolveDns(*io_context);
+-
+-	pico_stack_init();
+-
+-	// Create ppp/eth device
+-	usingPPP = !config::EmulateBBA;
+-	u32 addr;
+-	if (usingPPP)
+-	{
+-		// PPP
+-		pico_dev = pico_ppp_create();
+-		if (!pico_dev)
+-			throw FlycastException("PicoTCP ppp creation failed");
+-		pico_string_to_ipv4("192.168.167.2", &addr);
+-		memcpy(&dcaddr.addr, &addr, sizeof(addr));
+-		pico_ppp_set_peer_ip(pico_dev, dcaddr);
+-		pico_string_to_ipv4("192.168.167.1", &addr);
+-		pico_ip4 ipaddr;
+-		memcpy(&ipaddr.addr, &addr, sizeof(addr));
+-		pico_ppp_set_ip(pico_dev, ipaddr);
+-		pico_ppp_set_dns1(pico_dev, dnsaddr);
+-
+-		pico_ppp_set_serial_read(pico_dev, modem_read);
+-		pico_ppp_set_serial_write(pico_dev, modem_write);
+-		pico_ppp_set_serial_set_speed(pico_dev, [](pico_device *dev, uint32_t speed) { return 0; });
+-		pico_dev->proxied = 1;
+-
+-		pico_ppp_connect(pico_dev);
+-	}
+-	else
+-	{
+-		// Ethernet
+-		pico_dev = pico_eth_create();
+-		if (pico_dev == nullptr)
+-			throw FlycastException("PicoTCP eth creation failed");
+-		pico_dev->send = &send_eth_frame;
+-		pico_dev->proxied = 1;
+-		pico_queue_protect(pico_dev->q_in);
+-
+-		pico_string_to_ipv4("192.168.169.1", &addr);
+-		pico_ip4 ipaddr;
+-		memcpy(&ipaddr.addr, &addr, sizeof(addr));
+-		pico_string_to_ipv4("255.255.255.0", &addr);
+-		pico_ip4 netmask;
+-		memcpy(&netmask.addr, &addr, sizeof(addr));
+-		pico_ipv4_link_add(pico_dev, ipaddr, netmask);
+-		// dreamcast IP
+-		pico_string_to_ipv4("192.168.169.2", &addr);
+-		memcpy(&dcaddr.addr, &addr, sizeof(addr));
+-
+-		pico_dhcp_server_setting dhcpSettings{ 0 };
+-		dhcpSettings.dev = pico_dev;
+-		dhcpSettings.server_ip = ipaddr;
+-		dhcpSettings.lease_time = long_be(24 * 60 * 60); // seconds
+-		dhcpSettings.netmask = netmask;
+-		dhcpSettings.pool_start = addr;
+-		dhcpSettings.pool_end = addr;
+-		dhcpSettings.pool_next = addr;
+-		dhcpSettings.dns_server.addr = dnsaddr.addr;
+-		if (pico_dhcp_server_initiate(&dhcpSettings) != 0)
+-			WARN_LOG(NETWORK, "DHCP server init failed");
+-	}
+-
+-	// Create sinks
+-	UdpSink udpSink(*io_context);
+-	DirectPlayImpl::Ptr directPlay = DirectPlayImpl::create(*io_context, udpSink, upnp);
+-	udpSink.setDirectPlay(directPlay);
+-	TcpSink tcpSink(*io_context, directPlay);
+-
+-	// Open listening sockets
+-	std::vector<TcpAcceptor::Ptr> acceptors;
+-	if (ports != nullptr)
+-	{
+-		for (u32 i = 0; i < std::size(ports->udpPorts) && ports->udpPorts[i] != 0; i++)
+-			udpSink.findSocket(ports->udpPorts[i]);
+-
+-		for (u32 i = 0; i < std::size(ports->tcpPorts) && ports->tcpPorts[i] != 0; i++)
+-			try {
+-				auto acceptor = TcpAcceptor::create(*io_context, ports->tcpPorts[i], directPlay);
+-				acceptor->start();
+-				acceptors.push_back(std::move(acceptor));
+-			} catch (const std::system_error& e) {
+-				WARN_LOG(NETWORK, "Server TCP socket on port %d: %s", ports->tcpPorts[i], e.what());
+-			}
+-	}
+-
+-	// pico stack timer
+-	asio::steady_timer timer(*io_context);
+-	picoTick({}, &timer);
+-
+-	// main loop
+-	io_context->run();
+-
+-	for (auto& acceptor : acceptors)
+-		acceptor->stop();
+-	acceptors.clear();
+-	tcpSink.stop();
+-	udpSink.stop();
+-	directPlay->stop();
+-	directPlay.reset();
+-
+-	pico_stack_tick();
+-	pico_stack_tick();
+-	pico_stack_tick();
+-
+-	if (pico_dev)
+-	{
+-		if (usingPPP) {
+-			pico_ppp_destroy(pico_dev);
+-		}
+-		else
+-		{
+-			closeDumpFile();
+-			pico_dhcp_server_destroy(pico_dev);
+-			pico_device_destroy(pico_dev);
+-		}
+-		pico_dev = nullptr;
+-	}
+-	pico_stack_deinit();
+-	if (upnp)
+-	{
+-		std::thread pnpTerm([upnp = this->upnp]() {
+-			upnp->Term();
+-		});
+-		pnpTerm.detach();
+-		upnp.reset();
+-	}
+-}
+-
+-static PicoThread pico_thread;
+-
+-static bool start_pico()
+-{
+-	emu.setNetworkState(true);
+-	if (pico_thread_running)
+-		return false;
+-	pico_thread_running = true;
+-	pico_thread.start();
+-
+-    return true;
+-}
+-
+-static void stop_pico()
+-{
+-	emu.setNetworkState(false);
+-	pico_thread_running = false;
+-	pico_thread.stop();
+-	std::lock_guard<std::mutex> _(ethInMutex);
+-	ethInQueue.clear();
+-}
+-
+-// picotcp mutex implementation
++// MS6: asio not available, no networking
++namespace net::modbba {
++bool PicoTcpService::start() { return false; }
++void PicoTcpService::stop() {}
++void PicoTcpService::writeModem(u8) {}
++int PicoTcpService::readModem() { return -1; }
++int PicoTcpService::modemAvailable() { return 0; }
++void PicoTcpService::receiveEthFrame(const u8 *, u32) {}
++}
++// picoTCP lock hooks (no networking)
+ extern "C" {
+-
+-void *pico_mutex_init(void) {
+-	return new std::mutex();
+-}
+-
+-void pico_mutex_lock(void *mux) {
+-	((std::mutex *)mux)->lock();
+-}
+-
+-void pico_mutex_unlock(void *mux) {
+-	((std::mutex *)mux)->unlock();
+-}
+-
+-void pico_mutex_deinit(void *mux) {
+-	delete (std::mutex *)mux;
+-}
+-
+-}
+-
+-namespace net::modbba
+-{
+-
+-bool PicoTcpService::start() {
+-	return start_pico();
+-}
+-void PicoTcpService::stop() {
+-	stop_pico();
+-}
+-
+-void PicoTcpService::writeModem(u8 b) {
+-	write_pico(b);
+-}
+-int PicoTcpService::readModem() {
+-	return read_pico();
+-}
+-int PicoTcpService::modemAvailable() {
+-	return pico_available();
+-}
+-
+-void PicoTcpService::receiveEthFrame(const u8 *frame, u32 size) {
+-	pico_receive_eth_frame(frame, size);
+-}
+-
++void *pico_mutex_init(void) { return nullptr; }
++void pico_mutex_lock(void *) {}
++void pico_mutex_unlock(void *) {}
++void pico_mutex_deinit(void *) {}
+ }
+-
+diff --git a/core/oslib/i18n.cpp b/core/oslib/i18n.cpp
+index 4cfa487..0c09e01 100644
+--- a/core/oslib/i18n.cpp
++++ b/core/oslib/i18n.cpp
+@@ -1,268 +1,12 @@
+-/*
+-	Copyright 2025 flyinghead
+-
+-	This file is part of Flycast.
+-
+-    Flycast is free software: you can redistribute it and/or modify
+-    it under the terms of the GNU General Public License as published by
+-    the Free Software Foundation, either version 2 of the License, or
+-    (at your option) any later version.
+-
+-    Flycast is distributed in the hope that it will be useful,
+-    but WITHOUT ANY WARRANTY; without even the implied warranty of
+-    MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+-    GNU General Public License for more details.
+-
+-    You should have received a copy of the GNU General Public License
+-    along with Flycast.  If not, see <https://www.gnu.org/licenses/>.
+- */
++// MS6: tinygettext is not available; untranslated strings.
+ #include "i18n.h"
+-#include "resources.h"
+-#include "cfg/option.h"
+-#include "tinygettext/tinygettext.hpp"
+-#include "tinygettext/file_system.hpp"
+-#include "tinygettext/log.hpp"
+-#include "log/Log.h"
+-#include "emulator.h"
+-#ifdef _WIN32
+-#include <windows.h>
+-#include <nowide/stackstring.hpp>
+-#endif
+-#include <vector>
+-#include <sstream>
+-#include <algorithm>
+-#include <unordered_set>
+-#include <mutex>
+-
+-using namespace tinygettext;
+-
+ namespace i18n
+ {
+-
+-static bool inited;
+-
+-class ResourceFileSystem : public FileSystem
+-{
+-	std::vector<std::string> open_directory(const std::string& pathname) override {
+-		return resource::listDirectory(pathname);
+-	}
+-	std::unique_ptr<std::istream> open_file(const std::string& filename) override
+-	{
+-		size_t size;
+-		std::unique_ptr<u8[]> data = resource::load(filename, size);
+-		if (data == nullptr)
+-			return nullptr;
+-		std::string str((const char *)&data[0], (const char *)&data[size]);
+-		return std::make_unique<std::istringstream>(str);
+-	}
+-};
+-
+-static Dictionary *dictionary;
+-
+-static Dictionary& getDictionary()
+-{
+-	if (dictionary == nullptr)
+-		reloadLanguage();
+-	return *dictionary;
+-}
+-
+-static std::string getUnixLocaleVariant(const std::string& locale)
+-{
+-	size_t at = locale.find('@');
+-	if (at == locale.npos)
+-		return {};
+-	size_t end = locale.find_first_of("_-.@", ++at);
+-	if (end == locale.npos)
+-		return locale.substr(at);
+-	else
+-		return locale.substr(at, end - at);
+-}
+-
+-void parseLocale(const std::string& locale, std::string& language, std::string& country, std::string& variant)
+-{
+-	size_t sep = locale.find_first_of("_-.@");
+-	language = locale.substr(0, sep);
+-	country.clear();
+-	variant.clear();
+-	if (sep == locale.npos)
+-		return;
+-	if (locale[sep] == '.') {
+-		variant = getUnixLocaleVariant(locale);
+-		return;
+-	}
+-	size_t sep2 = locale.find_first_of("_-.@", ++sep);
+-	if (sep2 == locale.npos) {
+-		country = locale.substr(sep);
+-		return;
+-	}
+-	country = locale.substr(sep, sep2 - sep);
+-	if (locale[sep2] == '.') {
+-		variant = getUnixLocaleVariant(locale);
+-		return;
+-	}
+-	bool lastIsVariant = locale[sep2] == '@';
+-	sep = ++sep2;
+-	sep2 = locale.find_first_of("_-.@", sep);
+-	if (sep2 == locale.npos)
+-		variant = locale.substr(sep);
+-	else
+-		variant = locale.substr(sep, sep2 - sep);
+-	if (!lastIsVariant)
+-		std::swap(country, variant);
+-}
+-
+-void init()
+-{
+-	if (inited)
+-		return;
+-	inited = true;
+-#ifndef LIBRETRO
+-	try {
+-		std::locale::global(std::locale(""));
+-	} catch (const std::runtime_error& e) {
+-		INFO_LOG(BOOT, "Error setting c++ locale: %s", e.what());
+-		setlocale(LC_ALL, "");
+-	}
+-#endif
+-	Log::set_log_info_callback([](const std::string& msg)
+-	{
+-#if !defined(NDEBUG) || defined(DEBUGFAST)
+-		static std::mutex mutex;
+-		static std::unordered_set<std::string> msgFilter;
+-
+-		if (msg.empty())
+-			return;
+-		{
+-			std::lock_guard<std::mutex> _(mutex);
+-			if (msgFilter.count(msg) != 0)
+-				return;
+-			msgFilter.insert(msg);
+-		}
+-		INFO_LOG(COMMON, "%s", msg.substr(0, msg.length() - 1).c_str());
+-#endif
+-	});
+-	Log::set_log_warning_callback([](const std::string& msg) {
+-		if (!msg.empty())
+-			WARN_LOG(COMMON, "%s", msg.substr(0, msg.length() - 1).c_str());
+-	});
+-	Log::set_log_error_callback([](const std::string& msg) {
+-		if (!msg.empty())
+-			ERROR_LOG(COMMON, "%s", msg.substr(0, msg.length() - 1).c_str());
+-	});
+-}
+-
+-void reloadLanguage()
+-{
+-	init();
+-	std::string locale = getCurrentLocale();
+-	std::string language, country, variant;
+-	parseLocale(locale, language, country, variant);
+-
+-	static std::unique_ptr<DictionaryManager> dictMgr;
+-	if (!dictMgr)
+-	{
+-		dictMgr = std::make_unique<DictionaryManager>(std::make_unique<ResourceFileSystem>());
+-		dictMgr->add_directory("i18n");
+-	}
+-	dictMgr->set_language(Language::from_spec(language, country, variant));
+-	dictionary = &dictMgr->get_dictionary();
+-	EventManager::event(Event::LocaleChange);
+-}
+-
+-static const std::string& translate(const std::string& msg) {
+-	return getDictionary().translate(msg);
+-}
+-
+-std::string Ts(const std::string& msg) {
+-	return translate(msg);
+-}
+-
+-const char *T(const char *msg)
+-{
+-	if (msg == nullptr)
+-		return nullptr;
+-	std::string smsg(msg);
+-	const std::string& tr = translate(smsg);
+-	if (&tr == &smsg)
+-		return msg;
+-	else
+-		return tr.c_str();
+-}
+-
+-std::string translateCtx_s(const std::string& context, const std::string& msg) {
+-	return getDictionary().translate_ctxt(context, msg);
+-}
+-
+-const char *translateCtx(const std::string& context, const char *msg)
+-{
+-	if (msg == nullptr)
+-		return nullptr;
+-	std::string smsg(msg);
+-	const std::string& tr = getDictionary().translate_ctxt(context, smsg);
+-	if (&tr == &smsg)
+-		return msg;
+-	else
+-		return tr.c_str();
+-}
+-
+-std::string translatePlural_s(const std::string& msg, const std::string& msgPlural, int num) {
+-	return getDictionary().translate_plural(msg, msgPlural, num);
+-}
+-
+-const char *translatePlural(const char *msg, const char *msgPlural, int num) {
+-	if (msg == nullptr)
+-		return nullptr;
+-	std::string smsg(msg);
+-	std::string smsgPlural(msgPlural);
+-	const std::string& tr = getDictionary().translate_plural(smsg, smsgPlural, num);
+-	if (&tr == &smsg)
+-		return msg;
+-	else if (&tr == &smsgPlural)
+-		return msgPlural;
+-	else
+-		return tr.c_str();
+-}
+-
+-#if !defined(__ANDROID__) && !defined(__SWITCH__) && !defined(LIBRETRO) && !defined(TARGET_MAC)
+-std::string getSystemLocale()
+-{
+-#if defined(_WIN32)
+-	ULONG numLanguages = 0;
+-	ULONG bufferSize = 0;
+-	if (!GetUserPreferredUILanguages(MUI_LANGUAGE_NAME, &numLanguages, nullptr, &bufferSize) || bufferSize == 0)
+-	{
+-		ERROR_LOG(COMMON, "GetUserPreferredUILanguages(size) failed: %lx", GetLastError());
+-		return "en";
+-	}
+-
+-	std::vector<wchar_t> buffer(bufferSize);
+-	if (!GetUserPreferredUILanguages(MUI_LANGUAGE_NAME, &numLanguages, buffer.data(), &bufferSize))
+-	{
+-		ERROR_LOG(COMMON, "GetUserPreferredUILanguages(data) failed: %lx", GetLastError());
+-		return "en";
+-	}
+-
+-	nowide::stackstring name;
+-	if (name.convert(buffer.data()))
+-		return name.get();
+-
+-	ERROR_LOG(COMMON, "UTF-16 to UTF-8 conversion failed");
+-	return "en";
+-#else
+-	const char* locale = setlocale(LC_MESSAGES, nullptr);
+-	return locale ? locale : "en";
+-#endif
+-}
+-#endif
+-
+-#ifndef LIBRETRO
+-std::string getCurrentLocale()
+-{
+-	std::string locale = config::UILanguage;
+-	if (!locale.empty())
+-		return locale;
+-	return getSystemLocale();
+-}
+-#endif
+-
++void init() {}
++void reloadLanguage() {}
++std::string getSystemLocale() { return "en"; }
++std::string Ts(const std::string& msg) { return msg; }
++const char *T(const char *msg) { return msg; }
++const char *translateCtx(const std::string& context, const char *msg) { return msg; }
++const char *translatePlural(const char *msg, const char *msgPlural, int num) { return num == 1 ? msg : msgPlural; }
+ }
+diff --git a/core/rend/gles/gles.cpp b/core/rend/gles/gles.cpp
+index aaecb6c..5c0e763 100644
+--- a/core/rend/gles/gles.cpp
++++ b/core/rend/gles/gles.cpp
+@@ -1,3 +1,4 @@
++#include "../ms6/core/ms6_half.h"
+ #include "glcache.h"
+ #include "gles.h"
+ #include "quad.h"
+@@ -1059,11 +1060,14 @@ void OpenGLRenderer::drawOSD()
+ #endif
+ }
+ 
++static const bool noDraw = getenv("MS6_NOREND") != nullptr;	// checks of the game logic only: nothing is drawn
+ void OpenGLRenderer::Process(TA_context* ctx)
+ {
+ 	if (gl.gl_major < 3 && settings.platform.isNaomi2())
+ 		throw RendererException(i18n::T("OpenGL ES 3.0+ required for Naomi 2"));
+ 	gl.rendContext = &ctx->rend;
++	if (noDraw && !ctx->rend.isRTT)
++		return;
+ 	if (resetTextureCache) {
+ 		TexCache.Clear();
+ 		resetTextureCache = false;
+@@ -1319,7 +1323,33 @@ void OpenGLRenderer::Term()
+ 
+ bool OpenGLRenderer::Render()
+ {
++	if (noDraw && !gl.rendContext->isRTT)
++		return frameRendered = true;
+ 	saveCurrentFramebuffer();
++	if (ms6half.on && ms6half.show && (ms6half.ok || ms6half.force) && !gl.rendContext->isRTT && !config::EmulateFramebuffer)
++	{	// the halfway picture first, then the game's own, from the same list
++		std::vector<Vertex> own(gl.rendContext->verts.begin(), gl.rendContext->verts.end());
++		int found = 0, moved = 0;
++		if (!ms6half.force)
++			for (Vertex& v : gl.rendContext->verts)
++			{
++				auto s = ms6half.at.find(Ms6Half::key(v.x, v.y, v.z));
++				if (s == ms6half.at.end())
++					continue;
++				found++;
++				moved += s->second.dx != 0.f || s->second.dy != 0.f;
++				v.x -= std::nearbyint(s->second.dx / 2);	// (whole dots of the 640 wide picture: the art stays sharp)
++				v.y -= std::nearbyint(s->second.dy / 2);
++			}
++		ms6half.found = found; ms6half.moved = moved; ms6half.corners = (int)ms6half.at.size();
++		if (ms6half.force || found >= (int)ms6half.at.size() / 2)
++		{
++			renderFrame(gl.rendContext->framebufferWidth, gl.rendContext->framebufferHeight);
++			ms6half.show();
++			restoreCurrentFramebuffer();
++		}
++		std::copy(own.begin(), own.end(), gl.rendContext->verts.begin());
++	}
+ 	renderFrame(gl.rendContext->framebufferWidth, gl.rendContext->framebufferHeight);
+ 	if (gl.rendContext->isRTT) {
+ 		restoreCurrentFramebuffer();
+diff --git a/core/rend/transform_matrix.cpp b/core/rend/transform_matrix.cpp
+index 847cbd3..8597480 100644
+--- a/core/rend/transform_matrix.cpp
++++ b/core/rend/transform_matrix.cpp
+@@ -18,6 +18,7 @@
+ */
+ #define GLM_FORCE_SWIZZLE 1
+ #include "transform_matrix.h"
++int ms6_wide_width();	// aot_boot.cpp
+ #include <glm/gtx/transform.hpp>
+ 
+ static void getTAViewport(const rend_context& rendCtx, int& width, int& height) {
+@@ -108,8 +109,8 @@ void TransformMatrix::CalcMatrices(const rend_context *renderingContext, int wid
+ 			widescreenShift = 1.f - dcViewport.x / dcViewport.y * renderViewport.y / renderViewport.x;
+ 			if (config::SuperWidescreen)
+ 				dcViewport.x *= (float)settings.display.width / settings.display.height / 4.f * 3.f;
+-			else
+-				dcViewport.x *= 4.f / 3.f;
++			else	// exactly one picture pixel per game pixel at 854x480 (4/3 of 640 is not a whole number)
++				dcViewport.x = dcViewport.y * renderViewport.x / renderViewport.y;
+ 		}
+ 		else {
+ 			widescreenShift = 0;
+@@ -269,7 +270,7 @@ void getScaledFramebufferSize(const rend_context& rendCtx, int& width, int& heig
+ 				if (config::SuperWidescreen)
+ 					w *= (float)settings.display.width / settings.display.height / 4.f * 3.f;
+ 				else
+-					w *= 4.f / 3.f;
++					w *= ms6_wide_width() / 640.f;
+ 			}
+ 			if (!config::Rotate90)
+ 				w = std::round(w / 2.f) * 2.f;
+@@ -317,7 +318,7 @@ float getOutputFramebufferAspectRatio()
+ 			if (config::SuperWidescreen)
+ 				aspectRatio = (float)settings.display.width / settings.display.height;
+ 			else
+-				aspectRatio = 16.f / 9.f;
++				aspectRatio = ms6_wide_width() == 768 ? 1.6f : 16.f / 9.f;
+ 		}
+ 		else
+ 		{
+diff --git a/core/ui/gui.cpp b/core/ui/gui.cpp
+index c5b404f..5205e9f 100644
+--- a/core/ui/gui.cpp
++++ b/core/ui/gui.cpp
+@@ -512,6 +512,15 @@ static void getScreenshot(std::vector<u8>& data, int width = 0)
+ 	stbi_write_png_to_func(appendVectorData, &data, width, height, 3, &rawData[0], 0);
+ }
+ 
++// MS6 test automation: write the last rendered frame as PNG
++void ms6_shot(const char *path)
++{
++	std::vector<u8> data;
++	getScreenshot(data, 640);
++	if (data.empty()) return;
++	if (FILE *f = fopen(path, "wb")) { fwrite(data.data(), 1, data.size(), f); fclose(f); }
++}
++
+ static void savestate()
+ {
+ 	// TODO save state async: png compression, savestate file compression/write
+diff --git a/core/ui/vnba/vnba_menu_flycast.cpp b/core/ui/vnba/vnba_menu_flycast.cpp
+index aae2e36..6c2287b 100644
+--- a/core/ui/vnba/vnba_menu_flycast.cpp
++++ b/core/ui/vnba/vnba_menu_flycast.cpp
+@@ -17,6 +17,9 @@
+ #include "hw/sh4/aot/aot_boot.h"
+ #include "oslib/i18n.h"
+ #include <cmath>
++#include <cstdio>
++#include <cstdlib>
++#include <cstring>
+ #include <vector>
+ 
+ void gui_vnba_savestate();
+@@ -321,6 +324,30 @@ void vnba_menu_test_tick()	// VNBA_MENU_AT=<frames>: open the pause menu once (t
+ {
+ 	static int frames;
+ 	if (gui_state != GuiState::Closed) return;	// count game frames only
++	// MS6 test automation, counted in game frames:
++	// MS6_SHOTS=<n> MS6_SHOT_DIR=<dir>: PNG every n frames. MS6_END=<n>: exit after n frames.
++	// MS6_INPUT="from-to:hexmask;...": press pad 1 buttons (kcode bits) in that frame range.
++	{
++		static int f;
++		++f;
++		static const int every = getenv("MS6_SHOTS") ? atoi(getenv("MS6_SHOTS")) : 0;
++		static const int end = getenv("MS6_END") ? atoi(getenv("MS6_END")) : 0;
++		if (const char *in = getenv("MS6_INPUT")) {
++			unsigned press = 0, held = 0;
++			for (const char *p = in; p && *p; p = strchr(p, ';'), p = p ? p + 1 : p) {
++				int a, b; unsigned m;
++				if (sscanf(p, "%d-%d:%x", &a, &b, &m) == 3) { held |= m; if (f >= a && f <= b) press |= m; }
++			}
++			kcode[0] = (kcode[0] | held) & ~press;
++		}
++		if (every > 0 && f % every == 0) {
++			void ms6_shot(const char *path);
++			char path[1024];
++			snprintf(path, sizeof(path), "%s/f%06d.png", getenv("MS6_SHOT_DIR") ? getenv("MS6_SHOT_DIR") : ".", f);
++			ms6_shot(path);
++		}
++		if (end > 0 && f >= end) { fflush(stderr); std::_Exit(0); }
++	}
+ 	static const int at = getenv("VNBA_MENU_AT") ? atoi(getenv("VNBA_MENU_AT")) : -1;
+ 	if (at > 0 && ++frames == at)
+ 		gui_open_settings();
+diff --git a/shell/libretro/libretro.cpp b/shell/libretro/libretro.cpp
+index a75be4e..c9317f2 100644
+--- a/shell/libretro/libretro.cpp
++++ b/shell/libretro/libretro.cpp
+@@ -1370,6 +1370,13 @@ void retro_reset()
+ {
+ 	std::lock_guard<std::mutex> lock(mtx_serialization);
+ 
++	try {
++		emu.stop();
++	} catch (const FlycastException& e) {
++		ERROR_LOG(COMMON, "%s", e.what());
++	}
++	void ms6_wide_reset();
++	ms6_wide_reset();
+ 	emu.unloadGame();
+ 
+ 	config::ScreenStretching = 100;
+@@ -2450,6 +2457,8 @@ bool retro_load_game_special(unsigned game_type, const struct retro_game_info *i
+ void retro_unload_game()
+ {
+ 	INFO_LOG(COMMON, "Flycast unloading game");
++	void ms6_wide_stop();
++	ms6_wide_stop();
+ 	emu.unloadGame();
+ 	dreampotato::term();
+ 	game_data.clear();
+@@ -2532,6 +2541,8 @@ bool retro_unserialize(const void * data, size_t size)
+ 	try {
+ 		Deserializer deser(data, size);
+ 		emu.loadstate(deser);
++		void ms6_wide_loaded();
++		ms6_wide_loaded();
+ 	    retro_audio_flush_buffer();
+ 		if (!first_run)
+ 			emu.start();
+diff --git a/shell/libretro/link.T b/shell/libretro/link.T
+index 9e82b5d..df1b80e 100644
+--- a/shell/libretro/link.T
++++ b/shell/libretro/link.T
+@@ -1,4 +1,4 @@
+ {
+-   global: retro_*;
++   global: retro_*; ms6_*;
+    local: *;
+ };
+diff --git a/vnba/builder/Makefile b/vnba/builder/Makefile
+index 9ebec84..c02a866 100644
+--- a/vnba/builder/Makefile
++++ b/vnba/builder/Makefile
+@@ -1,10 +1,10 @@
+-# Builds dblue_game.dll (the recompiled game code) from the sources generated from YOUR ROM.
++# Builds ms6_game.dll (the recompiled game code) from the sources generated from YOUR ROM.
+ # Used by build_game.ps1; needs llvm-mingw (downloaded automatically by the script).
+ CXX = x86_64-w64-mingw32-clang++
+ CXXFLAGS = -std=c++17 -O2 -fno-strict-aliasing -w -DNDEBUG -Isdk/core -Isdk/core/deps -Isdk/core/deps/nowide/include
+ SRCS = $(sort $(wildcard gen/aot_gen_*.cpp)) sdk/core/hw/sh4/aot/aot_dll_shim.cpp
+ OBJS = $(addprefix obj/,$(notdir $(SRCS:.cpp=.o)))
+-OUT = ../dblue_game.dll
++OUT = ../ms6_game.dll
+ 
+ vpath %.cpp gen sdk/core/hw/sh4/aot
+ 
+diff --git a/vnba/tools/mingw-toolchain.cmake b/vnba/tools/mingw-toolchain.cmake
+index eda6224..5505db3 100644
+--- a/vnba/tools/mingw-toolchain.cmake
++++ b/vnba/tools/mingw-toolchain.cmake
+@@ -5,9 +5,9 @@ if(DEFINED ENV{LLVM_MINGW})
+ else()
+ 	set(TC /opt/llvm-mingw-20251104-ucrt-ubuntu-22.04-x86_64)
+ endif()
+-set(CMAKE_C_COMPILER ${TC}/bin/x86_64-w64-mingw32-clang)
+-set(CMAKE_CXX_COMPILER ${TC}/bin/x86_64-w64-mingw32-clang++)
+-set(CMAKE_RC_COMPILER ${TC}/bin/x86_64-w64-mingw32-windres)
++set(CMAKE_C_COMPILER ${TC}/bin/x86_64-w64-mingw32-clang.exe)
++set(CMAKE_CXX_COMPILER ${TC}/bin/x86_64-w64-mingw32-clang++.exe)
++set(CMAKE_RC_COMPILER ${TC}/bin/x86_64-w64-mingw32-windres.exe)
+ set(CMAKE_FIND_ROOT_PATH ${TC}/x86_64-w64-mingw32)
+ set(CMAKE_FIND_ROOT_PATH_MODE_PROGRAM NEVER)
+ set(CMAKE_FIND_ROOT_PATH_MODE_LIBRARY ONLY)

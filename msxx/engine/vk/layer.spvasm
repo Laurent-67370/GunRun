@@ -1,0 +1,34 @@
+; The layer over the window: the texel at the place drawn. Made into layer_spirv.h by scripts/spirv.sh
+OpCapability Shader
+OpMemoryModel Logical GLSL450
+OpEntryPoint Fragment %main "main" %place %color
+OpExecutionMode %main OriginUpperLeft
+OpDecorate %place BuiltIn FragCoord
+OpDecorate %color Location 0
+OpDecorate %layer DescriptorSet 0
+OpDecorate %layer Binding 0
+%void = OpTypeVoid
+%function = OpTypeFunction %void
+%float = OpTypeFloat 32
+%int = OpTypeInt 32 1
+%float2 = OpTypeVector %float 2
+%float4 = OpTypeVector %float 4
+%int2 = OpTypeVector %int 2
+%image = OpTypeImage %float 2D 0 0 0 1 Unknown
+%to_image = OpTypePointer UniformConstant %image
+%to_in = OpTypePointer Input %float4
+%to_out = OpTypePointer Output %float4
+%zero = OpConstant %int 0
+%layer = OpVariable %to_image UniformConstant
+%place = OpVariable %to_in Input
+%color = OpVariable %to_out Output
+%main = OpFunction %void None %function
+%begin = OpLabel
+%at = OpLoad %float4 %place
+%xy = OpVectorShuffle %float2 %at %at 0 1
+%texel = OpConvertFToS %int2 %xy
+%from = OpLoad %image %layer
+%value = OpImageFetch %float4 %from %texel Lod %zero
+OpStore %color %value
+OpReturn
+OpFunctionEnd

@@ -1,0 +1,24 @@
+# Nothing made from a game, and nothing built. Look for yourself as well before you commit.
+*.o
+*.obj
+*.a
+*.lib
+*.d
+*.rsp
+*.exe
+*.dll
+*.so
+*.dylib
+*.neo
+*.rom
+*.xex
+*.zip
+*.7z
+*.state
+*.log
+__pycache__/
+/slug-private/
+/out/
+/roms/
+/user/
+.DS_Store

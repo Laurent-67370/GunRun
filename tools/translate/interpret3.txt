@@ -1,0 +1,21 @@
+# machine/m68k.cpp: the places the wide picture's code looks at
+# sprite columns, before the game clips them (preclip.h)
+F714
+F9DE
+FCB0
+FF88
+12910
+12BD6
+12EA4
+13178
+# the camera list (early.h: kBranch kNext kCreate)
+16036
+15D1C
+160EC
+# instructions the wide picture changes in the program (reach.inc shots: kSite, kStop)
+B2210
+B24EE
+B18B8
+B18C2
+# crate stacks mark their ground only once in place (early.h kStamp)
+F0DB2

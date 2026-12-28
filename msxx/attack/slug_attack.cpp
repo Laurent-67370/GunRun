@@ -1,0 +1,327 @@
+#include "slug_attack.h"
+#include "slug_attack_table.h"
+#include "hud.h"
+#include "../menu/menu_look.h"
+#include "../menu/i18n.h"
+#include <algorithm>
+#include <cstdio>
+#include <cstdlib>
+#include <cstring>
+#include <ctime>
+#include <filesystem>
+#include <fstream>
+#include <initializer_list>
+#include <vector>
+
+namespace recomp { extern int (*MenuLock)(const std::string &page, const std::string &title); }
+namespace slugattack {
+namespace {
+using slugtable::Score;
+enum State { kOff, kRun, kBox } state = kOff;
+std::string folder, said, soldier;
+uint32_t score = 0;
+int away = 0;            // frames since player 1 last played
+bool seen = false;       // the game has begun
+bool fast = false;       // the 200% processor was used, if only for a part of it: not Arcade speed
+bool rapid = false, vulcan = false; // Rapid fire, Vulcan Fix: on at any time
+std::vector<Score> table;
+int place = 0, chosen = 0, held = 0, shown = 0;
+
+long frames = 0; // (the board's, since the run was asked for)
+void Log(const char *what) { // (tests: SLUG_ATTACK_LOG=file)
+    static FILE *f = getenv("SLUG_ATTACK_LOG") ? fopen(getenv("SLUG_ATTACK_LOG"), "w") : nullptr;
+    if (f) {
+        fprintf(f, "%ld %s, score %lu, place %d, %s\n", frames, what, static_cast<unsigned long>(score), place, fast ? "optimized" : "arcade");
+        fflush(f);
+    }
+}
+constexpr int kAway = 90; // (frames of CONTINUE or GAME OVER before the box)
+
+// (the go-between's file for the game; without it, one beside the saves)
+std::filesystem::path Path() {
+#ifdef _WIN32
+    if (const wchar_t *e = _wgetenv(L"SLUG_ATTACK_TABLE"); e && *e) {
+        return e;
+    }
+#else
+    if (const char *e = getenv("SLUG_ATTACK_TABLE"); e && *e) {
+        return e;
+    }
+#endif
+    return folder.empty() ? std::filesystem::path() : std::filesystem::path(folder) / "score_attack.txt";
+}
+std::vector<Score> Table() {
+    std::ifstream f;
+    if (const std::filesystem::path p = Path(); !p.empty()) {
+        f.open(p);
+    }
+    return slugtable::Read(f);
+}
+void Write(const std::vector<Score> &list) {
+    const std::filesystem::path to = Path();
+    if (to.empty()) {
+        return;
+    }
+    std::error_code e;
+    std::filesystem::create_directories(to.parent_path(), e);
+    std::filesystem::path fresh = to;
+    fresh += ".new";
+    {
+        std::ofstream f(fresh, std::ios::binary | std::ios::trunc);
+        for (const Score &s : list) {
+            f << slugtable::Line(s) << "\n";
+        }
+        f.close();
+        if (!f) {
+            std::filesystem::remove(fresh, e);
+            return;
+        }
+    }
+    std::filesystem::rename(fresh, to, e);
+}
+void Keep() { // (the score into the table: `place` from 1, 0 if it has none)
+    table = Table();
+    place = 0;
+    if (!score) {
+        return;
+    }
+    size_t at = 0;
+    while (at < table.size() && table[at].points >= score) {
+        at++;
+    }
+    if (at >= static_cast<size_t>(slugtable::kKept)) {
+        return;
+    }
+    char when[16] = "-";
+    const time_t now = time(nullptr);
+    if (const tm *t = localtime(&now)) {
+        strftime(when, sizeof when, "%Y-%m-%d", t);
+    }
+    const char *kind = getenv("SLUG_ATTACK_KIND");
+    const std::string with = std::string(kind && *kind ? std::string(kind) + " " : "") + "rapid_fire=" +
+                             (rapid ? "1" : "0");
+    table.insert(table.begin() + static_cast<std::ptrdiff_t>(at), Score{score, when, soldier, with});
+    if (table.size() > static_cast<size_t>(slugtable::kKept)) {
+        table.resize(slugtable::kKept);
+    }
+    place = static_cast<int>(at) + 1;
+    Write(table);
+}
+// What the menu may not change during a run, and what it shows there meanwhile (menu.cpp, MenuLock): -1 free, -2 the player's
+// own, else the choice the run has. Nothing here is written to the settings
+int Locked(const std::string &page, const std::string &title) { // (Metal Slug XX's rows: metalslugxx_rows.h)
+    if (state == kOff) {
+        return -1;
+    }
+    if (title == "Continues" || title == "Continue") {
+        return 1; // (off)
+    }
+    if (page == "Cheats" || page == "Training" || page == "Hit boxes" || title == "Speed" || title == "Lives" || title == "Difficulty") {
+        return 0; // (none, full speed, the game's own lives)
+    }
+    return title == "Screen shape" || title == "Widescreen" || title == "Play area" || title == "Preset" || title == "Reset all options" ? -2 : -1;
+}
+const bool hooked = (recomp::MenuLock = Locked, true);
+std::string Number(uint32_t v) {
+    std::string s = std::to_string(v);
+    for (int at = static_cast<int>(s.size()) - 3; at > 0; at -= 3) {
+        s.insert(static_cast<size_t>(at), ",");
+    }
+    return s;
+}
+std::string Th(int n) { return std::to_string(n) + (n == 1 ? "st" : n == 2 ? "nd" : n == 3 ? "rd" : "th"); }
+const std::string &Dips() {
+    static const std::string d = [] { const char *e = getenv("SLUG_ATTACK_BOARD"); return std::string(e ? e : ""); }();
+    return d;
+}
+}
+
+void Begin(const std::string &where) {
+    folder = where;
+    state = kRun;
+    seen = fast = rapid = vulcan = false;
+    soldier = "Marco"; // (1 has no select)
+    score = 0;
+    frames = 0;
+    away = place = 0;
+    table = Table();
+    said.clear();
+    static const bool once = (atexit(Leave), true); // (the game closed in the middle of a run)
+    (void)once;
+}
+bool Step(int player1, int mode, bool game, uint32_t points, bool processor) {
+    frames++;
+    if (state != kRun) {
+        return state == kBox;
+    }
+    if (game && player1 == 1) {
+        fast = fast || processor;
+        if (!seen) {
+            Log("begins");
+        }
+        seen = true;
+        score = points;
+        away = 0;
+        return false;
+    }
+    if (!seen) {
+        return false;
+    }
+    // (at the CONTINUE count, or back at the title: over. Out, but still in the game: its ending goes on, or GAME OVER)
+    if (!away) {
+        away = 1;
+        Log(player1 == 2 ? "at the CONTINUE count" : "out");
+    }
+    if ((player1 != 2 && mode == 2) || ++away < kAway) {
+        return false;
+    }
+    Keep();
+    state = kBox;
+    chosen = shown = 0;
+    Log("box");
+    held = ~0; // (what is down as it opens is no answer)
+    return true;
+}
+void Leave() {
+    if (state == kRun && seen) {
+        Keep();
+        Log("left");
+    }
+    state = kOff;
+}
+void Drop() {
+    if (state == kRun) {
+        Say("SCORE ATTACK IS OVER: A SAVE WAS LOADED");
+        Log("a save was loaded");
+    }
+    state = kOff;
+}
+void Soldier(const char *name) { soldier = name; }
+void Used(bool rapidFire, bool vulcanFix) {
+    if (state == kRun) {
+        rapid = rapid || rapidFire;
+        vulcan = vulcan || vulcanFix;
+    }
+}
+void Say(const std::string &words) { said = words; }
+std::string Said() {
+    std::string s;
+    s.swap(said);
+    return s;
+}
+bool Asked() {
+    static const bool asked = [] {
+        const char *start = getenv("SLUG_START"), *save = getenv("SLUG_LOAD");
+        return start && !strcmp(start, "attack") && !(save && *save);
+    }();
+    return asked;
+}
+bool On() { return state != kOff; }
+bool Playing() { return state == kRun; }
+bool Over() { return state == kBox; }
+Hold Held() {
+    const bool playing = state == kRun && seen;
+    return {playing || state == kBox, (playing && away > 0) || state == kBox, state == kBox};
+}
+std::string Readout() { // (short: beside the game's own LEVEL and CREDIT, at the bottom)
+    if (state != kRun) {
+        return {};
+    }
+    if (table.empty()) {
+        return "SCORE ATTACK";
+    }
+    return score > table[0].points ? "NEW BEST " + Number(score) : "BEST " + Number(table[0].points);
+}
+Answer Buttons(uint32_t now) {
+    const uint32_t pressed = now & ~static_cast<uint32_t>(held);
+    held = static_cast<int>(now);
+    if (++shown < 45) { // (the shoot button is still being pressed)
+        return kNothing;
+    }
+    if (pressed & (kUp | kLeft)) {
+        chosen = 0;
+    }
+    if (pressed & (kDown | kRight)) {
+        chosen = 1;
+    }
+    return pressed & kYes ? chosen ? kTitle : kAgain : kNothing;
+}
+int RestartToBegin() { return Dips() == "other" ? 78 : 0; }
+int RestartToTitle() { return Dips() == "run" ? 79 : 0; }
+
+void Draw(port::Hud &hud) {
+    if (state != kBox) {
+        return;
+    }
+    hud.Layer("attack" + std::to_string(chosen) + "," + std::to_string(score) + "," + std::to_string(place), [](uint32_t *pixels, int width, int height, float) {
+        using namespace recomp;
+        using namespace recomp::menu_look;
+        const text::Canvas canvas{pixels, width, height};
+        const Look look = height < 480 ? CrtLook(width, height) : WindowLook(width, height);
+        const Type type{canvas, nullptr};
+        const float u = look.u, pad = (look.crt ? 8 : 26) * u, w = std::min(width - 24 * u, 560 * u), step = text::kLineHeight * look.dot + 5 * u;
+        const float unit = std::max(1.0f, std::round(look.dot * 1.5f)), big = unit + std::max(1.0f, look.dot), gap = (look.crt ? 5 : 16) * u, buttonH = (look.crt ? 16 : 44) * u;
+        // (a score played other than usual says how, in a line of its own; without any, two columns)
+        const int count = static_cast<int>(table.size());
+        const bool wide = std::any_of(table.begin(), table.end(), [](const Score &s) { return !slugtable::Differs(s).empty(); });
+        const float rest = 2 * pad + 9 * unit + gap + 9 * big + gap + step + gap + step + gap + buttonH;
+        const int rows = wide ? std::min(count, std::max(3, static_cast<int>((static_cast<float>(height) - 8 * u - rest) / step))) : std::min((count + 1) / 2, slugtable::kKept / 2);
+        const std::string result = !score ? Tr("No score this time.")
+                                   : place == 1 ? Tr("That's your new best score!")
+                                   : place ? "That's your " + Th(place) + " best score."
+                                           : "Not in your best " + std::to_string(slugtable::kKept) + ". You need more than " + Number(table.back().points) + ".";
+        const float h = pad + 9 * unit + gap + 9 * big + gap + step + gap + (rows ? static_cast<float>(rows + 1) * step + gap : 0) + buttonH + pad;
+        const float x = std::round((width - w) / 2), y = std::round((height - h) / 2), rim = std::max(1.0f, std::round(2 * u));
+        canvas.Fill(0, 0, static_cast<float>(width), static_cast<float>(height), {0, 0, 0, 150});
+        FillRound(canvas, x - rim, y - rim, w + 2 * rim, h + 2 * rim, 5 * u, {12, 12, 7, 255});
+        FillRound(canvas, x, y, w, h, 4 * u, {96, 96, 72, 255});
+        FillRound(canvas, x, y + rim, w, h - rim, 4 * u, text::Color{look.panel.r, look.panel.g, look.panel.b, 255});
+        Hazard(canvas, x, y + rim, w, 6 * u);
+        const auto middle = [&](float at, const std::string &s, text::Color c) { type.Draw(std::round(x + (w - type.Width(s, look.dot)) / 2), at, look.dot, c, s); };
+        const auto arcade = [&](float at, float dots, const std::string &s) { Arcade(canvas, x + (w - slug_arcade_width(s.c_str()) * dots) / 2, at, dots, s); };
+        float ty = y + pad;
+        arcade(ty, unit, "SCORE ATTACK");
+        ty += 9 * unit + gap;
+        arcade(ty, big, Number(score));
+        ty += 9 * big + gap;
+        middle(ty, result, look.textColor);
+        ty += step + gap;
+        if (rows) {
+            middle(ty, Tr("Best scores"), look.dim);
+            ty += step;
+            const float column = wide ? w - 2 * pad : (w - 2 * pad - gap) / 2, number = type.Width("10. ", look.dot), widest = type.Width("99,999,999", look.dot);
+            for (int k = 0; k < (wide ? rows : count); k++) {
+                const int i = wide && k == rows - 1 && place > rows ? place - 1 : k; // (its own place always, if there is no room for all)
+                const float cx = wide ? x + pad : count < 2 ? x + (w - column) / 2 : x + pad + (i >= rows ? column + gap : 0), cy = ty + static_cast<float>(wide ? k : i % rows) * step;
+                const bool mine = i + 1 == place;
+                if (mine) {
+                    canvas.Fill(cx - 4 * u, cy - 3 * u, column + 8 * u, 7 * look.dot + 6 * u, look.accent);
+                }
+                const text::Color ink = mine ? look.onAccent : look.textColor;
+                const std::string points = Number(table[static_cast<size_t>(i)].points);
+                type.Draw(cx, cy, look.dot, ink, std::to_string(i + 1) + ".");
+                type.Draw(wide ? cx + number + widest - type.Width(points, look.dot) : cx + column - type.Width(points, look.dot), cy, look.dot, ink, points);
+                if (wide) {
+                    const float from = cx + number + widest + 12 * u;
+                    const std::string how = slugtable::Label(table[static_cast<size_t>(i)], [](const char *t) { return std::string(Tr(t)); });
+                    type.Draw(from, cy, look.small, mine ? look.onAccent : look.dim, type.Fit(how, look.small, cx + column - from));
+                }
+            }
+            ty += static_cast<float>(rows) * step + gap;
+        }
+        const char *names[2] = {"Play again", "Back to the title"};
+        const float bw = (w - 2 * pad - gap) / 2;
+        for (int i = 0; i < 2; i++) {
+            const float bx = x + pad + static_cast<float>(i) * (bw + gap);
+            FillRound(canvas, bx, ty, bw, buttonH, 4 * u, i == 0 ? text::Color{184, 40, 24, 255} : text::Color{74, 76, 54, 255});
+            if (chosen == i) {
+                Ring(canvas, bx - rim, ty - rim, bw + 2 * rim, buttonH + 2 * rim, std::max(1.0f, std::round(3 * u)), look.accent);
+            }
+            const std::string name = Tr(names[i]);
+            type.Draw(bx + (bw - type.Width(name, look.dot)) / 2, std::round(ty + (buttonH - 7 * look.dot) / 2), look.dot, {255, 255, 255, 255}, name);
+        }
+    }, true);
+}
+}
+extern "C" int slug_attack_on(void) { return slugattack::On(); }
+extern "C" void slug_attack_rapid(void) { slugattack::Used(true, false); }

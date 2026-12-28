@@ -1,0 +1,21 @@
+minih264e (third_party/minih264e.h):
+    https://github.com/lieff/minih264
+    To the extent possible under law, the author(s) have dedicated all copyright and related and neighboring rights to this software to the public domain worldwide.
+    This software is distributed without any warranty.
+    See <http://creativecommons.org/publicdomain/zero/1.0/>.
+
+minimp4 (third_party/minimp4.h):
+    https://github.com/aspt/mp4
+    https://github.com/lieff/minimp4
+    To the extent possible under law, the author(s) have dedicated all copyright and related and neighboring rights to this software to the public domain worldwide.
+    This software is distributed without any warranty.
+    See <http://creativecommons.org/publicdomain/zero/1.0/>.
+
+
+FAAC 2.2 (encoders/faac): https://github.com/knik0/faac, release faac-2.2.tar.gz
+    (SHA-256 a93963573907c83e26e8cfabbf80d3a9c360f06ea4ecf1ea6cb74a202494d8d9)
+    LGPL-2.1, its text: FAAC-LGPL-2.1.txt. Its plain C quantizer only (quantize_sse.c is not compiled).
+
+encoders/encoders.c, encoders_mp4.c and faac_config.h are the launcher's (port/), GPL-3.0.
+Linux: compiled with the game (src/CMakeLists.txt, video_encoders). Windows: libvideo_encoders.a here, made from the same files by
+the launcher's build (launcher/CMakeLists.txt, target video_encoders) and copied on 25 December 2026.

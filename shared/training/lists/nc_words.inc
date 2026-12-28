@@ -1,0 +1,23 @@
+{"start_stage", "Start at stage",
+    "New games start at the stage you pick here. Off starts the normal way. To jump there right now, use Begin at the "
+    "stage above."},
+    {"start_point", "Start in the stage at",
+        "Where each stage starts: the beginning, a later part or the boss. The part before it is played out of sight, "
+        "and you drop in as if you'd just lost a life. To go there right now, use Begin at the stage."},
+    {"start_weapon", "First weapon", "The weapon you have at the start of every life."},
+    {"infinite_ammo", "Infinite ammo", "Special weapons never run out."},
+    {"call_vehicle", "Call the Slug", "Press D to bring in a Slug when there isn't one around."},
+    {"hit_boxes", "Show hit boxes",
+        "Draws boxes over the picture that show what can hit what, using the game's own numbers. You can change the "
+        "color of each kind below, or hide it."},
+    {"hit_box_ship", "Player", "Where you and your vehicle can be hit."},
+    {"hit_box_bullet", "Enemy attacks", "Enemy shots, explosions and blades, while they can hurt you."},
+    {"hit_box_body", "Enemies", "Enemies and anything else you can shoot."},
+    {"hit_box_shot", "Player attacks", "Your shots, grenades, explosions and knife."},
+    {"hit_box_pickup", "Pickups", "Where you can pick an item up."},
+    {"invincible", "Invincibility", "Nothing can hurt you."},
+    {"infinite_health", "Infinite vehicle armour",
+        "Your vehicle never breaks down. Its armor fills back up after every hit."},
+    {"infinite_lives", "Infinite lives", "You never run out of lives."},
+    {"infinite_bombs", "Infinite grenades", "Grenades and cannon shells refill as you use them."},
+    {"infinite_time", "Infinite time", "The clock never runs down."},

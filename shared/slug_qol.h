@@ -1,0 +1,51 @@
+// The comforts all six games have, the same names, words and behavior everywhere: the list (the launcher: go.cpp; the
+// menus: slug_qol12.cpp for 1, 2 and X, games345/features.cpp for 3, 4 and 5) and what they look at in the game's own
+// memory. Nothing here ever writes to the game. The first choice is the usual one.
+// X(key in settings.ini, tab, title, what it does, choices...)
+#pragma once
+#define SLUG_QOL(X)                                                                                                    \
+    X(pause_unfocused, "System", "Pause when you switch away",                                                         \
+        "Pauses the game and its sound while you're in another window, and carries on when you come back.", "On",      \
+        "Off")                                                                                                         \
+    X(autosave, "System", "Autosave",                                                                                  \
+        "Saves by itself at the start of each mission. It never touches your own saves. Load it from the launcher's "  \
+        "Saves page.",                                                                                                 \
+        "On", "Off")                                                                                                   \
+    X(sound_filter, "Audio", "Sound filter",                                                                           \
+        "The Neo Geo's sound can be harsh on headphones and good speakers. Soft takes the edge off, and Softer takes " \
+        "off more. Off leaves the sound as it is.",                                                                    \
+        "Off", "Soft", "Softer")                                                                                       \
+    X(mute_unfocused, "Audio", "Mute in the background",                                                               \
+        "No sound while you're in another window. Only matters if Pause when you switch away is off.", "Off", "On")    \
+    X(rapid_fire, "Controls", "Rapid fire",                                                                            \
+        "Hold the shoot button to keep firing. In a Slug, Vulcan Fix comes first: with it on, holding still locks "    \
+        "the angle.",                                                                                                  \
+        "Off", "On")                                                                                                   \
+    X(rumble, "Controls", "Controller rumble", "Shakes your controller when you fire and when you get hit.", "Off",    \
+        "On")                                                                                                          \
+    X(fps60, "Display", "60fps (experimental)",                                                                        \
+        "Draws an extra picture between every two of the game's own, so everything moves more smoothly. The game "     \
+        "itself "                                                                                                      \
+        "doesn't change. Works best with Speed on Optimized. It adds 1/60 of a second of input lag, and you may see "  \
+        "glitches. Turns the options under Less input lag off.",                                                       \
+        "Off", "On")
+
+enum {
+
+#define X(key, ...) SLUG_QOL_##key,
+    SLUG_QOL(X)
+#undef X
+        SLUG_QOL_COUNT
+};
+#ifdef __cplusplus
+// Controller rumble was Off, Light or Strong once: Light's number is On's, and Strong is On now too. Before the choices
+// are read
+template <class Ini> bool SlugOldChoices(Ini &ini) {
+    if (ini.get("features", "rumble") != "2") {
+        return false;
+    }
+    ini.set("features", "rumble", "1");
+    return true;
+}
+#endif
+#define SLUG_AUTOSAVE_SLOT 100 /* The player's are 1 to 99, and 0 keeps the place over a restart */

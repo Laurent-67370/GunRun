@@ -1,0 +1,5 @@
+# The programs are compared byte for byte, so the files stay exactly as they are
+* -text
+*.patch -diff
+lib/** linguist-vendored
+*-gen/** linguist-generated

@@ -1,0 +1,74 @@
+// SPDX-License-Identifier: GPL-3.0-only
+// The choices of the Shader setting for all the games and the launcher, in the menu's order. The ids are checked
+// against own_shader.h, which also knows the numbers that older settings files have.
+#pragma once
+#include "own_shader.h"
+#include "../recomp-common/settings.h"
+#include <iterator>
+#include <string>
+#include <string_view>
+#include <vector>
+
+namespace neogecomp {
+struct SlugShader {
+    // The name in settings.ini, the name in the menus, and the file under shaders/.
+    const char *id, *name, *file;
+};
+
+constexpr SlugShader kSlugShaders[] = {
+    {"off", "Off", ""},
+    {"crt", "CRT Geom", "crt/crt-geom.slangp"},
+    {"crt-lottes", "CRT Lottes", "crt/crt-lottes.slangp"},
+    {"crt-royale", "CRT Royale", "crt/crt-royale.slangp"},
+    {"crt-guest", "CRT Guest", "crt/crt-guest-advanced-fast.slangp"},
+    {"crt-light", "CRT Light", "crt/zfast-crt.slangp"},
+    {"crt-newpixie", "CRT Newpixie", "crt/newpixie-crt.slangp"},
+    {"scanlines-light", "Scanlines: light", "scanlines/scanline-fract.slangp"},
+    {"scanlines-strong", "Scanlines: strong", "interpolation/sharp-bilinear-scanlines.slangp"},
+    {"scanlines-ossc", "Scanlines: OSSC", "slug/scanlines-ossc.slangp"},
+    {"scanlines-dark", "Scanlines: dark", "slug/scanlines-dark.slangp"},
+    {"xbrz", "xBRZ", "xbrz/xbrz-freescale-multipass.slangp"},
+    {"scalefx", "ScaleFX", "scalefx/scalefx.slangp"},
+    {"your-own", "Your own", ""},
+};
+static_assert(std::size(kSlugShaders) == kShaderCount);
+
+constexpr bool SlugShaderIdsAgree() {
+    for (size_t i = 0; i < kShaderCount; i++) {
+        if (std::string_view(kSlugShaders[i].id) != kShaderIds[i]) {
+            return false;
+        }
+    }
+    return true;
+}
+
+static_assert(SlugShaderIdsAgree(), "the ids are runtime/own_shader.h's");
+
+inline std::vector<std::string> SlugShaderNames() {
+    std::vector<std::string> names;
+    for (const SlugShader &shader : kSlugShaders) {
+        names.push_back(shader.name);
+    }
+    return names;
+}
+
+// The Shader setting, for the launcher and the games' menus
+inline recomp::FeatureInfo SlugShaderFeature(const char *category = "Display", unsigned flags = 0) {
+    return {"shader", category, "Shader",
+        "Makes the picture look like an old monitor, using RetroArch's shaders. CRT Geom is a curved arcade monitor. "
+        "CRT Lottes is bright and slightly curved. CRT Guest is flat and sharp. CRT Royale is the closest to a real monitor's glass, and "
+        "the slowest. CRT Light suits slower computers. CRT Newpixie adds ghosting, a slight curve and color fringes. "
+        "Scanlines adds only the lines. xBRZ and ScaleFX smooth out the pixels instead. Your own uses a .slangp preset "
+        "from the shaders folder, which you pick under Your own preset.",
+        flags | recomp::kFeatureMenuChoices, SlugShaderNames(), {kShaderIds, kShaderIds + kShaderCount},
+        {std::begin(kShaderNumbered), std::end(kShaderNumbered)}};
+}
+
+// What draws the shaders: Vulkan or OpenGL
+inline recomp::FeatureInfo SlugShaderDriver(const char *category = "Display", unsigned flags = 0) {
+    return {"shader_driver", category, "Graphics driver",
+        "What draws the shaders. Automatic uses Vulkan, or OpenGL if your PC can't run it. Only change this if the "
+        "picture looks wrong.",
+        flags, {"Automatic", "Vulkan", "OpenGL"}, {"auto", "vulkan", "opengl"}};
+}
+} // namespace neogecomp

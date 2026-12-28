@@ -1,0 +1,24 @@
+{"resume_countdown", "Game", "Countdown after the menu",
+    "Gives you a countdown to get ready when you close the menu or load a save. Off goes straight back to the game.", 0,
+    {"Off", "1 second", "2 seconds", "3 seconds", "4 seconds", "5 seconds"}},
+    {"overlay_opacity", "Display", "Overlay opacity",
+        "How solid the readouts, hit boxes and other extras look over the picture. Faint lets more of the picture "
+        "through, and High contrast is the most solid. It doesn't affect the game's own graphics or this menu.",
+        0, {"Soft", "Faint", "High contrast"}},
+    {"practice_point", "Training mode", "Practice point",
+        "Marks a moment you can go back to as often as you like. Set it with the \\ key or the right shoulder button. "
+        "Go back with Backspace or the left shoulder. Replay (the ] key, or click the right stick) shows your last try "
+        "and hands you the controls when it ends. You can change these buttons on the launcher's Controllers page.",
+        0, {}},
+    {"rewind", "Training mode", "Rewind",
+        "Hold R or the left trigger to run the game backwards, up to about a minute. Let go and you play on from "
+        "there.",
+        0, {}},
+    {"rewind_countdown", "Training mode", "Countdown after rewind",
+        "Gives you a countdown to get ready when you let go of rewind. Off goes straight back to the game.", 0,
+        {"Off", "1 second", "3 seconds", "5 seconds"}},
+    {"fast_forward", "Training mode", "Fast forward",
+        "Hold Tab or the right trigger to speed through a part you want to skip. The sound is off while you do.", 0,
+        {}},
+    {"input_display", "Training mode", "Input display",
+        "Shows the stick and the buttons you're pressing in the corner of the picture.", 0, {}},

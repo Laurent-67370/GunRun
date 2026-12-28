@@ -1,0 +1,38 @@
+; A triangle over the whole window. Made into layer_spirv.h by scripts/spirv.sh
+OpCapability Shader
+OpMemoryModel Logical GLSL450
+OpEntryPoint Vertex %main "main" %number %block
+OpDecorate %number BuiltIn VertexIndex
+OpMemberDecorate %corner 0 BuiltIn Position
+OpDecorate %corner Block
+%void = OpTypeVoid
+%function = OpTypeFunction %void
+%bool = OpTypeBool
+%float = OpTypeFloat 32
+%int = OpTypeInt 32 1
+%float4 = OpTypeVector %float 4
+%corner = OpTypeStruct %float4
+%to_in = OpTypePointer Input %int
+%to_block = OpTypePointer Output %corner
+%to_position = OpTypePointer Output %float4
+%zero = OpConstant %int 0
+%one = OpConstant %int 1
+%two = OpConstant %int 2
+%f0 = OpConstant %float 0
+%f1 = OpConstant %float 1
+%f3 = OpConstant %float 3
+%m1 = OpConstant %float -1
+%number = OpVariable %to_in Input
+%block = OpVariable %to_block Output
+%main = OpFunction %void None %function
+%begin = OpLabel
+%i = OpLoad %int %number
+%is1 = OpIEqual %bool %i %one
+%is2 = OpIEqual %bool %i %two
+%x = OpSelect %float %is1 %f3 %m1
+%y = OpSelect %float %is2 %f3 %m1
+%p = OpCompositeConstruct %float4 %x %y %f0 %f1
+%to = OpAccessChain %to_position %block %zero
+OpStore %to %p
+OpReturn
+OpFunctionEnd
