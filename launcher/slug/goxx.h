@@ -22,7 +22,7 @@ inline const std::vector<Same> &Table() {
         {"xx_language", "user_language", {0, 1, 2, 3, 4, 5, 6, 7}}, {"boot", "skip_logos", {0, 1}},
         {"shape", "widescreen", {0, 1, 2}}, {"area", "play_area", {0, 1}}, {"picture", "present_letterbox", {0, 1}},
         {"integer_scale", "present_integer_lines", {0, 1}}, {"input_lag", "input_lag", {0, 1}}, {"hdr", "hdr", {0, 1}},
-        {"fps60", "fps60", {0, 1}}, {"volume", "audio_volume", {0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10}},
+        {"vsync", "screen_vsync", {0, 1}}, {"fps60", "fps60", {0, 1}}, {"volume", "audio_volume", {0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10}},
         {"sound_filter", "audio_filter_hz", {0, 1, 2}}, {"mute_unfocused", "audio_mute_unfocused", {0, 1}},
         {"rapid_fire", "rapid_fire", {0, 1}}, {"xx_frontal", "frontal_attack", {0, 1}}, {"xx_rumble", "input_rumble", {0, 1}},
         {"pause_unfocused", "pause_unfocused", {1, 0}}};
@@ -240,7 +240,7 @@ inline void GiveKeys(const recomp::Ini &ini, const fs::path &file) {
     game_ini.save();
 }
 
-inline int Run(const std::string &id, const fs::path &engine, const fs::path &rom, const fs::path &folder, bool full,
+inline int Run(const std::string &id, const fs::path &engine, const fs::path &rom, const fs::path &folder, bool &full,
     std::wstring start, const std::wstring &from, const std::vector<std::wstring> &rest, const std::vector<recomp::FeatureInfo> &settings) {
     const fs::path program = engine / "metalslugxx" SLUG_EXE;
     std::error_code error;
@@ -265,6 +265,8 @@ inline int Run(const std::string &id, const fs::path &engine, const fs::path &ro
             xxcopy::Need(source.found.kind != xxcopy::Kind::kNothing, source.found.text.c_str());
             if (source.inside && !xxlaunch::HasGame(folders)) source.inside->Unpack(folders.game, part(5, 40));
             source.inside.reset();
+            if (source.unpacked && !xxlaunch::HasGame(folders))
+                xxgame::Unpack(rom, source.folder, folders.game, part(5, 40));
             xxlaunch::Prepare(folders, source.found, part(5, 100));
             waiting = nullptr;
         }

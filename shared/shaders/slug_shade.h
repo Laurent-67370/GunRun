@@ -60,6 +60,7 @@ int display_under(uint32_t *rgba, int ow, int oh, const SDL_Rect *at);
 
 /* tests: the window as last shown, 0xAARRGGBB, its top row first (shade_keep(1) before the picture wanted) */
 void shade_keep(int on);
+void shade_vsync(int on); /* Each picture waits for the screen */
 int shade_read(uint32_t *argb, int w, int h);
 
 #ifdef __cplusplus

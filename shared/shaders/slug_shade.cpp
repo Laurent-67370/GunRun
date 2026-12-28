@@ -216,6 +216,10 @@ int shade_open(SDL_Window *window, int hdr) {
 
 void shade_close(void) { shading.reset(); }
 
+void shade_vsync(int on) {
+    if (shading) shading->SetVsync(on != 0);
+}
+
 int shade_load(int again) { return shading && Shaders().LoadInto(*shading, again != 0); }
 
 int shade_show(const uint32_t *argb, int w, int h, const SDL_Rect *where, int shade) {

@@ -147,5 +147,18 @@ Everything else comes from Metal Slug 2, so keep `mslug2.zip` in the same folder
 
 ## Metal Slug XX
 
-The Xbox 360 download version as one package, in a zip or not, or the folder with its unpacked files. It has to be version
-0.0.1.1, without an update in it. The launcher tells you if it's another one.
+The Xbox 360 download version (XBLA), usually named `Metal Slug XX (World) (XBLA)`. There are at least two builds of it. They
+have the same size, so compare the SHA-1 of `default.xex`:
+
+| | `default.xex`, SHA-1 | Built on |
+|---|---|---|
+| Works in every version of GunRun | `7270c76955ca66100d79d1bcb0fe0e5e91340da0` | 2010-02-22 |
+| Works from 1.0.2 on | `213ae150bc926b09603886906c8964a36aec20d6` | 2010-02-10 |
+
+With any other build, the launcher tells you that it's a different one. Any of these forms works:
+
+- the package as the console has it: one file with a long name, such as `6F367CCC...` or `58410972000D0000`
+- a zip or 7z with that file in it
+- the folder with the unpacked files: `default.xex` and a `media` folder next to it, also as a zip
+
+The versions for other systems, like PSP and Steam, don't work. GunRun can't open rar files, so unpack those first.

@@ -8,6 +8,7 @@
 namespace recomp { class Menu; struct MenuConfig; }
 // after the window is there; opens what is wanted. remake: another window in its place, plain: one nothing has drawn to (HDR)
 void shade6read(const std::string &settings, SDL_Window *window, bool vsync, std::function<SDL_Window *(bool plain)> remake);
+void shade6vsync(bool on);	// each picture waits for the screen
 bool shade6on();	// it draws the window, not the player
 // the game's picture, first row at the top, red in the low byte, at x y w h of the window (from the top); layer: window's size or null, laid over it
 void shade6show(const uint32_t *pixels, int width, int height, const SDL_FRect &where, bool shaded, const std::vector<uint32_t> *layer, int windowW, int windowH);

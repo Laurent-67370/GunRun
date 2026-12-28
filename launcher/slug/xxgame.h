@@ -4,6 +4,8 @@
 #pragma once
 #include "archive.h"
 #include "xx/xxaddon.h"
+#include <algorithm>
+#include <cctype>
 #include <memory>
 
 namespace xxgame {
@@ -17,7 +19,99 @@ inline std::string Utf8(const fs::path &path) {
 struct Chosen {
     xxcopy::Found found;                     // if the kind is kNothing, found.text says why
     std::unique_ptr<xxcopy::Package> inside; // the package, when it was in an archive
+    bool unpacked = false;                   // the archive has the game's unpacked files, in this folder of it:
+    std::string folder;
 };
+
+inline std::string Slashes(std::string name) {
+    std::replace(name.begin(), name.end(), '\\', '/');
+    return name;
+}
+
+// An archive with the game's unpacked files. False if it has none. Throws if it's another version.
+inline bool FindUnpacked(const recomp::Archive &archive, std::string &folder) {
+    const auto has = [&](const std::string &name) {
+        return std::any_of(archive.entries.begin(), archive.entries.end(),
+            [&](const recomp::Archive::Entry &entry) { return Slashes(entry.name) == name; });
+    };
+    const std::string program = "default.xex";
+    for (const auto &entry : archive.entries) {
+        const std::string name = Slashes(entry.name);
+        if (name.size() < program.size() || name.compare(name.size() - program.size(), program.size(), program)) continue;
+        folder = name.substr(0, name.size() - program.size());
+        if ((!folder.empty() && folder.back() != '/') || entry.size > (64u << 20) || !has(folder + "media/__gmdat.xzp") ||
+            !has(folder + "media/xui.xzp"))
+            continue;
+        std::vector<uint8_t> data;
+        xxcopy::Need(archive.Read(entry, data), "The file is damaged.");
+        data.resize(std::min<size_t>(data.size(), xxcopy::kXexStart));
+        const std::string other = xxcopy::OtherVersion(data);
+        xxcopy::Need(other.empty(), other.c_str());
+        return true;
+    }
+    return false;
+}
+
+// Unpacks those files. default.xex comes last, as in Package::Unpack: a folder that has it is complete.
+inline void Unpack(const fs::path &file, const std::string &folder, const fs::path &out, const xxcopy::Progress &progress) {
+    recomp::Archive archive;
+    xxcopy::Need(archive.Open(Utf8(file)), "Couldn't open the file.");
+    uint64_t total = 1, done = 0;
+    std::vector<std::pair<std::string, const recomp::Archive::Entry *>> files;
+    for (const auto &entry : archive.entries) {
+        const std::string name = Slashes(entry.name);
+        if (name.compare(0, folder.size(), folder) || name.size() == folder.size() || name.back() == '/') continue;
+        files.push_back({name.substr(folder.size()), &entry});
+        total += entry.size;
+    }
+    xxcopy::Need(total < uint64_t(1) << 32, "The file is damaged.");
+    std::stable_partition(files.begin(), files.end(), [](const auto &one) { return one.first != "default.xex"; });
+    for (const auto &[name, entry] : files) {
+        // Only plain names, so that nothing is written outside the folder
+        fs::path target = out;
+        for (size_t at = 0; at <= name.size();) {
+            const size_t end = std::min(name.find('/', at), name.size());
+            const std::string part = name.substr(at, end - at);
+            xxcopy::Need(!part.empty() && part.back() != '.' && part.back() != ' ' &&
+                    std::all_of(part.begin(), part.end(),
+                        [](unsigned char c) { return c >= 32 && c < 127 && !std::strchr(":*?\"<>|", c); }),
+                "The file has a name in it that is not allowed.");
+            target /= part;
+            at = end + 1;
+        }
+        std::vector<uint8_t> data;
+        xxcopy::Need(archive.Read(*entry, data), "The file is damaged.");
+        fs::create_directories(target.parent_path());
+        xxcopy::WriteAll(target, data);
+        done += entry->size;
+        xxcopy::Need(!progress || progress(int(done * 100 / total)), "Cancelled.");
+    }
+}
+
+// Where the game may be in a folder: under its usual names, as the console names it (40 letters and digits), as
+// another file named after it, or the folder itself with the unpacked files.
+inline std::vector<fs::path> Candidates(const fs::path &folder) {
+    std::vector<fs::path> list = {folder / "Metal Slug XX (World) (XBLA).zip", folder / "Metal Slug XX (World) (XBLA).7z",
+        folder / "mslugxx.zip", folder / "mslugxx.7z", folder / "Metal Slug XX.zip", folder / "58410972"};
+    if (xxcopy::IsGameFolder(folder)) list.push_back(folder);
+    const size_t usual = list.size();
+    std::error_code error;
+    for (const auto &entry : fs::directory_iterator(folder, fs::directory_options::skip_permission_denied, error)) {
+        std::string name = Utf8(entry.path().filename());
+        for (char &letter : name) letter = char(std::tolower(static_cast<unsigned char>(letter)));
+        const bool console = name.size() >= 40 && name.size() <= 42 &&
+            name.find_first_not_of("0123456789abcdef") == std::string::npos;
+        const size_t slug = name.find("slug");
+        const bool named = slug != std::string::npos && name.find("xx", slug) != std::string::npos;
+        std::error_code ignored;
+        if (!(console || named) || !entry.is_regular_file(ignored) || entry.file_size(ignored) < (16u << 20) ||
+            std::find(list.begin(), list.end(), entry.path()) != list.end())
+            continue;
+        list.push_back(entry.path());
+        if (list.size() == usual + 8) break;
+    }
+    return list;
+}
 
 // Accepts a folder with the game, a package, or an archive with the package in it.
 inline Chosen Open(const fs::path &file) {
@@ -26,6 +120,11 @@ inline Chosen Open(const fs::path &file) {
     recomp::Archive archive;
     if (fs::is_directory(file, error) || !archive.Open(Utf8(file))) {
         chosen.found = xxcopy::Look(file);
+        if (std::string type = Utf8(file.extension()); type == ".rar" || type == ".RAR") {
+            if (chosen.found.kind == xxcopy::Kind::kNothing)
+                chosen.found.text = "GunRun can't open rar files. Unpack it first, then choose what was in it.";
+            return chosen;
+        }
         if (chosen.found.kind == xxcopy::Kind::kNothing && !fs::is_directory(file, error)) {
             try {
                 xxlaunch::FindAddOn<recomp::Archive>(file);
@@ -37,6 +136,16 @@ inline Chosen Open(const fs::path &file) {
         return chosen;
     }
     std::string why = "Metal Slug XX isn't in this file. Choose the game's Xbox 360 file, or the zip it's in.";
+    try {
+        if (FindUnpacked(archive, chosen.folder)) {
+            chosen.unpacked = true;
+            chosen.found = {xxcopy::Kind::kPackage, file, "Metal Slug XX"};
+            return chosen;
+        }
+    } catch (const std::exception &problem) {
+        chosen.found.text = problem.what();
+        return chosen;
+    }
     int tried = 0;
     for (const auto &entry : archive.entries) {
         // The game's package is about 100 MB.

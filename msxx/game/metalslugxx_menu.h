@@ -14,7 +14,7 @@ struct MenuHost {
   std::function<void(std::function<void()>)> ui;  // run on the window's thread
   std::function<void()> close;
   std::function<rex::ui::ImmediateDrawer*()> maker;
-  std::function<void(bool)> fullscreen, fps_counter;
+  std::function<void(bool)> fullscreen, fps_counter, pointer;  // (pointer: the menu is open)
   rex::ui::ImGuiDrawer* drawer = nullptr;
   // test runs: o opens; u d l r c(onfirm) b(ack) p n (tabs) x (default)
   std::atomic<int> test{0};
@@ -25,7 +25,7 @@ struct MenuHost {
   MenuHost() = default;
   MenuHost(MenuHost&& o) noexcept
       : runtime(std::move(o.runtime)), ui(std::move(o.ui)), close(std::move(o.close)), maker(std::move(o.maker)),
-        fullscreen(std::move(o.fullscreen)), fps_counter(std::move(o.fps_counter)), drawer(o.drawer) {}
+        fullscreen(std::move(o.fullscreen)), fps_counter(std::move(o.fps_counter)), pointer(std::move(o.pointer)), drawer(o.drawer) {}
 };
 void LoadOptions();                          // options.txt, before the window opens
 void StartMenu(MenuHost host, int shape);

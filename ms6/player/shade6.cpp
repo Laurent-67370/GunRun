@@ -59,6 +59,7 @@ void shade6read(const std::string &settings, SDL_Window *w, bool v, std::functio
 #endif
 	follow(false);
 }
+void shade6vsync(bool on) { if (vsync == on) return; vsync = on; Ours ours; if (shading) shading->SetVsync(on); }
 void shade6behind(const uint32_t *under, int w, int h, const uint32_t *game, int gw, int gh, const SDL_FRect &at) {
 #ifdef MS6_HDR
 	if (shading && shading->Hdr()) shading->SetUnder(under, w, h, game, gw, gh, at);

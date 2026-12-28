@@ -413,6 +413,14 @@ std::vector<std::string> arguments_for(const recomp::Ini& prefs, const Target& t
         if (target.full_screen && std::strcmp(key, "fullscreen") == 0) {
             return true;
         }
+        // (turned on or off in the game itself: it stays so for that game, slug/go.cpp's KeepFull)
+        if (std::strcmp(key, "fullscreen") == 0) {
+            recomp::Ini own(target.folder / "settings.ini");
+            own.load();
+            if (const std::string kept = own.get("launcher", key); !kept.empty()) {
+                return kept == "1";
+            }
+        }
         for (const launcher::Toggle& toggle : about.display) {
             if (std::strcmp(toggle.key, key) == 0) {
                 // (a switch that needs another is only on with it)
@@ -2526,11 +2534,7 @@ void App::look_beside() {
                     break;
                 }
                 std::error_code error;
-#ifdef __APPLE__
                 if (!std::filesystem::exists(one, error)) {  // (a folder too, as in find_in: XX unpacked, 58410972)
-#else
-                if (!std::filesystem::is_regular_file(one, error)) {
-#endif
                     continue;
                 }
                 launcher::FileCheck file = about->check(one.u8string());
@@ -3004,6 +3008,18 @@ std::vector<std::string> App::own_settings(size_t which, bool same) {
                     set_feature(one, feature, value);
                 }
             }
+        }
+    }
+    // (Full screen, turned on or off in the game itself)
+    if (const std::string kept = one.settings.get("launcher", "fullscreen"); !kept.empty()) {
+        for (const launcher::Toggle& toggle : one.about->display) {
+            if (std::strcmp(toggle.key, "fullscreen") == 0 && toggle_on(one, toggle) != (kept == "1")) {
+                names.push_back(Tr(toggle.title));
+            }
+        }
+        if (same) {
+            one.settings.set("launcher", "fullscreen", "");
+            one.settings.save();
         }
     }
     return names;
@@ -10290,7 +10306,7 @@ static std::string slug_group(const recomp::FeatureInfo& f) {
     if (f.category != "Game") return f.category;
     if (f.name == "xx_rumble") return "Controls";
     for (const char* n :
-        {"shape", "area", "picture", "integer_scale", "overscan", "hdr", "shader", "fps60", "input_lag", "shader_driver"})
+        {"shape", "area", "picture", "integer_scale", "overscan", "hdr", "shader", "vsync", "fps60", "input_lag", "shader_driver"})
         if (f.name == n) return "Display";
     if (f.name == "volume") return "Audio";
     for (const char* n : {"speed", "boot", "system_mode"}) if (f.name == n) return "System";

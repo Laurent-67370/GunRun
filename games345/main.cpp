@@ -6144,7 +6144,7 @@ int main(int argc, char **argv) {
     const bool areaFirst = slugMenu && slugArea();
     const int areaRowFirst = slugMenu ? features[areaAt] : 0, systemFirst = slugMenu ? features[slugSystemAt] : 0,
               langFirst = slugMenu ? features[slugLangAt] : 0;
-    int langSeen = langFirst, slugFullSeen = -1;
+    int langSeen = langFirst, slugFullSeen = -1, slugFullFirst = -1;
     uint64_t slugFullWhen = 0;
     uint64_t langWhen = 0;
     int shapeSeen = shapeFirst;
@@ -6348,6 +6348,7 @@ int main(int argc, char **argv) {
                 slugFullWhen = SDL_GetTicks();
             } else if (slugFullSeen < 0 || SDL_GetTicks() - slugFullWhen > 1000) { // A moment for the window to change
                 slugFullSeen = features[slugFullAt] = isFullScreen(window) ? 1 : 0;
+                if (slugFullFirst < 0) slugFullFirst = slugFullSeen;
             }
             const int said = booting ? 0 : recomp::SlugAnswer();
             if (said == 2) {
@@ -8135,7 +8136,15 @@ int main(int argc, char **argv) {
         // the next frame, its controls read where the game reads them, as late before its refresh as the work allows
         const bool paced = arcade.Paced(window, arcadeChoices(), net != nullptr) && !fast && speed == recomp::layout::kFull &&
                            !(stopAfter && !realTime);
-        setVsync(paced);
+        // V-Sync. Not on a screen slower than the game, which would slow the game down.
+        static const size_t vsyncAt = FeatureIndex("vsync");
+        static bool fastEnough = true;
+        if (static unsigned look = 0; look++ % 60 == 0) {
+            const SDL_DisplayMode *mode = SDL_GetCurrentDisplayMode(SDL_GetDisplayForWindow(window));
+            fastEnough = !mode || mode->refresh_rate <= 0 || mode->refresh_rate >= 59.0f;
+        }
+        setVsync(paced || (vsyncAt < features.size() && features[vsyncAt] && fastEnough && !fast &&
+                              speed == recomp::layout::kFull && !(stopAfter && !realTime)));
         arcade.WorkDone();
         const bool frameCounted = !paused && !menu.IsOpen();
         uint64_t frameWorkNs = 0;
@@ -8838,6 +8847,13 @@ int main(int argc, char **argv) {
     const int result = !exportVideoFile.empty() && !exportDone ? 1 : hw.Report();
     if (getenv("NEOGECOMP_REPORT_INPUT")) {
         fprintf(stderr, "input: %llu reads in %llu frames\n", static_cast<unsigned long long>(controls.reads), static_cast<unsigned long long>(frameCount));
+    }
+    // Full screen turned on or off by the player: slug-go keeps it for this game
+    if (const char *to = std::getenv("SLUG_CHOICES"); to && slugFullFirst >= 0 && slugFullSeen != slugFullFirst) {
+        if (FILE *f = fopen(to, "wb")) {
+            fprintf(f, "fullscreen=%d\n", slugFullSeen);
+            fclose(f);
+        }
     }
     return slugExit ? slugExit : result;
 }

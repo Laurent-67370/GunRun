@@ -23,6 +23,10 @@
         "Off", "On")                                                                                                   \
     X(rumble, "Controls", "Controller rumble", "Shakes your controller when you fire and when you get hit.", "Off",    \
         "On")                                                                                                          \
+    X(vsync, "Display", "V-Sync",                                                                                      \
+        "Stops the picture from tearing by waiting for your screen. It adds a little input lag and needs a screen of " \
+        "60 Hz or more.",                                                                                              \
+        "Off", "On")                                                                                                   \
     X(fps60, "Display", "60fps (experimental)",                                                                        \
         "Draws an extra picture between every two of the game's own, so everything moves more smoothly. The game "     \
         "itself "                                                                                                      \

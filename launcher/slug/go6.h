@@ -11,7 +11,7 @@ inline std::vector<recomp::FeatureInfo> Settings(const std::vector<recomp::Featu
     std::vector<recomp::FeatureInfo> all;
     for (const char *name : {"shape", "area", "picture", "difficulty", "lives", "volume", "continues", "play_time",
              "coins", "blood", "demo_sound", "game_language", "boot", "integer_scale", "pause_unfocused", "autosave",
-             "mute_unfocused", "rapid_fire", "hdr", "shader", "late_reading", "early_frame", "input_lag"})
+             "mute_unfocused", "rapid_fire", "hdr", "shader", "vsync", "late_reading", "early_frame", "input_lag"})
         for (const recomp::FeatureInfo &setting : others)
             if (setting.name == name) all.push_back(setting);
     all.push_back({"black_bars", "Display", "Arcade black bars",
@@ -68,7 +68,7 @@ inline std::vector<recomp::FeatureInfo> Settings(const std::vector<recomp::Featu
     return all;
 }
 
-inline int Run(const std::string &id, const fs::path &engine, const fs::path &rom, const fs::path &folder, bool full,
+inline int Run(const std::string &id, const fs::path &engine, const fs::path &rom, const fs::path &folder, bool &full,
     std::wstring load, std::wstring start, const std::wstring &from, const std::vector<std::wstring> &rest,
     const std::vector<recomp::FeatureInfo> &settings) {
     const fs::path program = engine / "ms6play" SLUG_EXE;
@@ -167,12 +167,12 @@ inline int Run(const std::string &id, const fs::path &engine, const fs::path &ro
         CloseHandle(process.hProcess);
         CloseHandle(process.hThread);
         CloseHandle(job);
-        if (code != kStartAgain) return static_cast<int>(code);
-        // A mission chosen in the launcher is only for the first start.
-        start.clear();
         recomp::Ini next(folder / "settings.ini");
         next.load();
         full = next.get("features", "fullscreen") != "0";
+        if (code != kStartAgain) return static_cast<int>(code);
+        // A mission chosen in the launcher is only for the first start.
+        start.clear();
         // Go on where the player was (slot 0). A save from the other play area doesn't work here. In that case, leave a
         // mark for the next time and look for a mark in the other folder.
         if (full_width(next) == was_full_width)

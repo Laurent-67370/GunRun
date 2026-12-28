@@ -290,6 +290,7 @@ bool OpenMenu() {
   PadsRaw(true);
   Paint();
   g_open = true;
+  if (g_host.pointer) g_host.pointer(true);
   g_host.ui([] {
     if (!g_view && g_host.drawer && g_host.maker()) g_view = std::make_unique<MenuView>(g_host.drawer, g_host.maker());
   });
@@ -426,12 +427,14 @@ bool MenuStep() {
     g_host.fps_counter(true);
   }
   g_host.ui([] { g_view.reset(); });
+  if (g_host.pointer) g_host.pointer(false);
   return true;
 }
 
 void StartMenu(MenuHost host, int shape) {
   g_host.runtime = host.runtime; g_host.ui = host.ui; g_host.close = host.close; g_host.maker = host.maker;
-  g_host.fullscreen = host.fullscreen; g_host.fps_counter = host.fps_counter; g_host.drawer = host.drawer;
+  g_host.fullscreen = host.fullscreen; g_host.fps_counter = host.fps_counter; g_host.pointer = host.pointer; g_host.drawer = host.drawer;
+  if (g_host.pointer) g_host.pointer(false);
   g_shape_next = shape;
 }
 void EndMenu() { g_view.reset(); }

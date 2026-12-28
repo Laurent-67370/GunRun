@@ -58,6 +58,7 @@ inline const std::vector<Row>& Rows() {
       {"hdr_contrast", {"HDR settings", "Contrast", "Higher makes the dark parts darker, lower makes them lighter. 5 is the game's own.",
                         {"5", "0", "1", "2", "3", "4", "6", "7", "8", "9", "10"}}, {"5", "0", "1", "2", "3", "4", "6", "7", "8", "9", "10"}},
       {"hdr_wide", {"HDR settings", "Wide color", "Makes the colors stronger than the game was drawn with."}, kSwitch},
+      {"screen_vsync", {"Display", "V-Sync", "Stops the picture from tearing by waiting for your screen. It adds a little input lag and needs a screen of 60 Hz or more. Changes right away."}, kSwitch},
       {"fps60", {"Display", "60fps (experimental)", "Draws an extra picture between every two of the game's own, so everything moves more smoothly. The game itself doesn't change. The picture comes 1/60 of a second later, and you may see glitches.", {"Off", "On"}}, kSwitch},
       {"fps_counter", {"Display", "FPS counter", "Shows the frames per second in the top right corner. The game itself shows 30 while you play, and 60fps doubles that. If it's lower, your computer can't keep up. Game speed is the game's own, and 100% is full speed.",
                        {"Off", "On", "On, with game speed"}}, {"0", "1", "2"}},

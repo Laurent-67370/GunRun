@@ -392,6 +392,20 @@ int main(int argc, char **argv) {
         const fs::path one = rom / (turbo ? std::string("mslug2t.zip") : id + ".zip");
         if (fs::is_directory(rom, error) && fs::exists(one, error)) rom = one;
     }
+    // Full screen turned on or off in the game stays so for this game. The launcher reads it (arguments_for).
+    struct KeepFull {
+        const fs::path file;
+        const bool &now, given;
+        ~KeepFull() {
+            if (now == given) return;
+            recomp::Ini ini(file);
+            ini.load();
+            ini.set("launcher", "fullscreen", now ? "1" : "0");
+            ini.save();
+        }
+    };
+    const bool full_given = full;
+    const KeepFull keep_full{folder / "settings.ini", full, full_given};
     if (id == "mslugxx") return double_x::Run(id, engine, rom, folder, full, start, from, rest, SettingsOf(id));
     if (id == "mslug6") return six::Run(id, engine, rom, folder, full, load, start, from, rest, SettingsOf(id));
     // Once for each start. The game can ask to be started again with other settings (kStartAgain).

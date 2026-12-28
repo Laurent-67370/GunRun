@@ -78,6 +78,7 @@ const std::vector<Row> ROWS = {
                                                       "doesn't change. It adds 1/60 of a second of input lag, and you may see glitches. Turns the options under Less input lag off.", {"Off", "On"}},
 	{"rumble", 0, slug::kControls, "Controller rumble", "Shakes your controller when you fire and when you get hit.", {"Off", "On"}},
 	{"mode", 0, recomp::layout::kGame, "Mode", "The mode Pick a mission starts in. Easy gives you a Heavy Machine Gun that never runs out, and other weapons come with twice the ammo. Some enemies also attack less. Easy ends after Mission 4, unless you pick Mission 5. When you start the game yourself, you still choose on its own screen.", {"Hard", "Easy"}},
+	{"vsync", 0, slug::kPicture, "V-Sync", "Stops the picture from tearing by waiting for your screen. It adds a little input lag and needs a screen of 60 Hz or more. Changes right away.", {"Off", "On"}},
 };
 int now[S_COUNT], held6[S_COUNT]; bool holds[S_COUNT]; bool given[S_COUNT], ready;
 recomp::Menu menu; recomp::MenuRepeat again; bool fresh;

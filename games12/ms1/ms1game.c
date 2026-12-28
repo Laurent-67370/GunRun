@@ -380,6 +380,20 @@ static void demo_or_game(void) {
     changed_held = held;
 }
 
+// A level's ground map is as wide as the level is in 4:3, and the game loads nothing past its end (51d84). The margin
+// there would keep ground from 512 pixels further left: a hole at the last boss, and walls in the air. The map's last
+// column (its number is in the ring too, 51ccc) goes on to the edge of the wide picture.
+static void ground_goes_on(void) {
+    uint32_t map = ((uint32_t)bus_peek16(0x106f7a) << 16) | bus_peek16(0x106f7c);
+    if (!map || map >= 0x200000) return;
+    int columns = bus_peek16(map), end = 16 * columns - (int16_t)bus_peek16(0x106f70);
+    if (columns < 20 || end < 320 || end >= 320 + left_margin) return;
+    int last = bus_peek16(0x106f8e) + columns - 1;
+    uint8_t *ring = bus_wram() + 0x6fe8;
+    for (int d = 1; end + 16 * (d - 1) < 320 + left_margin; d++)
+        memcpy(ring + 128 * ((last + d) & 31), ring + 128 * (last & 31), 128);
+}
+
 // Fill only the unused negative columns of the opening collision ring (43f02). Other maps can legitimately start over
 // empty space. The snowfield already starts inside its collision map.
 static void entrance_floor(void) {
@@ -388,7 +402,7 @@ static void entrance_floor(void) {
     camera_still = cam == last ? camera_still + 1 : 0;
     last = cam;
     demo_or_game();
-    if (left_margin) ground_arrives();
+    if (left_margin) ground_arrives(), ground_goes_on();
     if (!left_margin || bus_peek16(0x106f7a) != 9 || !(bus_peek16(0x106f78) & 0x100)) return;
     switch (bus_peek16(0x106f7c)) {
     case 0x1940:

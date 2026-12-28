@@ -17,6 +17,7 @@
 #include "../hdr/hdr_shaders.h"
 #include "../hdr/slug_hdr.h"
 
+REXCVAR_DECLARE(bool, screen_vsync);
 REXCVAR_DEFINE_BOOL(hdr, false, "UI/Presenter", "Show the picture in HDR10 if the screen can");
 REXCVAR_DEFINE_INT32(hdr_peak, 1000, "UI/Presenter", "HDR: the brightest, in nits").range(100, 10000);
 REXCVAR_DEFINE_INT32(hdr_paper, 0, "UI/Presenter", "HDR: a plain white, in nits; 0: what the system uses").range(0, 1000);
@@ -318,6 +319,7 @@ void D3D12Hdr::Show() {
   std::string file;
   { std::lock_guard guard(g_lock); file = g_file; }
   m.shows->keep = !file.empty();
+  m.shows->vsync = REXCVAR_GET(screen_vsync);
   void* data = nullptr;
   const D3D12_RANGE range{0, SIZE_T(m.place.Footprint.RowPitch) * m.height};
   if (FAILED(m.read->Map(0, &range, &data))) return;

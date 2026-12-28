@@ -988,17 +988,6 @@ static bool savePng(const std::string &path, const std::vector<uint32_t> &px, in
 	std::vector<unsigned char> b((size_t)w * h * 3); for (size_t i = 0; i < (size_t)w * h; i++) b[i * 3] = px[i], b[i * 3 + 1] = px[i] >> 8, b[i * 3 + 2] = px[i] >> 16;
 	return savePng(path, w, h, b, false);
 }
-static void drawPicture(bool wide, int ww, int wh) {
-	const SDL_FRect at = placeOf(wide, ww, wh); const int w = (int)at.w, h = (int)at.h, x = (int)at.x, y = wh - (int)at.y - h;
-	p_glBindFramebuffer(0x8CA9 /*DRAW*/, 0);
-	p_glDisable(GL_SCISSOR_TEST);
-	p_glColorMask(1, 1, 1, 1);
-	p_glClearColor(0, 0, 0, 1);
-	p_glClear(GL_COLOR_BUFFER_BIT);
-	p_glBindFramebuffer(0x8CA8 /*READ*/, look());
-	const bool up = hw.bottom_left_origin;
-	p_glBlitFramebuffer(0, up ? 0 : lastH, lastW, up ? lastH : 0, x, y, x + w, y + h, GL_COLOR_BUFFER_BIT, set6(S_INTEGER) && w % (int)lastW == 0 ? GL_NEAREST : GL_LINEAR);
-}
 // The readouts' layer (over6.cpp) over the window, blended. Flycast keeps account of the GL state it set itself: everything touched is put back
 GLF(GLuint, glCreateShader, GLenum) GLF(void, glShaderSource, GLuint, GLsizei, const char *const *, const GLint *) GLF(void, glCompileShader, GLuint) GLF(GLuint, glCreateProgram, void) GLF(void, glAttachShader, GLuint, GLuint)
 GLF(void, glLinkProgram, GLuint) GLF(void, glUseProgram, GLuint) GLF(void, glActiveTexture, GLenum) GLF(void, glBlendFuncSeparate, GLenum, GLenum, GLenum, GLenum) GLF(void, glDrawArrays, GLenum, GLint, GLsizei)
@@ -1060,6 +1049,40 @@ static unsigned look() {
 	for (int i = 0; i < 5; i++) if (on[i]) p_glEnable(ON[i]); else p_glDisable(ON[i]);
 	return to;
 }
+// A texture drawn into the window (to = 0) or a frame buffer. Never glBlitFramebuffer: where the driver forces antialiasing on, a copy to the window that
+// changes the size is an error, and the window stays black. from: its first w x h of tw x th, rows from the bottom if up. x, y, dw, dh: from the bottom
+GLF(int, glGetUniformLocation, GLuint, const char *) GLF(void, glUniform4f, GLint, GLfloat, GLfloat, GLfloat, GLfloat)
+static void drawInto(unsigned to, int ww, int wh, unsigned from, float w, float h, float tw, float th, bool up, int x, int y, int dw, int dh, bool nearest) {
+	static unsigned program, array; static int size, turn;
+	if (!program) {
+		L(glCreateShader); L(glShaderSource); L(glCompileShader); L(glCreateProgram); L(glAttachShader); L(glLinkProgram); L(glUseProgram); L(glActiveTexture); L(glDrawArrays); L(glViewport); L(glGetIntegerv);
+		L(glGetBooleanv); L(glGenVertexArrays); L(glBindVertexArray); L(glTexParameteri); L(glBindSampler); L(glGetUniformLocation); L(glUniform4f);
+		static const char *const V = GLSL "\nout vec2 at; void main() { at = vec2(gl_VertexID & 1, gl_VertexID >> 1); gl_Position = vec4(at * 2.0 - 1.0, 0.0, 1.0); }";
+		static const char *const F = GLSL "\nin vec2 at; out vec4 c; uniform sampler2D t; uniform vec4 size, turn; void main() { vec2 p = vec2(at.x, mix(at.y, 1.0 - at.y, turn.x)) * size.xy; "
+			"c = vec4(texture(t, clamp(p, vec2(0.5), size.xy - 0.5) / size.zw).rgb, 1.0); }";
+		program = p_glCreateProgram();
+		for (auto &s : {std::pair(0x8B31u, V), std::pair(0x8B30u, F)}) { const unsigned o = p_glCreateShader(s.first); p_glShaderSource(o, 1, &s.second, nullptr); p_glCompileShader(o); p_glAttachShader(program, o); }
+		p_glLinkProgram(program); p_glGenVertexArrays(1, &array); size = p_glGetUniformLocation(program, "size"); turn = p_glGetUniformLocation(program, "turn");
+	}
+	GLint was[7]; static const GLenum ASK[] = {0x8B8D, 0x84E0, 0x85B5, 0x8CA6}; for (int i = 0; i < 4; i++) p_glGetIntegerv(ASK[i], &was[i]);
+	GLint view[4]; p_glGetIntegerv(0x0BA2, view); GLboolean mask[4]; p_glGetBooleanv(0x0C23, mask);
+	static const GLenum ON[] = {0x0BE2, 0x0B71, 0x0B90, 0x0B44, 0x0C11}; bool on[5]; for (int i = 0; i < 5; i++) on[i] = p_glIsEnabled(ON[i]), p_glDisable(ON[i]);
+	p_glActiveTexture(0x84C0); GLint had, sampler; p_glGetIntegerv(0x8069, &had); p_glGetIntegerv(0x8919, &sampler); if (p_glBindSampler) p_glBindSampler(0, 0);
+	p_glBindTexture(GL_TEXTURE_2D, from); p_glTexParameteri(GL_TEXTURE_2D, 0x2801, nearest ? GL_NEAREST : GL_LINEAR); p_glTexParameteri(GL_TEXTURE_2D, 0x2800, nearest ? GL_NEAREST : GL_LINEAR);
+	p_glBindFramebuffer(0x8CA9, to); p_glColorMask(1, 1, 1, 1); p_glClearColor(0, 0, 0, 1); p_glClear(GL_COLOR_BUFFER_BIT); p_glViewport(x, y, dw, dh);
+	p_glUseProgram(program); p_glUniform4f(size, w, h, tw, th); p_glUniform4f(turn, !up, 0, 0, 0); p_glBindVertexArray(array); p_glDrawArrays(5 /*TRIANGLE_STRIP*/, 0, 4);
+	p_glBindVertexArray(was[2]); p_glUseProgram(was[0]); p_glBindTexture(GL_TEXTURE_2D, had); if (p_glBindSampler) p_glBindSampler(0, sampler); p_glActiveTexture(was[1]);
+	p_glColorMask(mask[0], mask[1], mask[2], mask[3]); p_glViewport(view[0], view[1], view[2], view[3]); p_glBindFramebuffer(0x8CA9, was[3]);
+	for (int i = 0; i < 5; i++) if (on[i]) p_glEnable(ON[i]); else p_glDisable(ON[i]);
+}
+// The game's picture into the window, or 1/k of it turned over (the menu counts from the top) into to
+static void drawPicture(bool wide, int ww, int wh, unsigned to = 0, int tw = 0, int th = 0) {
+	const SDL_FRect at = placeOf(wide, ww, wh); int w = (int)at.w, h = (int)at.h, x = (int)at.x, y = wh - (int)at.y - h;
+	const bool nearest = set6(S_INTEGER) && w % (int)lastW == 0; bool up = hw.bottom_left_origin; GLint from; L(glGetFramebufferAttachmentParameteriv);
+	p_glBindFramebuffer(0x8CA8, look()); p_glGetFramebufferAttachmentParameteriv(0x8CA8, 0x8CE0, 0x8CD1, &from);
+	if (to) x = x * tw / ww, w = w * tw / ww, y = (int)at.y * th / wh, h = h * th / wh, ww = tw, wh = th, up = !up;
+	drawInto(to, ww, wh, from, (float)lastW, (float)lastH, 2048, 2048, up, x, y, w, h, nearest);
+}
 // The same into a window's own layer (the shaders draw it), over what is there
 static void layInto(std::vector<uint32_t> &to, int ww, int wh, const std::vector<uint32_t> &px, int w, int h) {
 	to.resize((size_t)ww * wh);
@@ -1099,6 +1122,15 @@ static int waiting() {	// how far, in percent, while the game is driven to its t
 	if (!driving && started) return -1;
 	const int all = !driving ? 71 : (toTitle ? 393 : 515) + (firstStart ? 68 : 0);	// (pictures it takes)
 	return std::min(99, (int)(frameNo - (driving ? driveFrom : 0)) * 100 / all);
+}
+// V-Sync: not while going as fast as it can, and not on a screen slower than the game, which would slow the game down
+static bool mayWait = true;
+static void followVsync(bool quick) {
+	static bool was, enough; static SDL_Window *in; static unsigned look;
+	if (look++ % 60 == 0) { const SDL_DisplayMode *m = SDL_GetCurrentDisplayMode(SDL_GetDisplayForWindow(window)); enough = !m || m->refresh_rate <= 0 || m->refresh_rate >= 59; }
+	const bool on = mayWait && set6(S_VSYNC) && enough && !quick, shaded = shade6on();
+	shade6vsync(on);
+	if (shaded) in = nullptr; else if (in != window || was != on) SDL_GL_SetSwapInterval(on), was = on, in = window;
 }
 static void present(bool wide, const std::string &windowShot) {
 	int ww, wh; SDL_GetWindowSizeInPixels(window, &ww, &wh);
@@ -1167,7 +1199,6 @@ static void judge() {
 	was = now; W = lastW; before = shownAt;
 }
 // The menu over the picture; the game stands still. Returns what the player asked for (M_CLOSED: play on; 100: start again in another picture)
-static void drawPicture(bool wide, int ww, int wh);
 static int menuLoop(bool wide, const std::string &settings, const std::string &shotTo, const std::string &keys) {
 	static unsigned tex, mfbo; if (!tex) { p_glGenTextures(1, &tex); p_glGenFramebuffers(1, &mfbo); }
 	const bool box = slugattack::Over(); static const bool nothing[SDL_SCANCODE_COUNT] = {};
@@ -1254,19 +1285,16 @@ static int menuLoop(bool wide, const std::string &settings, const std::string &s
 			tick++; continue;
 		}
 		// the picture as it stands, smaller by k; the menu into it; back to the window
-		drawPicture(wide, ww, wh);
 		p_glBindTexture(GL_TEXTURE_2D, tex);
 		p_glTexImage2D(GL_TEXTURE_2D, 0, 0x8058, w, h, 0, GL_RGBA, GL_UNSIGNED_BYTE, nullptr);
 		p_glBindFramebuffer(0x8D40, mfbo); p_glFramebufferTexture2D(0x8D40, 0x8CE0, GL_TEXTURE_2D, tex, 0);
-		p_glBindFramebuffer(0x8CA8, 0); p_glBindFramebuffer(0x8CA9, mfbo);
-		p_glBlitFramebuffer(0, 0, ww, wh, 0, h, w, 0, GL_COLOR_BUFFER_BIT, GL_LINEAR);	// (turned over: the menu counts from the top)
+		drawPicture(wide, ww, wh, mfbo, w, h);
 		std::vector<uint32_t> px((size_t)w * h); p_glBindFramebuffer(0x8CA8, mfbo); p_glPixelStorei(GL_PACK_ALIGNMENT, 4);
 		p_glReadPixels(0, 0, w, h, GL_RGBA, GL_UNSIGNED_BYTE, px.data());
 		for (auto &c : px) c |= 0xff000000u;
 		if (box) { port::Hud hud{px.data(), w, h}; slugattack::Draw(hud); } else if (buttons6open()) buttons6draw(px.data(), w, h); else menu6draw(px.data(), w, h);
 		p_glPixelStorei(GL_UNPACK_ALIGNMENT, 4); p_glTexImage2D(GL_TEXTURE_2D, 0, 0x8058, w, h, 0, GL_RGBA, GL_UNSIGNED_BYTE, px.data());
-		p_glBindFramebuffer(0x8CA8, mfbo); p_glBindFramebuffer(0x8CA9, 0);
-		p_glBlitFramebuffer(0, h, w, 0, 0, 0, ww, wh, GL_COLOR_BUFFER_BIT, GL_NEAREST);
+		drawInto(0, ww, wh, tex, (float)w, (float)h, (float)w, (float)h, false, 0, 0, ww, wh, true);
 		if (box && hidden && tick == 40 && !shotTo.empty()) shot(0, ww, wh, shotTo, true);
 		if (hidden && !padTest && key >= keys.size() && tick > 2 * keys.size() + 4) { if (!shotTo.empty()) shot(0, ww, wh, shotTo, true); if (result == M_NONE) result = M_CLOSED; }
 		SDL_GL_SwapWindow(window);
@@ -1383,6 +1411,7 @@ int main(int argc, char **argv) {
 	SDL_GL_SetAttribute(SDL_GL_DEPTH_SIZE, 24);
 	SDL_GL_SetAttribute(SDL_GL_STENCIL_SIZE, 8);
 	SDL_GL_SetAttribute(SDL_GL_DOUBLEBUFFER, 1);
+	if (const char *v = getenv("MS6_SAMPLES")) SDL_GL_SetAttribute(SDL_GL_MULTISAMPLEBUFFERS, 1), SDL_GL_SetAttribute(SDL_GL_MULTISAMPLESAMPLES, atoi(v));	// checks
 #ifdef __APPLE__	// (macOS has OpenGL 2.1, or 3.2 and later only as a core profile: it then gives its newest, 4.1)
 	SDL_GL_SetAttribute(SDL_GL_CONTEXT_PROFILE_MASK, SDL_GL_CONTEXT_PROFILE_CORE);
 	SDL_GL_SetAttribute(SDL_GL_CONTEXT_MAJOR_VERSION, 3); SDL_GL_SetAttribute(SDL_GL_CONTEXT_MINOR_VERSION, 2);
@@ -1391,15 +1420,17 @@ int main(int argc, char **argv) {
 	window = SDL_CreateWindow("Metal Slug 6 (recomp)", wide && !ten ? 1281 : 1280, ten ? 800 : wide ? 720 : 960,
 			SDL_WINDOW_OPENGL | SDL_WINDOW_RESIZABLE | FINE | (hidden ? SDL_WINDOW_HIDDEN : 0) | (fullscreen && !hidden ? SDL_WINDOW_FULLSCREEN : 0));
 	if (!window || !SDL_GL_CreateContext(window)) fail(std::string("Window/OpenGL: ") + SDL_GetError());
-	SDL_GL_SetSwapInterval(vsync && !hidden ? 1 : 0);
+	SDL_GL_SetSwapInterval(0); mayWait = vsync && !hidden;
 	if (!hidden) SDL_HideCursor();
 	loadGl();
-#if defined(__linux__) || defined(__APPLE__)	// (for the short log every normal start leaves)
+	{	// (for the short log every normal start leaves)
 	if (const auto ask = (const unsigned char *(*)(unsigned))SDL_GL_GetProcAddress("glGetString")) {
 		const char *by = SDL_GetCurrentVideoDriver(); const unsigned char *card = ask(0x1F01); // GL_RENDERER
-		fprintf(stderr, "screen: by %s, OpenGL %s\n", by ? by : "?", card ? (const char *)card : "?");
+		const unsigned char *version = ask(0x1F02); GLint samples = 0; L(glGetIntegerv); p_glGetIntegerv(0x80A9, &samples); // GL_VERSION, GL_SAMPLES
+		int w, h; SDL_GetWindowSizeInPixels(window, &w, &h);
+		fprintf(stderr, "screen: by %s, OpenGL %s, %s, %dx%d, antialiasing %d\n", by ? by : "?", card ? (const char *)card : "?", version ? (const char *)version : "?", w, h, samples);
 	}
-#endif
+	}
 	if (const char *v = hidden ? getenv("MS6_WINDOW") : nullptr) { int w, h; if (sscanf(v, "%dx%d", &w, &h) == 2) SDL_SetWindowSize(window, w, h), SDL_SyncWindow(window); }
 
 	const bool firstBoot = GetFileAttributesA((save + "/ms6_boot.state").c_str()) == INVALID_FILE_ATTRIBUTES;
@@ -1456,7 +1487,7 @@ int main(int argc, char **argv) {
 	double workOf = 0.012, waited = 0; unsigned lateHold = 120, lastSamples = 0, waits = 0, missed = 0;	// (late button reading)
 	double workSum = 0, workMax = 0; unsigned late = 0, resync = 0, underrun = 0, over = 0;
 	int qMin = 1 << 30, qMax = 0;
-	shade6read(settingsFile, window, vsync && !hidden, remakeWindow);
+	shade6read(settingsFile, window, false, remakeWindow);
 	if (slugattack::Asked() && loadSlot < 0) slugattack::Begin(shared ? shared : save);
 	if (const char *s = getenv("SLUG_START"); s && *s && loadSlot < 0) driving = true, driveFrom = 1; else if (titleFirst && loadSlot < 0 && !slugattack::Asked()) driving = toTitle = true, driveFrom = 1;
 	for (frameNo = 1; !quit && (!frames || frameNo <= frames); frameNo++) {
@@ -1691,6 +1722,7 @@ int main(int argc, char **argv) {
 			static char to[300]; static unsigned a, b; static const int n = sscanf(getenv("MS6_HALFSHOTS"), "%299[^,],%u,%u", to, &a, &b);
 			if (n == 3 && frameNo >= a && frameNo <= b) std::swap(fbo, halfFbo), shot(look(), lastW, lastH, std::string(to) + "/" + std::to_string(frameNo) + "h.png", hw.bottom_left_origin), std::swap(fbo, halfFbo), shot(look(), lastW, lastH, std::string(to) + "/" + std::to_string(frameNo) + "o.png", hw.bottom_left_origin);
 		}
+		followVsync(!pace || driving || runs::skipping() || (tool(S_FAST) && (toolsHeld & 8)));
 		// The halfway picture takes the place of the game's own, which follows one sixtieth later. The next step's work begins only then, so on a slower
 		// machine the halfway one comes late: it is shown all the same, as long as a third of its time is left. The game's own stays on its moment.
 		if (halfReady && haveFrame && pace && halfW == lastW && halfH == lastH && samples / (double)rate > 0.025) {

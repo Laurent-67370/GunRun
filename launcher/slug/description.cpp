@@ -161,11 +161,7 @@ void DoubleX(launcher::Description &game) {
         }
         return result;
     };
-    game.candidates = [](const fs::path &folder) {
-        return std::vector<fs::path>{
-            folder / "Metal Slug XX (World) (XBLA).zip", folder / "Metal Slug XX (World) (XBLA).7z",
-            folder / "mslugxx.zip", folder / "mslugxx.7z", folder / "Metal Slug XX.zip", folder / "58410972"};
-    };
+    game.candidates = xxgame::Candidates;
     game.find_beside = nullptr;
     game.arguments = [](const launcher::Launch &launch) {
         std::vector<std::string> arguments = {"--rom", launch.file, "--folder", launch.folder.u8string()};

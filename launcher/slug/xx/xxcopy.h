@@ -11,6 +11,7 @@
 #include <cmath>
 #include <cstdint>
 #include <cstring>
+#include <ctime>
 #include <filesystem>
 #include <fstream>
 #include <functional>
@@ -115,23 +116,29 @@ inline std::array<uint8_t, 20> Sha1(const uint8_t *data, size_t size) {
 constexpr uint32_t kXexStart = 0x8000; // Enough for all that OtherVersion reads
 
 // The start of a default.xex, looked at before anything is unpacked: the translated code fits only one version of the
-// game. Returns nothing for that one, else a text for the player.
+// game. Returns nothing for that one, else a text for the player. The build of 10 February 2010 is fine too: the game
+// turns it into that one as it starts (TurnXex in the engine).
 inline std::string OtherVersion(const Bytes &start) {
     constexpr uint32_t kEntry = 0x8242CF68, kVersion = 0x00000101; // 0.0.1.1, the first code that runs
+    constexpr uint32_t kEarlier = 0x8242C958;
     Need(start.size() >= 24 && !std::memcmp(start.data(), "XEX2", 4), "The game's program (default.xex) is damaged.");
-    uint32_t entry = 0, version = 0;
+    uint32_t entry = 0, version = 0, built = 0;
     for (uint32_t i = 0, count = Be(&start[20]); i < count && 32 + uint64_t(i) * 8 <= start.size(); ++i) {
         const uint32_t key = Be(&start[24 + i * 8]), value = Be(&start[28 + i * 8]);
         if (key == 0x10100) entry = value;
+        if (key == 0x18002 && uint64_t(value) + 8 <= start.size()) built = Be(&start[value + 4]);
         if (key == 0x40006 && uint64_t(value) + 8 <= start.size()) version = Be(&start[value + 4]);
     }
-    if (entry == kEntry && (!version || version == kVersion)) return {};
+    if ((entry == kEntry && (!version || version == kVersion)) || entry == kEarlier) return {};
+    // There are at least two, of the same size: 10 and 22 February 2010. The date tells them apart.
     std::string shown;
-    if (version && version != kVersion)
-        shown = " (" + std::to_string(version >> 28) + "." + std::to_string(version >> 24 & 15) + "." +
-            std::to_string(version >> 8 & 0xFFFF) + "." + std::to_string(version & 255) + ")";
+    const std::time_t when = built;
+    if (const std::tm *day = built ? std::gmtime(&when) : nullptr) {
+        char text[32];
+        if (std::strftime(text, sizeof text, "%Y-%m-%d", day)) shown = std::string(", built on ") + text;
+    }
     return "This is a different version of Metal Slug XX" + shown +
-        ". GunRun needs the original Xbox Live Arcade release, version 0.0.1.1, without an update in it.";
+        ". GunRun needs the one built on 2010-02-22, usually named Metal Slug XX (World) (XBLA).";
 }
 
 inline std::string OtherVersion(const fs::path &xex) {

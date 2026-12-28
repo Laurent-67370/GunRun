@@ -591,8 +591,32 @@ static void read_keys(ng_input_t *in) {
  * between lines look. */
 static void now_read(void);
 static int s_stretch;
+
+// V-Sync. Not while fast forwarding, and not on a screen slower than the game, which would slow the game down.
+int qol_vsync(void);
+static void follow_vsync(void) {
+    static SDL_Renderer *seen;
+    static int was, fast_enough;
+    static unsigned look;
+    if (look++ % 60 == 0) {
+        SDL_DisplayMode mode;
+        fast_enough = SDL_GetCurrentDisplayMode(SDL_GetWindowDisplayIndex(s_win), &mode) || !mode.refresh_rate ||
+            mode.refresh_rate >= 59;
+    }
+    const int on = qol_vsync() && fast_enough && !slug_train_fast();
+    if (s_gl) {
+        shade_vsync(on);
+        seen = NULL;
+    } else if (seen != s_ren || was != on) { // A new renderer doesn't wait
+        if (on || seen == s_ren) SDL_RenderSetVSync(s_ren, on);
+        seen = s_ren;
+        was = on;
+    }
+}
+
 static void present(const uint32_t *fb) {
     shade_poll(); // HDR is on, and the screen may be another one now
+    follow_vsync();
     fb = shade_said(fb);
     int sw = ng_screen_w;
     const uint32_t *part = display_crop(fb, &sw);
@@ -1732,6 +1756,36 @@ static void lag_wait(uint64_t freq) {
     }
     lag_settle();
 }
+// ---- The mouse pointer, as in 3, 4 and 5 (recomp-common's idle_cursor.h) ----
+// Hidden after two seconds without moving, or always (Hide the mouse pointer); shown while the menu is open.
+static Uint32 s_pointer_when; // The mouse last moved
+static int s_pointer = 1;     // It is shown
+
+static void pointer_show(int show) {
+    if (show != s_pointer) SDL_ShowCursor(show ? SDL_ENABLE : SDL_DISABLE);
+    s_pointer = show;
+}
+static void pointer_heard(const SDL_Event *e) {
+    if ((e->type == SDL_MOUSEMOTION && e->motion.which != SDL_TOUCH_MOUSEID) ||
+        (e->type == SDL_MOUSEBUTTONDOWN && e->button.which != SDL_TOUCH_MOUSEID) || e->type == SDL_MOUSEWHEEL)
+        s_pointer_when = SDL_GetTicks();
+}
+static void pointer_frame(void) {
+    static int always = -1;
+    if (always < 0) {
+        const char *v = getenv("RECOMP_HIDE_POINTER");
+        always = v && !strcmp(v, "1");
+    }
+    if (!s_pointer_when) s_pointer_when = SDL_GetTicks();
+    pointer_show(!always && SDL_GetTicks() - s_pointer_when < 2000);
+}
+static int menu_pointer(const uint32_t *game) {
+    pointer_show(1);
+    const int on = menu(game);
+    s_pointer_when = SDL_GetTicks();
+    return on;
+}
+
 bool window_frame(const uint32_t *fb, ng_input_t *in) {
     static uint32_t last[NG_MAX_SCREEN_W * NG_SCREEN_H];
     if (fb) memcpy(last, fb, sizeof(uint32_t) * (size_t)ng_screen_w * NG_SCREEN_H);
@@ -1739,6 +1793,7 @@ bool window_frame(const uint32_t *fb, ng_input_t *in) {
     SDL_Event e;
     while (SDL_PollEvent(&e)) {
         lag_heard(&e);
+        pointer_heard(&e);
         if (e.type == SDL_QUIT) return false;
         if (e.type == SDL_CONTROLLERDEVICEADDED) pad_added(e.cdevice.which);
         if (e.type == SDL_CONTROLLERDEVICEREMOVED) pad_removed(e.cdevice.which);
@@ -1747,8 +1802,9 @@ bool window_frame(const uint32_t *fb, ng_input_t *in) {
             (e.type == SDL_CONTROLLERBUTTONDOWN &&
                 (e.cbutton.button == SDL_CONTROLLER_BUTTON_GUIDE ||
                     0 /* Start and Select together, as in every game */)))
-            if (!menu(last)) return false;
+            if (!menu_pointer(last)) return false;
     }
+    pointer_frame();
     if (qol_away() && qol_pauses() && !qol_wait(last)) return false;
     s_read_was = s_read_at;
     // Otherwise after the wait, which is up to a frame later.
@@ -1763,7 +1819,7 @@ bool window_frame(const uint32_t *fb, ng_input_t *in) {
         lag_seen();
     }
     // Start and Select together always do, as in 3, 4 and 5.
-    if (t_chord() && !menu(last)) return false;
+    if (t_chord() && !menu_pointer(last)) return false;
     /* Pace to the MVS refresh rate, 59.1856 Hz. */
     uint64_t freq = SDL_GetPerformanceFrequency();
     s_next_tick += (uint64_t)((double)freq / 59.185606 / (slug_train_fast() ? 6 : 1));
