@@ -125,8 +125,8 @@ Not every game has every option. The launcher says which games a setting is for.
 
 | System | What to get |
 | --- | --- |
-| Windows 10 or 11, 64 bit | `GunRun-v1.0.0-Windows-x64.zip` |
-| Linux, x86-64 | `GunRun-v1.0.0-Linux-x64.tar.gz` |
+| Windows 10 or 11, 64 bit | `GunRun-v1.0.1-Windows-x64.zip` |
+| Linux, x86-64 | `GunRun-v1.0.1-Linux-x64.tar.gz` |
 
 **Windows:** unpack it anywhere except Program Files, and start `GunRun.exe`. The programs aren't signed. If Windows warns
 you, choose More info, then Run anyway.

@@ -115,7 +115,7 @@ void Six(launcher::Description &game) {
         if (path.empty() || !fs::exists(file, error))
             result.message = "mslug6.zip isn't where it was. It may have been moved or deleted, or its drive isn't "
                              "connected. Choose it again.";
-        else if (!Holds6(file, {0xe56417ee, 0xaf67dbce, 0x1be3bbc1, 0x4fe37370, 0x2f4c4c6f, 0x0b9939e9}))
+        else if (!Holds6(file, {0xe56417ee, 0xaf67dbce, 0x1be3bbc1, 0x4fe37370, 0x2f4c4c6f}))
             result.message = "This isn't a complete mslug6.zip, or it's a different version of the game. It needs the "
                              "arcade (Atomiswave) set.";
         else if (!Holds6(file, {0x719b2b0b}) && !Holds6(file.parent_path() / "awbios.zip", {0x719b2b0b}))
