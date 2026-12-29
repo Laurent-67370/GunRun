@@ -496,6 +496,8 @@ The game never sees that picture. Its logic, timing and difficulty stay as they 
 - **Linux on ARM and Android**
 - **CRT output:** for real CRT screens, at the games' own resolution and refresh rate, the way Switchres does it in
   GroovyMAME.
+- **Better 4:3 support for Metal Slug XX:** on a 4:3 screen, the missions will fill it. The menus were made for
+  widescreen, so they'll still be shown whole, with black bars above and below.
 - **90 and 120fps**, once 60fps is no longer experimental.
 - **A low-latency option for 60fps:** we'll explore predicting the extra frames instead of waiting for the game's next
   one. That would cut the added delay, but a guessed frame can be slightly off when something turns or stops.
