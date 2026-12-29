@@ -53,6 +53,7 @@ const std::vector<Row> ROWS = {
 	{"early_frame", 0, slug::kControls, SLUG_EARLY, "Cuts some of the input lag (also called early frame). The next frame starts the moment you press or let go of a button, instead of up to a frame later. The game's speed stays the same. It does nothing while Rapid fire is on. Turns 60fps off.", {"Off", "On"}},
 	{"pause_unfocused", 1, slug::kSystem, "Pause when you switch away", "Stops the game and its sound while you're in another window. It goes on when you come back.", {"On", "Off"}},
 	{"autosave", 1, slug::kSystem, "Autosave", "Saves by itself at the start of each mission. It never touches your own saves. Load it from the launcher's Saves page.", {"On", "Off"}},
+	{"esc_quits", 0, slug::kSystem, "Esc closes the game", "Esc closes the game right away instead of opening the menu, like in MAME. F1 still opens the menu.", {"Off", "On"}},
 	{"input_display", 0, recomp::layout::kTraining, "Input display", "Shows the stick and the buttons you're pressing in the corner of the picture.", {}},
 	{"hit_boxes", 0, "Hit boxes", "Show hit boxes", "Draws boxes over the picture that show what can hit what, using the game's own numbers. You can change the color of each kind below, or hide it.", {}},
 	{"hit_box_ship", 0, "Hit boxes", "Player", "Where you and your vehicle can be hit.", {"Yellow", "Red", "Pink", "Orange", "Green", "Cyan", "Blue", "Purple", "White", "Hidden"}},

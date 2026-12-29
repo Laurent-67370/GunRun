@@ -26,6 +26,7 @@
 #endif
 
 REXCVAR_DEFINE_BOOL(pause_unfocused, false, "Options", "Pause when you switch away");
+REXCVAR_DEFINE_BOOL(esc_quits, false, "Options", "Esc closes the game");
 REXCVAR_DEFINE_BOOL(rapid_fire, false, "Options", "Rapid fire");
 REXCVAR_DEFINE_BOOL(frontal_attack, false, "Options", "Frontal attack with shoot and jump together, the game's own setting");
 REXCVAR_DEFINE_INT32(game_speed, 100, "Options", "Speed in percent").range(25, 400);

@@ -25,7 +25,7 @@ inline const std::vector<Same> &Table() {
         {"vsync", "screen_vsync", {0, 1}}, {"fps60", "fps60", {0, 1}}, {"volume", "audio_volume", {0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10}},
         {"sound_filter", "audio_filter_hz", {0, 1, 2}}, {"mute_unfocused", "audio_mute_unfocused", {0, 1}},
         {"rapid_fire", "rapid_fire", {0, 1}}, {"xx_frontal", "frontal_attack", {0, 1}}, {"xx_rumble", "input_rumble", {0, 1}},
-        {"pause_unfocused", "pause_unfocused", {1, 0}}};
+        {"pause_unfocused", "pause_unfocused", {1, 0}}, {"esc_quits", "esc_quits", {0, 1}}};
     return t;
 }
 
@@ -282,10 +282,12 @@ inline int Run(const std::string &id, const fs::path &engine, const fs::path &ro
         ((fs::absolute(folder).parent_path().filename() == L"user" ? fs::absolute(folder).parent_path() : folder) /
             "Recordings")
             .c_str());
+    SetEnvironmentVariableW(L"SLUG_WINDOW", (fs::absolute(folder) / "window.txt").c_str());
     // Once for each start. The game can ask to be started again (Reset game, Score attack).
     for (;;) {
         recomp::Ini ini(folder / "settings.ini");
         ini.load();
+        SetEnvironmentVariableA("SLUG_WINDOW_SHAPE", ini.get("features", "shape").c_str());
         if (slug::NewButtons(id, ini)) ini.save();
         metalslugxx::Options options = metalslugxx::ReadOptionsFile(folders.OptionsTxt());
         Give(ini, settings, options);
@@ -305,6 +307,16 @@ inline int Run(const std::string &id, const fs::path &engine, const fs::path &ro
             // Always, so the place chosen in the game's menu doesn't count.
             arguments.push_back(L"--start_area=" + (from.empty() ? L"0" : from));
             arguments.push_back(L"--to_select=true");
+        }
+        // The window's last size, if it was for the same shape of the picture. The game writes it (src/ui/window.cpp).
+        if (std::ifstream file(folder / "window.txt"); file) {
+            int w = 0, h = 0;
+            std::string shape;
+            if (file >> w >> h >> shape && shape == (ini.get("features", "shape").empty() ? "0" : ini.get("features", "shape")) &&
+                w >= 160 && h >= 120 && w <= 8192 && h <= 8192) {
+                arguments.push_back(L"--window_width=" + std::to_wstring(w));
+                arguments.push_back(L"--window_height=" + std::to_wstring(h));
+            }
         }
         // The Muted switch of the launcher is only for this start.
         for (const std::wstring &given : rest) arguments.push_back(given == L"--mute" ? L"--audio_volume=0" : given);

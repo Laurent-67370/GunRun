@@ -9,6 +9,7 @@
 // Original and Widescreen keep the cartridge's own limits; NEOGEOMP_REACH=0 keeps them in Extended too (recorded play
 // repeats exactly only with them).
 #include "../../margin/demo.h"
+#include "bridge.h"
 
 namespace reach {
 constexpr uint32_t kTable = 0x1e848;
@@ -149,7 +150,8 @@ inline void frame(std::vector<uint8_t> &program, uint8_t *ram) {
     }
     mode(program, ram);
     if (!margin::demo::playing(ram)) return;
-    int left = kLeft, right = kRight;
+    bridge::step(ram);
+    int left = kLeft, right = kRight, edge = L;
     bool any = false;
     for (const uint32_t obj : kRecord) {
         const uint32_t d = rl(ram, obj + 0x2E);
@@ -157,6 +159,8 @@ inline void frame(std::vector<uint8_t> &program, uint8_t *ram) {
         const int scroll = s16(rw(ram, obj + 0x14)), start = 2 * s16(rw(ram, obj + 0x32)),
                   end = start + 2 * pw(program, d + 8);
         if (end - start < 2 || end - start > 8192) continue;
+        // Mission 1's boss: the bridge begins at column 573; the sand under it is ground too, but a deadly one
+        if (d == 0x2e088) edge = std::clamp(8 * 573 + scroll + 2, L, kLeft);
         uint8_t *ground = ram + obj + kGround;
         auto column = [&](int c) { return ground + (c & 63) * kColumn; };
         auto bare = [&](int c) {
@@ -207,6 +211,6 @@ inline void frame(std::vector<uint8_t> &program, uint8_t *ram) {
         left = L;
         right = R;
     }
-    put(0, std::max(left, L), std::min(right, R));
+    put(0, std::max(left, edge), std::min(right, R));
 }
 } // namespace reach

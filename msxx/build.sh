@@ -29,7 +29,10 @@ case $SYSTEM in
 	windows-vulkan) PLATFORM=win-amd64-vulkan; EXE=.exe; SO=dll; O=objvk; ON=(-DREXGLUE_USE_D3D12=OFF -DREXGLUE_USE_VULKAN=ON -DREXGLUE_OUT_SUFFIX=-vulkan) ;;
 	linux) PLATFORM=linux-amd64; EXE=; SO=so; O=objlinux; HIDE_PATHS=1
 		export XX_SDK=${XX_SDK:-../linux-sdk/sniper} XX_RT=$XX/$O/rt XX_PKG=$XX/$O/pkg-config.bat
-		ON=("-DCMAKE_TOOLCHAIN_FILE=$HERE/linux/toolchain.cmake") ;;
+		ON=("-DCMAKE_TOOLCHAIN_FILE=$HERE/linux/toolchain.cmake")
+		# SDL asks the system for its sound libraries by the name behind the SDK's links (libpulse.so.0). Unpacked on Windows the links
+		# are copies, and it took libpulse.so, which only developers' systems have: no sound. So: the full names
+		for l in asound pulse pipewire-0.3 jack udev; do for f in "$XX_SDK/usr/lib/x86_64-linux-gnu/lib$l.so."*.*; do [ ! -f "$f" ] || { n=${l^^}; ON+=("-D${n//-/_}_LIB=$f"); }; done; done ;;
 	mac) PLATFORM=mac-${ARCH/x86_64/amd64}; EXE=; SO=dylib; O=objmac-$ARCH; HIDE_PATHS=1	# (13.3: the first whose own C++ library writes numbers as text)
 		ON=(-DCMAKE_OSX_ARCHITECTURES=$ARCH -DCMAKE_OSX_DEPLOYMENT_TARGET=${MACOS:-13.3}) ;;
 	*) echo "SYSTEM=$SYSTEM?"; exit 1 ;;

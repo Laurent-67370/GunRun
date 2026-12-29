@@ -81,6 +81,7 @@ static int slugReplace(const char *from, const char *to) { return std::rename(fr
 #include "slug_shader_list.h"
 #include "slug_border.h"
 #include "../shared/slug_qol.h"
+#include "../shared/slug_winsize.h"
 #include "../shared/slug_lag.h"
 
 namespace ms3edge { // slug_margin_keep.inc
@@ -1764,6 +1765,9 @@ int main(int argc, char **argv) {
     if (windowSizeW > 0 && windowSizeH > 0) {
         startW = windowSizeW;
         startH = windowSizeH;
+    } else {
+        slug_winsize_start();
+        slug_winsize_read(&startW, &startH);
     }
 #ifdef __ANDROID__
     fullscreen = true; // (a phone: its one screen, all of it, the system's bars hidden)
@@ -2114,7 +2118,7 @@ int main(int argc, char **argv) {
         const SDL_FRect pictureAt = place();
         {
             const size_t shapeRow = FeatureIndex("shape"), integerRow = FeatureIndex("integer_scale");
-            const bool fits = (shapeRow >= features.size() || features[shapeRow] == 2) &&
+            const bool fits = (shapeRow >= features.size() || features[shapeRow] == 2 || neogecomp::Border::Beside(pictureAt.x, ow)) &&
                 (integerRow >= features.size() || !features[integerRow]);
             if (fits != border.fits) { // A border only then: slug_border.h
                 border.fits = fits;
@@ -6531,6 +6535,9 @@ int main(int argc, char **argv) {
                 handleChosen(clicked); // (the mouse over the menu: the menu's picture shown into place())
             } else if (matches.playing && !menu.IsOpen() && matchMouse(e)) {
                 // (the mouse on a match replay's bar)
+            } else if (e.type == SDL_EVENT_KEY_DOWN && !e.key.repeat && e.key.scancode == SDL_SCANCODE_ESCAPE && !menu.IsOpen() &&
+                       (SlugEscQuits() || SlugQol("esc_quits", features) == 1)) {
+                running = false;
             } else if (e.type == SDL_EVENT_KEY_DOWN && !e.key.repeat && recomp::sdl::MenuKey(e.key.scancode, tabFree)) {
                 toggleMenu();
             } else if (e.type == SDL_EVENT_KEY_DOWN && menu.IsOpen()) {

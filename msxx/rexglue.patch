@@ -33,7 +33,8 @@ options           volume, sound filter, pause when away, pads and keyboards for 
  include/rex/ui/vulkan/functions/device_1_0.inc     |   5 +
  include/rex/ui/vulkan/instance.h                   |   9 +
  include/rex/ui/vulkan/presenter.h                  |  11 +-
- include/rex/ui/window.h                            |   2 +-
+ include/rex/ui/window.h                            |   5 +-
+ include/rex/ui/window_win.h                        |   1 +
  resources/templates/codegen/init_h.inja            |  32 ++-
  src/audio/audio_system.cpp                         |   8 +-
  src/audio/sdl/sdl_audio_driver.cpp                 |  89 +++++-
@@ -48,6 +49,7 @@ options           volume, sound filter, pause when away, pads and keyboards for 
  src/core/seh_posix.cpp                             |  14 +-
  src/core/system_win.cpp                            |   5 +
  src/core/threading_posix.cpp                       | 200 +++++++++++--
+ src/core/timer_queue.cpp                           |  82 +++++-
  src/graphics/CMakeLists.txt                        |   5 +
  src/graphics/d3d12/command_processor.cpp           |  66 ++++-
  src/graphics/pipeline/shader/spirv_builder.cpp     |   5 +-
@@ -86,6 +88,7 @@ options           volume, sound filter, pause when away, pads and keyboards for 
  src/ui/vulkan/vulkan_immediate_drawer.cpp          |   3 +-
  src/ui/vulkan/vulkan_instance.cpp                  |  20 ++
  src/ui/vulkan/vulkan_presenter.cpp                 | 202 +++++++++++--
+ src/ui/window.cpp                                  |  22 ++
  src/ui/window_gtk.cpp                              |  38 +++
  src/ui/window_win.cpp                              |  13 +-
  src/ui/windowed_app_context_win.cpp                |  11 +-
@@ -93,7 +96,7 @@ options           volume, sound filter, pause when away, pads and keyboards for 
  thirdparty/CMakeLists.txt                          |  23 +-
  thirdparty/crypto/sha256.cpp                       |   3 +-
  thirdparty/renderdoc/renderdoc_app.h               |   3 +-
- 97 files changed, 2890 insertions(+), 474 deletions(-)
+ 100 files changed, 2994 insertions(+), 478 deletions(-)
 diff --git a/CMakeLists.txt b/CMakeLists.txt
 index 83902e7..013bf64 100644
 --- a/CMakeLists.txt
@@ -902,7 +905,7 @@ index 56ee43b..933ac51 100644
    // Static objects for guest output presentation, used only when painting the
    // main target (can be destroyed only after awaiting main target usage
 diff --git a/include/rex/ui/window.h b/include/rex/ui/window.h
-index 4bf2d7c..fcd63bd 100644
+index 4bf2d7c..79c678b 100644
 --- a/include/rex/ui/window.h
 +++ b/include/rex/ui/window.h
 @@ -415,7 +415,7 @@ class Window {
@@ -914,6 +917,35 @@ index 4bf2d7c..fcd63bd 100644
  
    Window(WindowedAppContext& app_context, const std::string_view title,
           uint32_t desired_logical_width, uint32_t desired_logical_height);
+@@ -434,6 +434,7 @@ class Window {
+   // such as the last DPI from an existing window, the system DPI, or just the
+   // medium DPI (0 returned from it will also be treated as medium DPI).
+   virtual uint32_t GetLatestDpiImpl() const { return GetMediumDpi(); }
++  virtual bool IsMaximized() const { return false; }
+ 
+   // Deletion of the window may (and must) not happen in OpenImpl, the listeners
+   // are deferred, so there's no need to use WindowDestructionReceiver in it.
+@@ -675,6 +676,8 @@ class Window {
+   // Set by the implementation via OnActualSizeUpdate (from OpenImpl or from the
+   // platform resize handler).
+   uint32_t actual_physical_width_ = 0;
++  // The last size as a window, in logical pixels; 0 until it was changed.
++  uint32_t windowed_width_ = 0, windowed_height_ = 0;
+   uint32_t actual_physical_height_ = 0;
+ 
+   bool fullscreen_ = false;
+diff --git a/include/rex/ui/window_win.h b/include/rex/ui/window_win.h
+index 0b0bb85..85c8dd1 100644
+--- a/include/rex/ui/window_win.h
++++ b/include/rex/ui/window_win.h
+@@ -51,6 +51,7 @@ class Win32Window : public Window {
+   void RequestCloseImpl() override;
+ 
+   uint32_t GetLatestDpiImpl() const override;
++  bool IsMaximized() const override { return hwnd_ && IsZoomed(hwnd_); }
+ 
+   void ApplyNewFullscreen() override;
+   void ApplyNewTitle() override;
 diff --git a/resources/templates/codegen/init_h.inja b/resources/templates/codegen/init_h.inja
 index 8449a0b..f2cfd77 100644
 --- a/resources/templates/codegen/init_h.inja
@@ -2485,6 +2517,121 @@ index e10e30b..414cafa 100644
  #if REX_PLATFORM_ANDROID
    if (!android_pthread_getname_np_ && current_thread_) {
      current_thread_->condition().SetAndroidPreApi26Name(name);
+diff --git a/src/core/timer_queue.cpp b/src/core/timer_queue.cpp
+index 5cfea05..8f09f6b 100644
+--- a/src/core/timer_queue.cpp
++++ b/src/core/timer_queue.cpp
+@@ -7,15 +7,24 @@
+  ******************************************************************************
+  *
+  * @modified    Tom Clay, 2026 - Adapted for ReXGlue runtime
++ * Modified by deaconblue5 for GunRun, December 2026: the thread sleeps until a timer is due.
+  */
+ 
+ #include <algorithm>
++#include <condition_variable>
+ #include <forward_list>
++#include <mutex>
++
++#ifdef _WIN32
++#ifndef NOMINMAX
++#define NOMINMAX
++#endif
++#include <windows.h>
++#endif
+ 
+ #include <disruptorplus/multi_threaded_claim_strategy.hpp>
+ #include <disruptorplus/ring_buffer.hpp>
+ #include <disruptorplus/sequence_barrier.hpp>
+-#include <disruptorplus/spin_wait_strategy.hpp>
+ 
+ #include <rex/assert.h>
+ #include <rex/thread.h>
+@@ -27,6 +36,71 @@ namespace rex::thread {
+ 
+ using WaitItem = TimerQueueWaitItem;
+ 
++// Sleeps until something is published or the time is up. (The library's own spin_wait_strategy keeps a processor busy even
++// without a single timer, and its blocking_wait_strategy does not compile with a time limit.)
++class SleepingWait {
++ public:
++  dp::sequence_t wait_until_published(dp::sequence_t sequence, size_t count,
++                                      const std::atomic<dp::sequence_t>* const sequences[]) {
++    dp::sequence_t result;
++    std::unique_lock<std::mutex> lock(mutex_);
++    published_.wait(lock, [&] { return Reached(sequence, count, sequences, result); });
++    return result;
++  }
++  dp::sequence_t wait_until_published(dp::sequence_t sequence, size_t count,
++                                      const std::atomic<dp::sequence_t>* const sequences[],
++                                      WaitItem::clock::time_point until) {
++    // One wait: waking early is fine, the caller goes around once more. At most an hour, because time_point::max() overflows
++    // in some libraries. The console's clock asks every millisecond; Windows' condition variables only know whole ones, and
++    // often 15 at once, so there it is its fine timer (Windows 10 from 2018 on), else a millisecond at least.
++    using namespace std::chrono;
++    dp::sequence_t result;
++    std::unique_lock<std::mutex> lock(mutex_);
++    if (Reached(sequence, count, sequences, result)) return result;
++    const auto left = std::min<WaitItem::clock::duration>(until - std::min(until, WaitItem::clock::now()), hours(1));
++#ifdef _WIN32
++    LARGE_INTEGER due;
++    due.QuadPart = -std::max<LONGLONG>(1, duration_cast<nanoseconds>(left).count() / 100);
++    if (timer_ && published_now_ && SetWaitableTimer(timer_, &due, 0, nullptr, nullptr, FALSE)) {
++      lock.unlock();
++      const HANDLE either[] = {published_now_, timer_};
++      WaitForMultipleObjects(2, either, FALSE, 3700000);
++      Reached(sequence, count, sequences, result);
++      return result;
++    }
++#endif
++    published_.wait_for(lock, std::max(ceil<milliseconds>(left), milliseconds(1)) + microseconds(100));
++    Reached(sequence, count, sequences, result);
++    return result;
++  }
++  void signal_all_when_blocking() {
++    std::lock_guard<std::mutex> lock(mutex_);
++    published_.notify_all();
++#ifdef _WIN32
++    if (published_now_) SetEvent(published_now_);  // (stays set until the one thread that waits with a time has seen it)
++#endif
++  }
++#ifdef _WIN32
++  ~SleepingWait() {
++    if (timer_) CloseHandle(timer_);
++    if (published_now_) CloseHandle(published_now_);
++  }
++#endif
++
++ private:
++  static bool Reached(dp::sequence_t sequence, size_t count,
++                      const std::atomic<dp::sequence_t>* const sequences[], dp::sequence_t& result) {
++    result = dp::minimum_sequence_after(sequence, count, sequences);
++    return dp::difference(result, sequence) >= 0;
++  }
++  std::mutex mutex_;
++  std::condition_variable published_;
++#ifdef _WIN32
++  HANDLE timer_ = CreateWaitableTimerExW(nullptr, nullptr, 0x2 /* CREATE_WAITABLE_TIMER_HIGH_RESOLUTION */, TIMER_ALL_ACCESS);
++  HANDLE published_now_ = CreateEventW(nullptr, FALSE, FALSE, nullptr);
++#endif
++};
++
+ class TimerQueue {
+  public:
+   using clock = WaitItem::clock;
+@@ -142,9 +216,9 @@ class TimerQueue {
+   // This ring buffer will be used to introduce timers queued by the public API
+   static constexpr size_t kWaitCount = 512;
+   dp::ring_buffer<std::shared_ptr<WaitItem>> buffer_;
+-  dp::spin_wait_strategy wait_strategy_;
+-  dp::multi_threaded_claim_strategy<dp::spin_wait_strategy> claim_strategy_;
+-  dp::sequence_barrier<dp::spin_wait_strategy> consumed_;
++  SleepingWait wait_strategy_;
++  dp::multi_threaded_claim_strategy<SleepingWait> claim_strategy_;
++  dp::sequence_barrier<SleepingWait> consumed_;
+ 
+   // This is a _sorted_ (ascending due_) list of active timers managed by a
+   // dedicated thread
 diff --git a/src/graphics/CMakeLists.txt b/src/graphics/CMakeLists.txt
 index 8e898b6..3a4b3a0 100644
 --- a/src/graphics/CMakeLists.txt
@@ -5348,6 +5495,54 @@ index 30bafba..33b9d0b 100644
    guest_output_image_sampler_bindings[1].binding = 1;
    guest_output_image_sampler_bindings[1].descriptorType = VK_DESCRIPTOR_TYPE_SAMPLER;
    guest_output_image_sampler_bindings[1].descriptorCount = 1;
+diff --git a/src/ui/window.cpp b/src/ui/window.cpp
+index c813d09..2cba0be 100644
+--- a/src/ui/window.cpp
++++ b/src/ui/window.cpp
+@@ -10,7 +10,12 @@
+  */
+ 
+ #include <algorithm>
++#include <cstdio>
++#include <cstdlib>
++#include <filesystem>
++#include <fstream>
+ #include <iterator>
++#include <string>
+ 
+ #include <rex/assert.h>
+ #include <rex/cvar.h>
+@@ -464,6 +469,19 @@ void Window::OnBeforeClose(WindowDestructionReceiver& destruction_receiver) {
+     return;
+   }
+ 
++  // The size of the window, for the next start: GunRun's starter reads it.
++  if (windowed_width_ && windowed_height_) {
++#ifdef _WIN32
++    const wchar_t* name = _wgetenv(L"SLUG_WINDOW");
++#else
++    const char* name = std::getenv("SLUG_WINDOW");
++#endif
++    const char* shape = std::getenv("SLUG_WINDOW_SHAPE");
++    if (name && *name) {
++      std::ofstream(std::filesystem::path(name)) << windowed_width_ << ' ' << windowed_height_ << ' ' << (shape && *shape ? shape : "0") << '\n';
++    }
++  }
++
+   if (was_open) {
+     phase_ = Phase::kOpenBeforeClosing;
+ 
+@@ -523,6 +541,10 @@ bool Window::OnActualSizeUpdate(uint32_t new_physical_width, uint32_t new_physic
+   }
+   actual_physical_width_ = new_physical_width;
+   actual_physical_height_ = new_physical_height;
++  if (phase_ == Phase::kOpen && !IsFullscreen() && !IsMaximized() && new_physical_width >= 160 && new_physical_height >= 120) {
++    windowed_width_ = SizeToLogical(new_physical_width);
++    windowed_height_ = SizeToLogical(new_physical_height);
++  }
+   // The listeners may reference the presenter, update the presenter first.
+   if (presenter_surface_) {
+     presenter_->OnSurfaceResizeFromUIThread();
 diff --git a/src/ui/window_gtk.cpp b/src/ui/window_gtk.cpp
 index f729067..72cf946 100644
 --- a/src/ui/window_gtk.cpp

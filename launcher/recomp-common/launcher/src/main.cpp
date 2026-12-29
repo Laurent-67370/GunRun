@@ -341,6 +341,13 @@ int main(int argc, char** argv) {
             if (i + 1 < argc && argv[i + 1][0] != '-') {
                 play_id = argv[++i];
             }
+        } else if (std::strcmp(argv[i], "--esc-quits") == 0) {
+            // (for front-ends: Esc closes the game instead of opening its menu, as the setting of that name; the game reads it)
+#ifdef _WIN32
+            _putenv_s("RECOMP_ESC_QUITS", "1");
+#else
+            setenv("RECOMP_ESC_QUITS", "1", 1);
+#endif
         } else if (std::strncmp(argv[i], "--file=", 7) == 0) {
             play_file = argv[i] + 7;
         } else if (std::strncmp(argv[i], "--shared-file=", 14) == 0) {

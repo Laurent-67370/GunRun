@@ -1,8 +1,8 @@
 """Writes the list of files that GunRun's update checker reads, beside a release's download:
 
-    python tools/update_list.py GunRun-v1.0.2-Windows-x64.zip GunRun-v1.0.2-Linux-x64.tar.gz
+    python tools/update_list.py GunRun-v1.0.3-Windows-x64.zip GunRun-v1.0.3-Linux-x64.tar.gz
 
-makes update-windows-x64.txt and update-linux-x86_64.txt (and from GunRun-v1.0.2-macOS-arm64.zip and -macOS-x86_64.zip,
+makes update-windows-x64.txt and update-linux-x86_64.txt (and from GunRun-v1.0.3-macOS-arm64.zip and -macOS-x86_64.zip,
 which have GunRun.app at their top, update-macos-arm64.txt and update-macos-x86_64.txt). They go into the same release as the downloads. A release
 without them isn't offered by the update checker. (The format: launcher/recomp-common/launcher/src/update.h)
 """

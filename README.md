@@ -303,7 +303,8 @@ level's own scenery, taken from your copy of the game. Where a game never had an
 - **Cheats:** first weapon, infinite ammo, grenades, lives, time and vehicle armor, invincibility, and calling in a Slug
   (not in 6). All off unless you turn them on.
 - **Capture:** screenshots, videos, and the last 30 seconds as a video.
-- **The picture:** RetroArch's shaders with their settings, bilinear filtering, your own shader presets, borders for 4:3, HDR, V-Sync.
+- **The picture:** RetroArch's shaders with their settings, bilinear filtering, your own shader presets,
+  borders for 4:3 and for screens wider than the picture, HDR, V-Sync.
 - **Comfort:** autosave at each mission, rapid fire, controller rumble, Vulcan Fix, a softer sound filter, blood color,
   game language, straight to the title.
 
@@ -313,8 +314,8 @@ Not every game has every option. The launcher says which games a setting is for.
 
 | System | What to get |
 | --- | --- |
-| Windows 10 or 11, 64 bit | `GunRun-v1.0.2-Windows-x64.zip` |
-| Linux, x86-64 | `GunRun-v1.0.2-Linux-x64.tar.gz` |
+| Windows 10 or 11, 64 bit | `GunRun-v1.0.3-Windows-x64.zip` |
+| Linux, x86-64 | `GunRun-v1.0.3-Linux-x64.tar.gz` |
 
 **Windows:** unpack it anywhere except Program Files, and start `GunRun.exe`. The programs aren't signed. If Windows warns
 you, choose More info, then Run anyway.
@@ -361,6 +362,10 @@ They all use the same settings and saves, in the folder `user` next to the progr
 - Some settings count from the next start of the game. The menu says so where that is the case.
 - **A newer version:** from 1.0.2 on, the launcher tells you when there is one, and Update installs it. You can also
   unpack it over the old folder. Settings and saves stay either way. To turn the check off, go to Global settings, Updates.
+- **From a front-end or a command line:** `GunRun.exe --play mslug2` starts a game without the launcher's window, and
+  quitting takes you back. On Linux it's `./gunrun --play mslug2`. The names are `mslug`, `mslug2`, `mslugx`, `mslug3`, `mslug4`, `mslug5`, `mslug6` and
+  `mslugxx`. Add `--esc-quits` and Esc closes the game right away. F1 still opens the menu. There is also a setting for
+  that, "Esc closes the game".
 - Don't start the programs in the folder `engine` yourself. They need the launcher to tell them where your files are.
 
 ## Controls
@@ -384,8 +389,8 @@ Change them on the launcher's Controllers page or in a game's menu.
 
 | Key | Does |
 | --- | --- |
-| <kbd>Esc</kbd>, or the gamepad's Guide button | The menu |
-| <kbd>F11</kbd> or <kbd>Alt</kbd>+<kbd>Enter</kbd> | Full screen |
+| <kbd>Esc</kbd> or <kbd>F1</kbd>, or the gamepad's Guide button | The menu |
+| <kbd>F11</kbd> or <kbd>Alt</kbd>+<kbd>Enter</kbd> | Full screen. As a window, drag it to the size you like: each game remembers it |
 | <kbd>F12</kbd> | A screenshot |
 | <kbd>F5</kbd> / <kbd>F9</kbd> (3 to 6) | Save state / load state. In 1, 2 and X, use the menu |
 | <kbd>Tab</kbd> (held, with Fast forward on) | Fast forward |
@@ -400,7 +405,7 @@ Every game has the same menu. A game leaves out what it doesn't have.
 - **Display:** picture size, borders, shaders, HDR, V-Sync, 60fps, input lag readout.
 - **Audio:** volume, sound filter, mute in the background.
 - **Controls:** buttons, rapid fire, rumble, less input lag.
-- **System:** autosave, pause when you switch away.
+- **System:** autosave, pause when you switch away, Esc closes the game.
 - **Training, Cheats, Capture:** see [above](#what-else-it-adds).
 
 ## How it works
@@ -496,6 +501,8 @@ The game never sees that picture. Its logic, timing and difficulty stay as they 
 - **Character select across all the games** ([requested here](../../issues/1)): play as characters from the other games.
   The hard part is the missing artwork, such as vehicles, weapons and being turned into a mummy or a zombie.
 - **4-player mode:** the original games are built for two, so this one needs a lot of work inside each game.
+- **Metal Slug 7,** the Nintendo DS game that XX is based on. You'd need your own copy.
+- **A speedrun timer** ([requested here](../../issues/5)) that starts and stops with the game.
 - **Custom levels** for the Neo Geo games, maybe further down the road.
 
 Missing something? Suggest it in [Issues](../../issues).

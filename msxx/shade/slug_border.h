@@ -108,7 +108,7 @@ public:
         if (!name_.empty() && !Load()) {
             say = recomp::shaders::Utf8(recomp::shaders::PathOf(name_).filename()) + (files_.count(name_) ? " couldn't be read, so it's left black. " : " wasn't found, so it's left black. ") + say;
         } else if (off) {
-            say = "Only shows with 4:3 and Picture size on Normal. " + say;
+            say = "Only shows with 4:3, or when your screen is wider than the picture, and with Picture size on Normal. " + say;
         } else if (full_) {
             say = "Can't be seen now, because the game fills the whole window. " + say;
         }

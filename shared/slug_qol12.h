@@ -18,6 +18,7 @@ const char *qol_state_file(void);   /* neogeo.c's: the autosave's file */
 /* The window's */
 int qol_pauses(void);
 int qol_mutes(void);
+int qol_esc_quits(void);
 int qol_vsync(void);
 extern void (*slug_fps60)(int); /* The player's switch for 60fps (fps60.c); none: this game does not have it */
 int qol_fps60(void);

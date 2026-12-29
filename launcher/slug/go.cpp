@@ -535,6 +535,9 @@ int main(int argc, char **argv) {
         SetEnvironmentVariableA("SLUG_NOW", now.c_str());
         SetEnvironmentVariableA("SLUG_AES", console ? console_rom.c_str() : nullptr);
         SetEnvironmentVariableW(L"SLUG_CHOICES", choices.c_str());
+        // The window's last size (shared/slug_winsize.h)
+        SetEnvironmentVariableW(L"SLUG_WINDOW", (fs::absolute(folder) / "window.txt").c_str());
+        SetEnvironmentVariableA("SLUG_WINDOW_SHAPE", std::to_string(values[kShape]).c_str());
         // The folder for videos and screenshots (shared/slug_capture.h). All games in "user" share one.
         SetEnvironmentVariableW(L"SLUG_CAPTURES",
             ((fs::absolute(folder).parent_path().filename() == L"user" ? fs::absolute(folder).parent_path() : folder) /
@@ -549,7 +552,12 @@ int main(int argc, char **argv) {
             arguments = {L"--roms", Together(rom, here, folder / "files" / "roms").wstring(), L"--cpu-speed", fast ? L"2" : L"1", L"--settings",
                 (folder / "settings.ini").wstring(), L"--saves", saves.wstring()};
             if (full) arguments.push_back(L"--fullscreen");
+#ifdef __linux__
+            // (4:3 as well: old graphics chips that Vulkan only half supports show it scrambled)
+            arguments.push_back(L"--software");
+#else
             if (view) arguments.push_back(L"--software");
+#endif
         } else {
             std::vector<Part> parts;
             if (id == "mslug2") {

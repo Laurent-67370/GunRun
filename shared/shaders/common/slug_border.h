@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
-// Border: a picture of the player's own in the space the game leaves empty in the window, for all games. Only with 4:3
-// and Integer scale off (`fits`, said by the game before Frame); else that space is black, and the choice is kept. The
+// Border: a picture of the player's own in the space the game leaves empty in the window, for all games. Only with 4:3,
+// or a window wider than the picture (Beside), and Integer scale off (`fits`, said by the game before Frame); else that space is black, and the choice is kept. The
 // pictures are in the "borders" folder beside the "shaders" one every game shares, and the plain ones that come with
 // the games in borders/ beside the program. As port/side_art.h's pictures it is one layer the size of the window,
 // handed to whichever draws it (Shading, GpuBase or SDL's renderer: SetWindowLayer).
@@ -29,7 +29,10 @@ bool ReadPicture(const std::filesystem::path &file, std::vector<uint32_t> &pixel
 
 class Border {
 public:
-    bool fits = true; // 4:3, Integer scale off
+    bool fits = true; // 4:3 or Beside, Integer scale off
+
+    // A wide picture gets a border only where it leaves a real gap at the sides, as on an ultrawide screen: over a fiftieth
+    static bool Beside(float x, int width) { return x * 50 > static_cast<float>(width); }
 
     void Read(const std::string &settingsPath) {
         path_ = settingsPath;
@@ -102,7 +105,7 @@ public:
                                      : " wasn't found, so it's left black. ") +
                 say;
         } else if (!fits) {
-            say = "Only shows with 4:3 and Picture size on Normal. " + say;
+            say = "Only shows with 4:3, or when your screen is wider than the picture, and with Picture size on Normal. " + say;
         } else if (full_) {
             say = "Can't be seen now, because the game fills the whole window. " + say;
         }

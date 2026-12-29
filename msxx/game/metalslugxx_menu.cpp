@@ -240,7 +240,7 @@ unsigned Held(bool* opener) {
     key(VK_UP, recomp::kMenuUp); key(VK_DOWN, recomp::kMenuDown); key(VK_LEFT, recomp::kMenuLeft); key(VK_RIGHT, recomp::kMenuRight);
     key(VK_RETURN, recomp::kMenuConfirm); key(VK_SPACE, recomp::kMenuConfirm); key(VK_BACK, recomp::kMenuBack);
     key('Q', recomp::kMenuTabPrev); key('E', recomp::kMenuTabNext); key(VK_DELETE, recomp::kMenuDefault);
-    *opener |= Down(VK_ESCAPE);
+    *opener |= Down(VK_ESCAPE) || Down(0x70);  // (F1)
     auto* input = static_cast<rex::input::InputSystem*>(g_host.runtime()->input_system());
     for (uint32_t user = 0; input && user < 2; ++user) {
       rex::input::X_INPUT_STATE s{};
@@ -321,6 +321,12 @@ bool MenuStep() {
       rex::cvar::SetFlagByName("keyboard_mode", keyboard ? "true" : "false");
       PadsRaw(false);
       REXLOG_INFO("menu: closed");
+      return false;
+    }
+    static const bool asked = [] { const char* v = std::getenv("RECOMP_ESC_QUITS"); return v && *v == '1'; }();  // (GunRun --esc-quits)
+    const bool escape = (pressed && Down(VK_ESCAPE)) || test.find('X') != std::string::npos;  // (X: a test's Esc)
+    if (escape && (asked || rex::cvar::GetFlagByName("esc_quits") == "true")) {
+      g_host.close();
       return false;
     }
     g_box = AttackBox();

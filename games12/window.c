@@ -24,6 +24,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include "font8x8_basic.h"
+#include "../shared/slug_winsize.h"
 
 static SDL_Window *s_win;
 static SDL_Renderer *s_ren;
@@ -199,10 +200,12 @@ static int shade_start(const char *title, int full) {
     }
     // HDR appears twice for a preset only OpenGL can draw. If HDR is refused, it goes on without it. Without Vulkan,
     // it uses OpenGL.
+    int wide = 1280, high = 800;
+    slug_winsize_read(&wide, &high);
     for (int kind = shade_wanted(), was = 0, n = 0; kind && (kind != was || (kind == 2 && n < 2));
         was = kind, kind = shade_wanted(), n++) {
         shade_attributes(kind == 1);
-        s_win = SDL_CreateWindow(title, SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED, 1280, 800,
+        s_win = SDL_CreateWindow(title, SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED, wide, high,
             (full ? SDL_WINDOW_FULLSCREEN_DESKTOP : SDL_WINDOW_RESIZABLE) | (kind == 1 ? SDL_WINDOW_OPENGL : 0));
         if (s_win && shade_open(s_win, kind == 2) && shade_load(0)) return s_gl = kind;
         shade_close();
@@ -1798,7 +1801,9 @@ bool window_frame(const uint32_t *fb, ng_input_t *in) {
         if (e.type == SDL_CONTROLLERDEVICEADDED) pad_added(e.cdevice.which);
         if (e.type == SDL_CONTROLLERDEVICEREMOVED) pad_removed(e.cdevice.which);
         capture_event(&e, last);
-        if ((e.type == SDL_KEYDOWN && e.key.keysym.scancode == SDL_SCANCODE_ESCAPE && !e.key.repeat) ||
+        const SDL_Scancode key = e.type == SDL_KEYDOWN && !e.key.repeat ? e.key.keysym.scancode : SDL_SCANCODE_UNKNOWN;
+        if (key == SDL_SCANCODE_ESCAPE && qol_esc_quits()) return false;
+        if (key == SDL_SCANCODE_ESCAPE || key == SDL_SCANCODE_F1 ||
             (e.type == SDL_CONTROLLERBUTTONDOWN &&
                 (e.cbutton.button == SDL_CONTROLLER_BUTTON_GUIDE ||
                     0 /* Start and Select together, as in every game */)))
@@ -1888,8 +1893,11 @@ int deck_select(int *speed, int *view, int *aspect) {
     }
     SDL_SetMainReady();
     if (SDL_Init(SDL_INIT_VIDEO | SDL_INIT_GAMECONTROLLER)) return -1;
+    slug_winsize_start();
     if (setup && shade_start(DECK_TITLE, full)) return 1;
-    s_win = SDL_CreateWindow(DECK_TITLE, SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED, 1280, 800,
+    int wide = 1280, high = 800;
+    slug_winsize_read(&wide, &high);
+    s_win = SDL_CreateWindow(DECK_TITLE, SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED, wide, high,
         full ? SDL_WINDOW_FULLSCREEN_DESKTOP : SDL_WINDOW_RESIZABLE);
     if (!s_win) return -1;
     s_ren = SDL_CreateRenderer(s_win, -1, SDL_RENDERER_ACCELERATED);

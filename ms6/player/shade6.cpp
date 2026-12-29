@@ -76,10 +76,12 @@ void shade6show(const uint32_t *px, int w, int h, const SDL_FRect &where, bool s
 	hadLayer = layer != nullptr;
 	shading->Show(px, w, h, where, shaded, 0, false); if (shaded) list.Drawn();
 }
-// A border only with 4:3 and Picture size on Normal; plain black otherwise. The choice stays (the row's words: slug_border.h)
-bool shade6borderfits() { return set6(S_SHAPE) == 2 && !set6(S_INTEGER); }
+// For --window-shot: the window as it was shown
+void shade6keep(bool on) { if (shading && shading->keepLast != on) shading->Wait(), shading->keepLast = on; }
+bool shade6last(std::vector<uint32_t> &out, int &w, int &h) { return shading && shading->ReadBack(out, w, h); }
+// A border only with 4:3, or beside a wide picture on a wider screen, and Picture size on Normal; plain black otherwise. The choice stays (the row's words: slug_border.h)
 const std::vector<uint32_t> *shade6border(const SDL_FRect &at, int ww, int wh, bool &changed) {
-	static bool shown; const bool fits = shade6borderfits(), turned = fits != shown; shown = border.fits = fits; if (turned) list.stale = true; if (!fits) { changed = turned; return nullptr; }
+	static bool shown; const bool fits = !set6(S_INTEGER) && (set6(S_SHAPE) == 2 || neogecomp::Border::Beside(at.x, ww)), turned = fits != shown; shown = border.fits = fits; if (turned) list.stale = true; if (!fits) { changed = turned; return nullptr; }
 	changed = turned | border.Frame(at.x, at.y, at.w, at.h, ww, wh, false); return border.pixels.empty() ? nullptr : &border.pixels; }
 bool shade6under(const uint32_t *px, int w, int h, int ow, int oh, std::vector<uint32_t> &out) { if (!shading) return false; Ours ours; const bool ok = shading->Through(px, w, h, ow, oh, out); if (ok) list.Drawn(); return ok; }
 std::string shade6problem() { std::string p; p.swap(list.problem); return p; }

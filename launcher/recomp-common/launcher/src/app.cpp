@@ -2601,8 +2601,6 @@ void App::play(size_t which, const std::vector<std::string>& extra, bool full_sc
     target.full_screen = full_screen;
     std::vector<std::string> arguments = arguments_for(prefs_, target);
     arguments.insert(arguments.end(), extra.begin(), extra.end());
-    // (started from Big Picture: Esc quits the game back to it, menu_sdl.h EscQuits)
-    set_variable("RECOMP_ESC_QUITS", big_picture_.on ? "1" : "");
     launcher::take_power_request(folder_);  // (one left from before: not this game's)
     one.stopped_log.clear();
     one.stopped_reason.clear();
@@ -10262,8 +10260,8 @@ void App::border_rows(float width) {
         labels.push_back(TrFormat("{} (not found)", {chosen}));
     }
     std::string detail =
-        Tr("A picture around the game, where the screen would be black. Only shows with 4:3 and Picture size on "
-           "Normal. Put your own in the borders folder (png or jpg). RetroArch's bezel overlays work too.");
+        Tr("A picture around the game, where the screen would be black. Only shows with 4:3, or when your "
+           "screen is wider than the picture, and with Picture size on Normal. Put your own in the borders folder (png or jpg). RetroArch's bezel overlays work too.");
     if (its) {
         detail += std::string(" ") + Tr("At 4:3, The game's own is the border it was made with.");
     }

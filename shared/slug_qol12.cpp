@@ -379,6 +379,8 @@ int cap12_filter(void) { return Value(SLUG_QOL_sound_filter); }
 
 int qol_pauses(void) { return getenv("SLUG_NOW") && Value(SLUG_QOL_pause_unfocused) == 0; }
 
+int qol_esc_quits(void) { return SlugEscQuits() || Value(SLUG_QOL_esc_quits) == 1; }
+
 int qol_vsync(void) { return Value(SLUG_QOL_vsync) == 1; }
 
 int qol_mutes(void) { return Value(SLUG_QOL_mute_unfocused) == 1; }

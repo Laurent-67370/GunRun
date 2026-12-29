@@ -303,10 +303,6 @@ void display_place(int ow, int oh, int w, int stretch, SDL_Rect *at) {
     const bool wide = w == 360 || w == 400;
     const int aw = wide ? 16 : 4, ah = w == 400 ? 9 : w == 360 ? 10 : 3; // 4:3: the cabinet's shape
     const bool integer = display.values[0] != 0; // As in 3, 4 and 5: the place is in games345/main.cpp
-    if (const bool fits = !wide && !integer; fits != display.border.fits) { // A border only then: slug_border.h
-        display.border.fits = fits;
-        Shaders().stale = true;
-    }
     if (stretch) {
         at->w = ow;
         at->h = oh;
@@ -321,6 +317,11 @@ void display_place(int ow, int oh, int w, int stretch, SDL_Rect *at) {
     }
     at->x = (ow - at->w) / 2;
     at->y = (oh - at->h) / 2;
+    // A border only then: slug_border.h
+    if (const bool fits = !integer && (!wide || Border::Beside(static_cast<float>(at->x), ow)); fits != display.border.fits) {
+        display.border.fits = fits;
+        Shaders().stale = true;
+    }
 }
 
 static bool layerNew = false; // Not given by display_layer yet

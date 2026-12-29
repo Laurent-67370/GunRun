@@ -50,6 +50,7 @@
 #include "state_slots.h"
 #include "slug_attack.h"
 #include "hud.h"
+#include "slug_winsize.h"
 
 static const char *USAGE =
 	"ms6play --roms FOLDER [--wide [--area full|original]] [--fullscreen] [--save FOLDER] [--no-vsync] [--log]\n"
@@ -598,6 +599,12 @@ static void sign() {
 	if (doing == kPlays) { over6text(0.985f, y, 1, ("RUN " + clock(clockAt[at]) + " / " + clock(clockAt.back())).c_str(), 0xff40d0ffu); if (hint < 300) hint++, over6line("LEFT, RIGHT: 10 SECONDS   START: TAKE OVER"); }
 }
 }
+static int waiting();
+// While it loads, the game's window sometimes ended up behind the others (a new window for HDR and shaders, a screen that switches): once back to the front
+static void toFront() {
+	static bool did; if (did || hidden) return;
+	did = true; SDL_SetHint(SDL_HINT_FORCE_RAISEWINDOW, "1"); SDL_RaiseWindow(window); SDL_SetHint(SDL_HINT_FORCE_RAISEWINDOW, "0");
+}
 static Uint64 pressedAt, readAt; static double pressMs = -1;	// (a press waiting to be shown, ns; the last reading of the buttons; ms from one to its picture)
 static void events() {
 	SDL_Event e; if (padTest) { padStep(false); if (padStop) padStop = false, paused = !paused; }
@@ -607,7 +614,9 @@ static void events() {
 		if (e.type == SDL_EVENT_QUIT) quit = true;
 		else if (e.type == SDL_EVENT_KEY_DOWN && e.key.scancode == SDL_SCANCODE_O && !buttons6uses(SDL_SCANCODE_O)) { if (paused) steps++; else paused = true; }	// (held: picture after picture)
 		else if (e.type == SDL_EVENT_KEY_DOWN && !e.key.repeat) {
-			if (e.key.scancode == SDL_SCANCODE_ESCAPE || e.key.scancode == SDL_SCANCODE_F1) menuAsked = true;
+			static const bool leaves = getenv("RECOMP_ESC_QUITS") && *getenv("RECOMP_ESC_QUITS") == '1';	// (GunRun --esc-quits)
+			if (e.key.scancode == SDL_SCANCODE_ESCAPE && (leaves || set6(S_ESC))) quit = true;
+			else if (e.key.scancode == SDL_SCANCODE_ESCAPE || e.key.scancode == SDL_SCANCODE_F1) menuAsked = true;
 			if (e.key.scancode == SDL_SCANCODE_F11 || (e.key.scancode == SDL_SCANCODE_RETURN && (e.key.mod & SDL_KMOD_ALT)))
 				SDL_SetWindowFullscreen(window, !(SDL_GetWindowFlags(window) & SDL_WINDOW_FULLSCREEN));
 			if (!buttons6uses(e.key.scancode)) switch (e.key.scancode) {
@@ -628,7 +637,7 @@ static void events() {
 		else if (e.type == SDL_EVENT_GAMEPAD_BUTTON_DOWN && (e.gbutton.button == SDL_GAMEPAD_BUTTON_LEFT_STICK || e.gbutton.button == SDL_GAMEPAD_BUTTON_RIGHT_STICK)) {
 			SDL_Gamepad *g = SDL_GetGamepadFromID(e.gbutton.which); if (g && SDL_GetGamepadButton(g, SDL_GAMEPAD_BUTTON_LEFT_STICK) && SDL_GetGamepadButton(g, SDL_GAMEPAD_BUTTON_RIGHT_STICK)) cap_video();
 		}
-		else if (e.type == SDL_EVENT_WINDOW_FOCUS_LOST) focused = false;
+		else if (e.type == SDL_EVENT_WINDOW_FOCUS_LOST) { focused = false; if (waiting() >= 0) toFront(); }
 		else if (e.type == SDL_EVENT_WINDOW_FOCUS_GAINED) focused = true;
 		else if (e.type == SDL_EVENT_GAMEPAD_ADDED) { if (SDL_Gamepad *g = SDL_OpenGamepad(e.gdevice.which)) pads.push_back(g); }
 		else if (e.type == SDL_EVENT_GAMEPAD_REMOVED) {
@@ -1151,8 +1160,9 @@ static void present(bool wide, const std::string &windowShot) {
 			if (!words.empty()) { layer.resize((size_t)ww * wh); onto = &layer; ontoW = ww; ontoH = wh; for (auto &w : words) ::text(w.t, w.x, w.y, w.s); onto = nullptr; }
 			if (over) layInto(layer, ww, wh, *over, ow, oh);
 		}
+		shade6keep(!windowShot.empty());
 		shade6show(readPicture().data(), lastW, lastH, at, true, layer.empty() ? nullptr : &layer, ww, wh);
-		if (!windowShot.empty()) { std::vector<uint32_t> out; const bool ok = shade6under(readPicture().data(), lastW, lastH, (int)at.w, (int)at.h, out); if (ok) savePng(windowShot, out, (int)at.w, (int)at.h); }
+		if (!windowShot.empty()) { std::vector<uint32_t> out; int w, h; if (shade6last(out, w, h)) savePng(windowShot, out, w, h); }
 		if (const std::string p = shade6problem(); !p.empty()) tell("NO SHADER");
 		return;
 	}
@@ -1417,7 +1427,9 @@ int main(int argc, char **argv) {
 	SDL_GL_SetAttribute(SDL_GL_CONTEXT_MAJOR_VERSION, 3); SDL_GL_SetAttribute(SDL_GL_CONTEXT_MINOR_VERSION, 2);
 	SDL_GL_SetAttribute(SDL_GL_CONTEXT_FLAGS, SDL_GL_CONTEXT_FORWARD_COMPATIBLE_FLAG);
 #endif
-	window = SDL_CreateWindow("Metal Slug 6 (recomp)", wide && !ten ? 1281 : 1280, ten ? 800 : wide ? 720 : 960,
+	int firstW = wide && !ten ? 1281 : 1280, firstH = ten ? 800 : wide ? 720 : 960;
+	if (!hidden) slug_winsize_start(), slug_winsize_read(&firstW, &firstH);
+	window = SDL_CreateWindow("Metal Slug 6 (recomp)", firstW, firstH,
 			SDL_WINDOW_OPENGL | SDL_WINDOW_RESIZABLE | FINE | (hidden ? SDL_WINDOW_HIDDEN : 0) | (fullscreen && !hidden ? SDL_WINDOW_FULLSCREEN : 0));
 	if (!window || !SDL_GL_CreateContext(window)) fail(std::string("Window/OpenGL: ") + SDL_GetError());
 	SDL_GL_SetSwapInterval(0); mayWait = vsync && !hidden;
@@ -1514,7 +1526,7 @@ int main(int argc, char **argv) {
 		if (resumeAt) {
 			const Uint64 t = SDL_GetTicks(); if (quit || t >= resumeAt) resumeAt = 0; else { say = "RESUMING IN " + std::to_string((resumeAt - t + 999) / 1000); sayUntil = t + 100; present(wide, std::string()); SDL_Delay(10); frameNo--; continue; }
 		}
-		const bool away = !focused && !hidden;
+		const bool away = !focused && !hidden && waiting() < 0;	// (loading goes on without the focus)
 		if (stream) { static float was = 1; const float now = driving || runs::skipping() || (away && set6(S_MUTE)) || (tool(S_FAST) && !hidden && (toolsHeld & 8)) ? 0 : (10 - set6(S_VOLUME)) / 10.f; if (now != was) SDL_SetAudioStreamGain(stream, was = now); }
 		if ((paused && !steps) || away) rumbleStop();
 		if ((paused && !steps) || ((set6(S_PAUSE) == 0) && away)) {	// (stops between two pictures; the clock goes on where it was: see "stalled")

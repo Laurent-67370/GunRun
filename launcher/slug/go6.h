@@ -10,7 +10,7 @@ inline std::vector<recomp::FeatureInfo> Settings(const std::vector<recomp::Featu
     const unsigned flags = recomp::kFeatureLauncher;
     std::vector<recomp::FeatureInfo> all;
     for (const char *name : {"shape", "area", "picture", "difficulty", "lives", "volume", "continues", "play_time",
-             "coins", "blood", "demo_sound", "game_language", "boot", "integer_scale", "pause_unfocused", "autosave",
+             "coins", "blood", "demo_sound", "game_language", "boot", "integer_scale", "pause_unfocused", "autosave", "esc_quits",
              "mute_unfocused", "rapid_fire", "hdr", "shader", "vsync", "late_reading", "early_frame", "input_lag"})
         for (const recomp::FeatureInfo &setting : others)
             if (setting.name == name) all.push_back(setting);
@@ -117,6 +117,9 @@ inline int Run(const std::string &id, const fs::path &engine, const fs::path &ro
             if (!ini.has(pad, "b3")) ini.set(pad, "b3", "b");
         ini.set("features", "fullscreen", full ? "1" : "0");
         ini.save();
+        // The window's last size (shared/slug_winsize.h)
+        SetEnvironmentVariableW(L"SLUG_WINDOW", (fs::absolute(folder) / "window.txt").c_str());
+        SetEnvironmentVariableA("SLUG_WINDOW_SHAPE", std::to_string(choice(ini, "shape")).c_str());
         const bool was_full_width = full_width(ini);
         const fs::path saves = folder / "saves" / (was_full_width ? "full" : "original");
         fs::create_directories(saves, error);

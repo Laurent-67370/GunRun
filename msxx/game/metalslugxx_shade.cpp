@@ -94,8 +94,12 @@ void Follow(bool again) {
 }
 }  // namespace
 
-// The rule of all the games: a border only with 4:3 and Picture size on Normal (Stretch to fill leaves it nothing), otherwise plain black (the game's own: msxx_black_border)
-bool BorderOff() { return msxx_shape() != 2 || rex::cvar::GetFlagByName("present_integer_lines") != "0"; }
+// The rule of all the games: a border only with 4:3, or where a wide picture leaves over a fiftieth of the window free at each side, and Picture size on Normal (Stretch to fill leaves it nothing), otherwise plain black (the game's own: msxx_black_border)
+bool BorderOff() {
+  rex::ui::PicturePlace at;
+  return rex::cvar::GetFlagByName("present_integer_lines") != "0" ||
+         (msxx_shape() != 2 && !(rex::ui::ShownPlace(at) && int(at.x) * 50 > int(at.window_width)));
+}
 
 void BorderNow() {  // (also while our menu holds the game: the row's words)
   if (g_border.off == BorderOff()) return;
@@ -140,20 +144,21 @@ void ShadeStep() {
   // The border: two layers, for the game's scene (at 4:3 its sides are the game's own border) and for the rest, which is as wide as
   // the picture in every shape
   static rex::ui::PicturePlace was{};
-  static int version = -1;
+  static int version = -1, shape = -1;
   rex::ui::PicturePlace at;
-  if (!rex::ui::ShownPlace(at) || (at == was && version == g_border.version)) return;
+  if (!rex::ui::ShownPlace(at) || (at == was && version == g_border.version && shape == msxx_shape())) return;
   const bool none = !g_border.Value() && (version < 0 || !was.width);
   was = at;
   version = g_border.version;
+  shape = msxx_shape();
   if (none) return;
   const auto layer = [&](float x, float w) {
     g_border.Frame(x, float(at.y), w, float(at.height), at.window_width, at.window_height, false);
     return g_border.pixels;
   };
-  std::vector<uint32_t> scene = g_border.own ? layer(at.x + at.width / 8.0f, at.width * 0.75f) : std::vector<uint32_t>();
+  std::vector<uint32_t> scene = shape == 2 ? layer(at.x + at.width / 8.0f, at.width * 0.75f) : std::vector<uint32_t>();
   std::vector<uint32_t> other = layer(float(at.x), float(at.width));
-  if (!g_border.own) scene = other;
+  if (shape != 2) scene = other;
   REXLOG_INFO("border: {} in {}x{}, the picture {}x{} at {},{}", scene.empty() ? "none" : "drawn", at.window_width, at.window_height, at.width, at.height, at.x, at.y);
   rex::ui::SetWindowLayers(std::move(scene), std::move(other), at.window_width, at.window_height);
 }

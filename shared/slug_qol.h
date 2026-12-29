@@ -11,6 +11,9 @@
         "Saves by itself at the start of each mission. It never touches your own saves. Load it from the launcher's "  \
         "Saves page.",                                                                                                 \
         "On", "Off")                                                                                                   \
+    X(esc_quits, "System", "Esc closes the game",                                                                      \
+        "Esc closes the game right away instead of opening the menu, like in MAME. F1 still opens the menu.", "Off",   \
+        "On")                                                                                                          \
     X(sound_filter, "Audio", "Sound filter",                                                                           \
         "The Neo Geo's sound can be harsh on headphones and good speakers. Soft takes the edge off, and Softer takes " \
         "off more. Off leaves the sound as it is.",                                                                    \
@@ -52,4 +55,10 @@ template <class Ini> bool SlugOldChoices(Ini &ini) {
     return true;
 }
 #endif
+// The same for one start: GunRun --play GAME --esc-quits
+#include <stdlib.h>
+static inline int SlugEscQuits(void) {
+    const char *asked = getenv("RECOMP_ESC_QUITS");
+    return asked && asked[0] == '1';
+}
 #define SLUG_AUTOSAVE_SLOT 100 /* The player's are 1 to 99, and 0 keeps the place over a restart */

@@ -14,6 +14,8 @@ bool shade6on();	// it draws the window, not the player
 void shade6show(const uint32_t *pixels, int width, int height, const SDL_FRect &where, bool shaded, const std::vector<uint32_t> *layer, int windowW, int windowH);
 const std::vector<uint32_t> *shade6border(const SDL_FRect &where, int windowW, int windowH, bool &changed);	// null: none
 void shade6behind(const uint32_t *under, int width, int height, const uint32_t *game, int gameW, int gameH, const SDL_FRect &where);	// HDR: what the menu is drawn over
+void shade6keep(bool on);
+bool shade6last(std::vector<uint32_t> &out, int &w, int &h);
 bool shade6under(const uint32_t *pixels, int width, int height, int outW, int outH, std::vector<uint32_t> &out);
 std::string shade6problem();	// once, to be said
 // the menu's (menu6.cpp)
@@ -26,4 +28,3 @@ void shade6reset();
 void shade6draw(const recomp::Menu &menu, uint32_t *pixels, int width, int height);
 std::vector<std::string> shade6names();
 std::string shade6words();
-bool shade6borderfits();	// 4:3 and Picture size on Normal
