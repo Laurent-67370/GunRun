@@ -269,7 +269,7 @@ in XX's Game settings, under Game file.
 | Save states | Working in 1 to 6. XX has its own save |
 | Windows 10 and 11 | Tested the most |
 | Linux, x86-64 | New, with much less testing than Windows |
-| Mac | In work |
+| Mac | Planned, no date yet |
 | Online play | Planned for 1.1, see the [Roadmap](#roadmap) |
 
 Please report anything that looks or plays wrong in [Issues](../../issues). Say which game and mission it was, and add the
@@ -475,35 +475,40 @@ The game never sees that picture. Its logic, timing and difficulty stay as they 
 
 ## Roadmap
 
-**Coming soon**
+**Next updates**
 
-- **Mac version**, for Apple silicon first, then Intel
+- **A speedrun timer** ([requested here](../../issues/5)) that starts and stops with the game. We're working on this one now.
+- **A boss health bar**, which is off unless you turn it on.
+- **Boss Rush**
+- **Pictures of the starting places** in Pick a mission, so you see where you'll begin.
 
 **Planned for 1.1**
 
+- **One shared engine for 1 to 5 and X:** you won't see it, but new features and fixes reach all of them at once. The next
+  two build on it.
 - **Online play** with rollback netcode
 - **Close to arcade-perfect, 1 to 5 and X:** with every setting on arcade original, we'll compare the games side by side with
   the [Neo Geo core for MiSTer](https://github.com/MiSTer-devel/NeoGeo_MiSTer) and work through the differences we find.
-- **Boss Rush** and a **boss health bar**, which is off unless you turn it on.
-- **Pictures of the starting places** in Pick a mission, so you see where you'll begin.
-- **One shared engine for 1 to 5 and X:** you won't see it, but new features and fixes reach all of them at once.
 
-**Later**
+**Planned, no date yet**
 
+- **Mac version**, for Apple silicon first, then Intel
 - **Linux on ARM and Android**
 - **90 and 120fps**, once 60fps is no longer experimental.
 - **A low-latency option for 60fps:** we'll explore predicting the extra frames instead of waiting for the game's next
   one. That would cut the added delay, but a guessed frame can be slightly off when something turns or stops.
 - **Less slowdown through optimized game code:** we'll look into rewriting the slow parts of the games, as another way to
   get rid of the slowdown. Only if you can still switch back to the original speed.
-- **Content from the home versions** that the arcade games don't have, such as Combat School. You'd need your own copy of
-  those versions too.
+
+**Ideas, no promises**
+
 - **Character select across all the games** ([requested here](../../issues/1)): play as characters from the other games.
   The hard part is the missing artwork, such as vehicles, weapons and being turned into a mummy or a zombie.
 - **4-player mode:** the original games are built for two, so this one needs a lot of work inside each game.
+- **Content from the home versions** that the arcade games don't have, such as Combat School. You'd need your own copy of
+  those versions too.
 - **Metal Slug 7,** the Nintendo DS game that XX is based on. You'd need your own copy.
-- **A speedrun timer** ([requested here](../../issues/5)) that starts and stops with the game.
-- **Custom levels** for the Neo Geo games, maybe further down the road.
+- **Custom levels** for the Neo Geo games.
 
 Missing something? Suggest it in [Issues](../../issues).
 
