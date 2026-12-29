@@ -511,6 +511,8 @@ The game never sees that picture. Its logic, timing and difficulty stay as they 
 - **4-player mode:** the original games are built for two, so this one needs a lot of work inside each game.
 - **Content from the home versions** that the arcade games don't have, such as Combat School. You'd need your own copy of
   those versions too.
+- **Cut content:** some games, such as Metal Slug 5, are said to have unused parts left in their files. We'd like to see
+  what's there and whether any of it can be brought back.
 - **Metal Slug 7,** the Nintendo DS game that XX is based on. You'd need your own copy.
 - **Custom levels** for the Neo Geo games.
 
