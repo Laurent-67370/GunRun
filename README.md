@@ -494,6 +494,8 @@ The game never sees that picture. Its logic, timing and difficulty stay as they 
 
 - **Mac version**, for Apple silicon first, then Intel
 - **Linux on ARM and Android**
+- **CRT output:** for real CRT screens, at the games' own resolution and refresh rate, the way Switchres does it in
+  GroovyMAME.
 - **90 and 120fps**, once 60fps is no longer experimental.
 - **A low-latency option for 60fps:** we'll explore predicting the extra frames instead of waiting for the game's next
   one. That would cut the added delay, but a guessed frame can be slightly off when something turns or stops.
