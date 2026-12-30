@@ -35,12 +35,26 @@ with tempfile.TemporaryDirectory() as t:
     zips=[make(t/f'{i}.zip',f,old if i=='mslug' else lambda n:n) for i,f in sets.items()]
     out=java('import',t/'g',*zips);n=sum(map(len,sets.values()))
     check(f'kept {n} unknown {len(sets)}' in out,'every file is known by its checksum, whatever its name; others are left out')
-    check(all(f'missing {i} 0\n' in out for i in sets),'and then nothing is missing')
+    check(all(f'missing {i} 0' in out for i in sets),'and then nothing is missing')
     check(all((t/'g'/('bios' if i=='neogeo' else i+'/files')/k).is_file() for i,f in sets.items() for k in f),'each lies where the game opens it')
     check(not(t/'g/import.part').exists(),'nothing is left behind')
+    for how in(zipfile.ZIP_STORED,zipfile.ZIP_DEFLATED): # (the content damaged, the checksum in the zip still the real one)
+        z=t/f'hurt{how}.zip'
+        with zipfile.ZipFile(z,'w',how) as f:
+            for k,c in sets['mslugx'].items():f.writestr(k,forged(k*20,int(c,16)))
+        with zipfile.ZipFile(z) as f:at=f.getinfo('250-c3.bin').header_offset+30+len('250-c3.bin')+3
+        b=bytearray(z.read_bytes());b[at]^=0x55;z.write_bytes(b);n=len(sets['mslugx'])-1;d=t/f'h{how}';f=d/'mslugx/files/250-c3.bin'
+        out=java('import',d,z);w=' (compressed)' if how else ''
+        check(f'kept {n} unknown 0 damaged [250-c3.bin]' in out and 'missing mslugx 0 damaged [250-c3.bin]' in out,'a damaged picture file is named and kept, with the others'+w)
+        check(f.stat().st_size==len(forged('250-c3.bin'*20,0)),'at the size the game expects'+w)
+        out=java('import',d,zips[list(sets).index('mslugx')]);check('missing mslugx 0 damaged []' in out and zlib.crc32(f.read_bytes())==int(sets['mslugx']['250-c3.bin'],16),'an undamaged copy takes its place'+w)
+        out=java('import',d,z);check('missing mslugx 0 damaged []' in out and zlib.crc32(f.read_bytes())==int(sets['mslugx']['250-c3.bin'],16),'and is not replaced by the damaged one again'+w)
+        b=bytearray(z.read_bytes());
+        with zipfile.ZipFile(z) as q:b[q.getinfo('250-p1.bin').header_offset+30+len('250-p1.bin')+3]^=0x55
+        z.write_bytes(b);check('missing mslugx 1 ' in java('import',t/f'p{how}',z),'a damaged program is not kept'+w)
     d=t/'old/mslug/files';d.mkdir(parents=True)
     for k in sets['neogeo']:(d/k).write_bytes(b'x')
     check('missing neogeo 0' in java('import',t/'old'),"version 0.6's neogeo files are taken over")
-    (t/'not.zip').write_bytes(b'hello');check('kept 0 unknown 0' in java('import',t/'n',t/'not.zip'),'a file that is no zip does no harm')
+    (t/'not.zip').write_bytes(b'hello');check('kept 0 unknown 0 damaged [] notzip 1' in java('import',t/'n',t/'not.zip'),'a file that is no zip does no harm')
     if sys.argv[1:]:print(java('import',t/'real',*map(str,(Path(x).resolve() for x in sys.argv[1:]))))
 print('Android games test:','FAIL' if bad else 'PASS');sys.exit(bool(bad))

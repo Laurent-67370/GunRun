@@ -86,6 +86,17 @@ final class Games {
     static List<String> missingBios(File games) { List<String> out = new ArrayList<>(); missing(bios(games), BIOS, out); return out; }
     static List<String> missing(File games, Game g) { List<String> out = new ArrayList<>(); missing(roms(games, g), g.files, out); return out; }
 
+    // Pictures and sounds: 250-c3.bin, 241-v1.v1 ...
+    static boolean playsDamaged(File f) { return f.getName().matches("[0-9]{3}-[cv][0-9]+\\..*"); }
+    // Beside a file kept although it is damaged (RomImport)
+    static File damagedMark(File f) { return new File(f.getPath() + ".damaged"); }
+
+    static List<String> damaged(File games, Game g) {
+        List<String> out = new ArrayList<>();
+        for (int i = 0; i < g.files.length; i += 2) if (damagedMark(new File(roms(games, g), g.files[i])).exists()) out.add(g.files[i]);
+        return out;
+    }
+
     // Up to version 0.6 the app had one game, with neogeo.zip's files among its own
     static void moveOldBios(File games) {
         File old = roms(games, ALL[0]);

@@ -104,6 +104,10 @@ public class LauncherActivity extends Activity {
             play.get(i).setText(ready ? "Jouer à " + g.title : g.title + " (" + g.id + ".zip à ajouter)");
             if (m.isEmpty() && !ready) play.get(i).setText(g.title + " (neogeo.zip à ajouter)");
             play.get(i).setEnabled(ready && !busy);
+            List<String> hurt = Games.damaged(dir, g);
+            if (!hurt.isEmpty())
+                text.append(g.title).append(" : ").append(String.join(", ", hurt))
+                    .append(" est abîmé. Le jeu démarre, mais des images ou des sons peuvent être faux. Ajoute une copie saine de ").append(g.id).append(".zip pour corriger.\n\n");
             // (all of them missing: the set was not added yet, which the button says; some: a set of another version)
             if (!m.isEmpty() && 2 * m.size() < g.files.length)
                 text.append(g.title).append(", fichiers manquants ou d'une autre version : ").append(String.join(", ", m)).append("\n\n");
@@ -162,7 +166,10 @@ public class LauncherActivity extends Activity {
                 for (Uri u : uris)
                     try (InputStream in = getContentResolver().openInputStream(u)) { r.zip(in, gamesFolder(this)); }
                 note = r.kept > 0 ? r.kept + " fichiers reconnus et copiés."
-                    : r.unknown > 0 ? "Aucun fichier reconnu : ces jeux sont d'une autre version que celle que GunRun connaît." : "Ce ne sont pas des fichiers .zip.";
+                    : r.unknown > 0 ? "Aucun fichier reconnu : ces jeux sont d'une autre version que celle que GunRun connaît."
+                    : r.damaged.isEmpty() ? "Ce ne sont pas des fichiers .zip." : "Aucun fichier sain à copier.";
+                if (!r.damaged.isEmpty())
+                    note += "\nAbîmés dans le zip : " + String.join(", ", r.damaged) + ".";
             } catch (Exception e) {
                 note = "La copie a échoué : " + e;
             }

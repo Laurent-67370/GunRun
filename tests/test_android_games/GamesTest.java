@@ -18,8 +18,8 @@ public class GamesTest {
         Games.moveOldBios(games);
         RomImport r = new RomImport();
         for (int i = 2; i < a.length; i++) try (FileInputStream in = new FileInputStream(a[i])) { r.zip(in, games); }
-        System.out.println("kept " + r.kept + " unknown " + r.unknown);
+        System.out.println("kept " + r.kept + " unknown " + r.unknown + " damaged " + r.damaged + " notzip " + r.notZip);
         System.out.println("missing neogeo " + Games.missingBios(games).size());
-        for (Games.Game g : Games.ALL) System.out.println("missing " + g.id + " " + Games.missing(games, g).size());
+        for (Games.Game g : Games.ALL) System.out.println("missing " + g.id + " " + Games.missing(games, g).size() + " damaged " + Games.damaged(games, g));
     }
 }
