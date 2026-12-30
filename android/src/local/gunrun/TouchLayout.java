@@ -8,13 +8,13 @@ import java.util.Locale;
 
 final class TouchLayout {
     static final String[] LABELS = {"A", "B", "C", "D", "COIN", "START", "MENU"};
-    // The default, sized for a thumb: A shoot, B jump, C grenade, D at the bottom right, Coin and Start at the top middle, the menu
-    // at the top right. Each: where it is measured from (0 the right edge, 1 the middle), the distance from there and from the
-    // bottom (positive) or top (negative) edge, and the radius, all in short sides, so the buttons keep their places and
-    // distances on any screen (fit)
+    // The default. On a 20:9 phone the 16:9 picture leaves a black strip at each side, 0.218 of the short side wide: all the buttons lie
+    // in those two. At the right, from the bottom: B jump, A shoot, C grenade, then D, which these games do not use, and the menu. At the
+    // left, under the wheel: Coin and Start, small, for the beginning only. Each: the edge it is measured from (0 right, 1 left), the
+    // distance from it, the distance from the bottom (positive) or top (negative) edge, and the radius, all in short sides (fit)
     private static final float[][] DEFAULT = {
-        {0, 0.15f, 0.20f, 0.120f}, {0, 0.42f, 0.14f, 0.115f}, {0, 0.24f, 0.45f, 0.105f}, {0, 0.50f, 0.40f, 0.090f},
-        {1, 0.25f, -0.09f, 0.065f}, {1, -0.25f, -0.09f, 0.065f}, {0, 0.08f, -0.09f, 0.060f},
+        {0, 0.11f, 0.360f, 0.105f}, {0, 0.11f, 0.125f, 0.105f}, {0, 0.11f, 0.595f, 0.105f}, {0, 0.11f, -0.225f, 0.055f},
+        {1, 0.11f, -0.210f, 0.060f}, {1, 0.11f, -0.350f, 0.060f}, {0, 0.11f, -0.080f, 0.055f},
     };
     boolean fresh;            // the default, not yet placed on a screen
     static final float MIN_R = 0.04f, MAX_R = 0.25f;
@@ -35,7 +35,7 @@ final class TouchLayout {
         float u = Math.min(w, h);
         for (int i = 0; i < LABELS.length; i++) {
             float[] d = DEFAULT[i];
-            float px = d[0] == 0 ? w - d[1] * u : w / 2f - d[1] * u, py = d[2] > 0 ? h - d[2] * u : -d[2] * u;
+            float px = d[0] == 0 ? w - d[1] * u : d[1] * u, py = d[2] > 0 ? h - d[2] * u : -d[2] * u;
             x[i] = px / w; y[i] = py / h; r[i] = d[3];
         }
         fresh = false;

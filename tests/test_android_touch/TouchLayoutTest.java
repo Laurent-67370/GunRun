@@ -6,7 +6,13 @@ public class TouchLayoutTest {
     static void check(boolean ok, String what) { if (!ok) failed++; System.out.println((ok ? "ok   " : "FAIL ") + what); }
 
     public static void main(String[] args) {
-        int[][] screens = {{2400, 1080}, {1920, 1080}, {2560, 1600}, {1600, 720}};
+        if (args.length == 2) { // (the default places on a screen, for a picture of them)
+            TouchLayout t = new TouchLayout();
+            t.fit(Integer.parseInt(args[0]), Integer.parseInt(args[1]));
+            for (int i = 0; i < TouchLayout.LABELS.length; i++) System.out.println(TouchLayout.LABELS[i] + " " + t.x[i] + " " + t.y[i] + " " + t.r[i]);
+            return;
+        }
+        int[][] screens = {{2400, 1080}, {3200, 1440}, {1920, 1080}, {2560, 1600}, {1600, 720}};
         for (int[] s : screens) {
             int w = s[0], h = s[1]; float u = Math.min(w, h);
             TouchLayout t = new TouchLayout();
@@ -20,6 +26,13 @@ public class TouchLayoutTest {
                 clearOfGear &= Math.hypot(x - gx, y - gy) > r + gr;
                 for (int k = i + 1; k < TouchLayout.LABELS.length; k++)
                     apart &= Math.hypot(x - t.x[k] * w, y - t.y[k] * h) >= r + t.r[k] * u;
+            }
+            float side = (w - h * 400 / 224f) / 2; // (what the 16:9 picture leaves at each side)
+            if (w * 9 >= h * 20) {
+                boolean beside = true;
+                for (int i = 0; i < TouchLayout.LABELS.length; i++)
+                    beside &= t.x[i] * w + t.r[i] * u <= side || t.x[i] * w - t.r[i] * u >= w - side;
+                check(beside, "no button covers the 16:9 picture (" + w + "x" + h + ")");
             }
             String on = " (" + w + "x" + h + ")";
             check(inside, "every default button is whole on the screen" + on);
