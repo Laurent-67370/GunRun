@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="add_sets">Ajouter mes fichiers .zip</string>
+    <string name="play">Jouer à %1$s</string>
+    <string name="game_to_add">%1$s (%2$s.zip à ajouter)</string>
+    <string name="bios_missing">neogeo.zip, nécessaire à tous les jeux, manque : %1$s</string>
+    <string name="damaged">%1$s : %2$s est abîmé. Le jeu démarre, mais des images ou des sons peuvent être faux. Ajoute une copie saine de %3$s.zip pour corriger.</string>
+    <string name="missing">%1$s, fichiers manquants ou d’une autre version : %2$s</string>
+    <string name="controls">Commandes : stick à gauche ; A tir, B saut, C grenade ; COIN puis START pour commencer. La roue ⚙ en haut à gauche du jeu règle les boutons.</string>
+    <string name="add_help">Ajoute tes propres fichiers (les jeux MAME ou FinalBurn Neo). Tu peux en choisir plusieurs à la fois. Ils sont copiés dans l’application, une seule fois.</string>
+    <string name="no_start">Le jeu n’a pas pu démarrer : %1$s</string>
+    <string name="copying">Copie en cours…</string>
+    <string name="copied">Fichiers reconnus et copiés : %1$d.</string>
+    <string name="none_known">Aucun fichier reconnu : ces jeux sont d’une autre version que celle que GunRun connaît.</string>
+    <string name="not_zip">Ce ne sont pas des fichiers .zip.</string>
+    <string name="none_good">Aucun fichier sain à copier.</string>
+    <string name="damaged_in_zip">Abîmés dans le zip : %1$s.</string>
+    <string name="copy_failed">La copie a échoué : %1$s</string>
+    <string name="smaller">Taille −</string>
+    <string name="bigger">Taille +</string>
+    <string name="fainter">Opacité −</string>
+    <string name="stronger">Opacité +</string>
+    <string name="vibration_on">Vibration oui</string>
+    <string name="vibration_off">Vibration non</string>
+    <string name="defaults">Défaut</string>
+    <string name="done">Terminé</string>
+    <string name="edit_help">Fais glisser un bouton pour le déplacer, touche-le pour le choisir</string>
+    <string name="chosen">Bouton choisi : %1$s. Opacité : %2$d %%</string>
+    <string name="chosen_none">Aucun bouton choisi : la taille change pour tous. Opacité : %1$d %%</string>
+</resources>

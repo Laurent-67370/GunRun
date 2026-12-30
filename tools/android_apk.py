@@ -29,11 +29,13 @@ def main():
     from PIL import Image
     logo=Image.open(S/'docs/logo.png').convert('RGBA');logo.thumbnail((176,176));icon=Image.new('RGBA',(192,192),(20,18,16,255))
     icon.alpha_composite(logo,((192-logo.width)//2,(192-logo.height)//2));icon.save(WORK/'res/mipmap/icon.png')
-    sources=[*sorted((A/'src').rglob('*.java')),*sorted(java.rglob('*.java'))]
+    shutil.copytree(A/'res',WORK/'res',dirs_exist_ok=True)
+    base=WORK/'base.apk';run(tools/'aapt2','compile','--dir',WORK/'res','-o',WORK/'res.zip')
+    run(tools/'aapt2','link','-I',jar,'--manifest',A/'AndroidManifest.xml','--java',WORK/'gen','--custom-package','local.gunrun',
+        '-o',base,WORK/'res.zip','--min-sdk-version','29','--target-sdk-version','35')
+    sources=[*sorted((WORK/'gen').rglob('*.java')),*sorted((A/'src').rglob('*.java')),*sorted(java.rglob('*.java'))]
     run('javac','-nowarn','-source','11','-target','11','-Xlint:-options','-encoding','UTF-8','-cp',jar,'-d',WORK/'classes',*sources)
     run(tools/'d8','--release','--min-api','29','--lib',jar,'--output',WORK,*sorted((WORK/'classes').rglob('*.class')))
-    run(tools/'aapt2','compile','--dir',WORK/'res','-o',WORK/'res.zip')
-    base=WORK/'base.apk';run(tools/'aapt2','link','-I',jar,'--manifest',A/'AndroidManifest.xml','-o',base,WORK/'res.zip','--min-sdk-version','29','--target-sdk-version','35')
     unsigned=WORK/'unsigned.apk';shutil.copy(base,unsigned)
     with zipfile.ZipFile(unsigned,'a') as z:
         z.write(WORK/'classes.dex','classes.dex')

@@ -12,6 +12,7 @@ import android.graphics.Color;
 import android.net.Uri;
 import android.os.Bundle;
 import android.view.Gravity;
+import android.view.WindowInsets;
 import android.widget.Button;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
@@ -72,7 +73,7 @@ public class LauncherActivity extends Activity {
         status.setPadding(0, 24, 0, 24);
         box.addView(status);
         Button pick = new Button(this);
-        pick.setText("Ajouter mes fichiers .zip");
+        pick.setText(R.string.add_sets);
         pick.setOnClickListener(v -> {
             if (busy) return;
             Intent i = new Intent(Intent.ACTION_OPEN_DOCUMENT);
@@ -86,6 +87,12 @@ public class LauncherActivity extends Activity {
         scroll.setBackgroundColor(Color.rgb(20, 18, 16));
         scroll.setFillViewport(true);
         scroll.addView(box);
+        // (the app draws under Android's bars and the camera: what is to be read and touched stays beside them)
+        scroll.setOnApplyWindowInsetsListener((v, all) -> {
+            android.graphics.Insets i = all.getInsets(WindowInsets.Type.systemBars() | WindowInsets.Type.displayCutout());
+            v.setPadding(i.left, i.top, i.right, i.bottom);
+            return WindowInsets.CONSUMED;
+        });
         setContentView(scroll);
         refresh(null);
     }
@@ -94,26 +101,24 @@ public class LauncherActivity extends Activity {
         File dir = gamesFolder(this);
         StringBuilder text = new StringBuilder(note != null ? note + "\n\n" : "");
         List<String> bios = Games.missingBios(dir);
-        if (!bios.isEmpty()) text.append("neogeo.zip, nécessaire à tous les jeux, manque : ").append(String.join(", ", bios)).append("\n\n");
+        if (!bios.isEmpty()) text.append(getString(R.string.bios_missing, String.join(", ", bios))).append("\n\n");
         boolean any = false;
         for (int i = 0; i < games.size(); i++) {
             Games.Game g = games.get(i);
             List<String> m = Games.missing(dir, g);
             boolean ready = m.isEmpty() && bios.isEmpty();
             any |= ready;
-            play.get(i).setText(ready ? "Jouer à " + g.title : g.title + " (" + g.id + ".zip à ajouter)");
-            if (m.isEmpty() && !ready) play.get(i).setText(g.title + " (neogeo.zip à ajouter)");
+            play.get(i).setText(ready ? getString(R.string.play, g.title)
+                : getString(R.string.game_to_add, g.title, m.isEmpty() ? "neogeo" : g.id));
             play.get(i).setEnabled(ready && !busy);
             List<String> hurt = Games.damaged(dir, g);
             if (!hurt.isEmpty())
-                text.append(g.title).append(" : ").append(String.join(", ", hurt))
-                    .append(" est abîmé. Le jeu démarre, mais des images ou des sons peuvent être faux. Ajoute une copie saine de ").append(g.id).append(".zip pour corriger.\n\n");
+                text.append(getString(R.string.damaged, g.title, String.join(", ", hurt), g.id)).append("\n\n");
             // (all of them missing: the set was not added yet, which the button says; some: a set of another version)
             if (!m.isEmpty() && 2 * m.size() < g.files.length)
-                text.append(g.title).append(", fichiers manquants ou d'une autre version : ").append(String.join(", ", m)).append("\n\n");
+                text.append(getString(R.string.missing, g.title, String.join(", ", m))).append("\n\n");
         }
-        if (any) text.append("Commandes : stick à gauche ; A tir, B saut, C grenade ; COIN puis START pour commencer. La roue ⚙ en haut à gauche du jeu règle les boutons.");
-        else text.append("Ajoute tes propres fichiers (les jeux MAME ou FinalBurn Neo). Tu peux en choisir plusieurs à la fois. Ils sont copiés dans l'application, une seule fois.");
+        text.append(getString(any ? R.string.controls : R.string.add_help));
         status.setText(text);
     }
 
@@ -131,7 +136,7 @@ public class LauncherActivity extends Activity {
                 if (pid != 0) { android.os.Process.killProcess(pid); Thread.sleep(200); }
                 Files.write(chosenFile(this).toPath(), g.id.getBytes(StandardCharsets.UTF_8));
             } catch (Exception e) {
-                error = "Le jeu n'a pas pu démarrer : " + e;
+                error = getString(R.string.no_start, e);
             }
             final String note = error;
             runOnUiThread(() -> {
@@ -158,20 +163,19 @@ public class LauncherActivity extends Activity {
             for (int i = 0; i < data.getClipData().getItemCount(); i++) uris.add(data.getClipData().getItemAt(i).getUri());
         else if (data.getData() != null) uris.add(data.getData());
         busy = true;
-        refresh("Copie en cours…");
+        refresh(getString(R.string.copying));
         new Thread(() -> {
             RomImport r = new RomImport();
             String note;
             try {
                 for (Uri u : uris)
                     try (InputStream in = getContentResolver().openInputStream(u)) { r.zip(in, gamesFolder(this)); }
-                note = r.kept > 0 ? r.kept + " fichiers reconnus et copiés."
-                    : r.unknown > 0 ? "Aucun fichier reconnu : ces jeux sont d'une autre version que celle que GunRun connaît."
-                    : r.damaged.isEmpty() ? "Ce ne sont pas des fichiers .zip." : "Aucun fichier sain à copier.";
+                note = r.kept > 0 ? getString(R.string.copied, r.kept)
+                    : getString(r.unknown > 0 ? R.string.none_known : r.damaged.isEmpty() ? R.string.not_zip : R.string.none_good);
                 if (!r.damaged.isEmpty())
-                    note += "\nAbîmés dans le zip : " + String.join(", ", r.damaged) + ".";
+                    note += "\n" + getString(R.string.damaged_in_zip, String.join(", ", r.damaged));
             } catch (Exception e) {
-                note = "La copie a échoué : " + e;
+                note = getString(R.string.copy_failed, e);
             }
             final String shown = note;
             runOnUiThread(() -> { busy = false; refresh(shown); });

@@ -24,7 +24,8 @@ public class TouchPad extends View {
     private static final int[] KEYS = {KeyEvent.KEYCODE_Z, KeyEvent.KEYCODE_X, KeyEvent.KEYCODE_C, KeyEvent.KEYCODE_V,
         KeyEvent.KEYCODE_3, KeyEvent.KEYCODE_1, KeyEvent.KEYCODE_F1};
     private static final int[] DIRS = {KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_DOWN, KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT};
-    private static final String[] TOOLS = {"Taille −", "Taille +", "Opacité −", "Opacité +", "Vibration", "Défaut", "Terminé"};
+    private static final int[] TOOLS = {R.string.smaller, R.string.bigger, R.string.fainter, R.string.stronger,
+        R.string.vibration_on, R.string.defaults, R.string.done};
     private final SharedPreferences prefs;
     private TouchLayout layout;
     private final boolean[] down = new boolean[TouchLayout.LABELS.length];
@@ -184,14 +185,16 @@ public class TouchPad extends View {
             tools[t].set(x0, top, x0 + bw * scaleW, top + bh);
             fill.setColor(t == TOOLS.length - 1 ? Color.argb(230, 178, 40, 22) : Color.argb(220, 40, 36, 30));
             c.drawRoundRect(tools[t], bh / 5, bh / 5, fill);
-            String label = t == 4 ? (layout.vibrate ? "Vibration oui" : "Vibration non") : TOOLS[t];
+            String label = getContext().getString(t == 4 && !layout.vibrate ? R.string.vibration_off : TOOLS[t]);
             text.setColor(Color.WHITE);
             c.drawText(label, tools[t].centerX(), tools[t].centerY() + text.getTextSize() / 3, text);
         }
         text.setTextSize(0.035f * u);
         text.setColor(Color.WHITE);
-        String what = chosen >= 0 ? "Bouton choisi : " + TouchLayout.LABELS[chosen] : "Aucun bouton choisi : la taille change pour tous";
-        c.drawText("Fais glisser un bouton pour le déplacer · touche-le pour le choisir", w / 2f, top - 0.09f * u, text);
-        c.drawText(what + String.format(java.util.Locale.ROOT, " · opacité %d %%", Math.round(layout.alpha * 100)), w / 2f, top - 0.035f * u, text);
+        int percent = Math.round(layout.alpha * 100);
+        String what = chosen >= 0 ? getContext().getString(R.string.chosen, TouchLayout.LABELS[chosen], percent)
+            : getContext().getString(R.string.chosen_none, percent);
+        c.drawText(getContext().getString(R.string.edit_help), w / 2f, top - 0.09f * u, text);
+        c.drawText(what, w / 2f, top - 0.035f * u, text);
     }
 }
