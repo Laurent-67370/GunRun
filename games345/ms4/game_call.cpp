@@ -9,6 +9,7 @@
 #include "songs.h"
 
 #include <algorithm>
+#include <cstdlib>
 #include <iterator>
 
 namespace neogecomp {
@@ -265,7 +266,12 @@ namespace {
         return false;
     }
     bool AsksForVehicle(const Board &b, int side) {
-        return Playing(b, side) && (Byte(b, side ? 0x10FD9D : 0x10FD97) & 0x80) != 0;
+        return Playing(b, side) && (Byte(b, side ? 0x10FD9C : 0x10FD96) & 0x80) != 0;
+    }
+    constexpr int kNotHereWord = 59;   // (and 1 for the main loop to say that no Slug comes here)
+    // Carried by the truck, his place is counted from there, not from the level
+    bool Carried(const Board &b, uint32_t soldier) {
+        return std::abs(SWord(b, soldier + 0x28) - SWord(b, 0x10ECBA) - SWord(b, soldier + 0x3C)) > 32;
     }
     void CallVehicle(Board &b, int side) {
         if (Word(b, kVehicle[side]) == 0 && !SlugAbout(b)) {
@@ -280,6 +286,10 @@ namespace {
         }
         b.featureWords[kCalledWord + side] = 0;
         if (Word(b, kVehicle[side]) != 0 || !InStage(b) || SlugAbout(b)) {
+            return false;
+        }
+        if (Carried(b, c.a[6])) { // On the truck a Slug would hang in the air above it, and nobody could board it
+            b.featureWords[kNotHereWord] = 1;
             return false;
         }
         b.featureWords[kDroppingWord] = static_cast<uint32_t>(side + 1);

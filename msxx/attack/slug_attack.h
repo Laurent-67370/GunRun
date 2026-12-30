@@ -4,17 +4,25 @@
 // slug_nc.cpp) and by 3, 4 and 5 (main345.cpp).
 #pragma once
 #ifdef __cplusplus
+#include "slug_timer.h"
 #include <cstdint>
 #include <string>
+#define SLUG_RUN_TITLE "Speedrun"
+#define SLUG_RUN_WORDS                                                                                                 \
+    "Play the whole game against the clock. For one player, from Mission 1. The time starts when you land and stops "  \
+    "with the last hit on the last boss. No saves, rewind, fast forward, cheats or training. This leaves the game "    \
+    "you're in."
 namespace port { class Hud; }
 namespace slugattack {
 
 // ---- the kit's (runngun.cpp) ----
-void Begin(const std::string &folder);          // the board is made anew for a run (`folder`: the table's, without the launcher)
+void Begin(const std::string &folder, bool timed = false); // the board is made anew for a run (`folder`: the table's, without the launcher). timed: a Speedrun
 // A frame of it was played. player1: the system's word (1 playing, 2 at the CONTINUE count, 3 out: also all through the
 // ending of 2 and X); mode: the system's (2 a game, 1 the title and the demos); fast: the 200% processor
 bool Step(int player1, int mode, bool game, uint32_t score, bool fast);
 void Leave();                                   // the player went away (Reset, quitting, a new game): the score so far counts
+void Time(uint64_t frame, const slugtimer::Look &look, double rate); // a frame of a Speedrun was played (nothing in a Score attack)
+void Rules(const std::string &level, const std::string &lives); // of a Speedrun, for its box
 void Soldier(const char *name);                  // the one the select is on
 void Say(const std::string &words);
 std::string Readout();
@@ -23,6 +31,9 @@ std::string Readout();
 // (SLUG_ATTACK_KIND: "area=full shape=16:9 machine=arcade version=turbo")
 void Used(bool rapidFire, bool vulcanFix);      // on now: every frame, or whenever
 bool Asked();                                   // the launcher's --start attack (SLUG_START), and no save to be loaded
+bool Timed();                                   // on, and a Speedrun
+std::string Clock();                            // its time, always on the screen
+uint32_t ClockColor();                          // white while it runs, amber once it stands
 bool On();                                      // from the start to the answer at the end: no tools, cheats or autosave
 bool Playing();                                 // on, and not yet over
 bool Over();                                    // the box is open

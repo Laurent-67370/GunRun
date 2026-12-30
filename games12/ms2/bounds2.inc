@@ -12,6 +12,7 @@ static void ms2_put(uint8_t *p, int a, int v) {
 #define EARLY_ROOM {0xfa540, 0x100000}, {0xd7b60, 0xe0000}, {0xee7e0, 0xf0000}
 #include "early.h"
 #include "../early.inc"
+#include "../aim.h"
 
 // Player shots and the laser live across the whole wide picture, only for Full width. The cartridge drops a shot once
 // its screen x leaves 0..319 (unsigned cmpi #320), and stops the laser at x 16/304. The unsigned compares get a wider
@@ -56,7 +57,8 @@ static uint8_t *ms2_live_rom;
 // `own` is the program as it was. What went into unused space stays (the shots' stub, the copies of the lists). Only
 // the ways to it change, so a list walker that is on its way goes on in the list it is in.
 static void ms2_changes_keep(uint8_t *p, const uint8_t *own, int size) {
-    static const int unused[][2] = {{0x3e0, 0x3ea}, {0xfa540, 0x100000}, {0xd7b60, 0xe0000}, {0xee7e0, 0xf0000}};
+    static const int unused[][2] = {{0x3e0, 0x3ea},
+        {AIM_STUB, AIM_STUB + AIM_SIZE}, {0xfa540, 0x100000}, {0xd7b60, 0xe0000}, {0xee7e0, 0xf0000}};
     ms2_changes = ms2_wide = 0;
     ms2_live_rom = p;
     for (int a = 0; a < size; a++) {
@@ -101,6 +103,8 @@ static void ms2_bounds(uint8_t *p, int width) {
     memcpy(own, p, 0x300000);
     ms2_playpad = pad;
     ms2_shots(p, pad);
+    static const int aim[4] = {0xad42c, 0xad490, 0xad4a4, 0xad4c4};
+    aim_limits(p, aim, 0x76);
     early_lists(p, pad);
     // Both players use these two horizontal limits, including vehicle transitions.
     for (int a = 0x8ed2c; a <= 0x8ed34; a += 8) {

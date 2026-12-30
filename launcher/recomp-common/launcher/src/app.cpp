@@ -20,6 +20,7 @@
 #include <iterator>
 #include <map>
 #include <random>
+#include <set>
 #include <sstream>
 
 #ifdef __APPLE__
@@ -32,6 +33,7 @@
 #include <jni.h>
 #endif
 
+#include "archive.h"
 #include "chime.h"
 #include "video_keys.h"
 #include "folders.h"
@@ -53,6 +55,7 @@
 #include "../../../slug/places.h"
 #include "../../../slug/shortcuts.h"
 #include "../../../../shared/look/recomp-common/slug_display.h"
+#include "../../../../shared/slug_crt.h"
 #include "../../../../shared/slug_either.h"
 #include "../../../../shared/slug_names.h"
 #include "../../../../shared/training/slug_attack_table.h"
@@ -1591,6 +1594,14 @@ int App::port_page(int index) const {
 }
 
 int App::place_of(Page kind) const {
+    if (collection_) {
+        for (int i = 0; i < fixed_pages(); i++) {
+            if (own_page(i) == kind) {
+                return i;
+            }
+        }
+        return 0;
+    }
     const std::vector<int> layout = single_layout();
     for (size_t i = 0; i < layout.size(); i++) {
         if (layout[i] == -1 - static_cast<int>(kind)) {
@@ -2251,6 +2262,12 @@ void App::set_folder_choice(size_t which, int choice, const std::string& path) {
     prefs_.save();
 }
 
+// One file in the log of what was tried (write_rom_log)
+static std::string rom_log_file(const std::string& name, const std::string& where, const launcher::FileCheck& check) {
+    return "  " + name + where + ": " +
+           (check.usable() ? "OK" : check.why.empty() ? check.message : check.why) + "\n" + (check.usable() ? "" : check.log);
+}
+
 void App::use_game_file(size_t which, const std::string& path, bool starting, const launcher::FileCheck* checked) {
     Slot& one = *slots_[which];
     if (one.checking) {
@@ -2285,6 +2302,13 @@ void App::use_game_file(size_t which, const std::string& path, bool starting, co
     }
     if (!one.about->check_on_thread && !starting) {
         one.file = one.about->check(path);
+        if (collection_ && collection_->file_log) {
+            const std::filesystem::path file = std::filesystem::u8path(path);
+            write_rom_log(rom_log_head({folder_of(path)}) + one.name + "\n" + rom_log_file(file.filename().u8string(), "", one.file));
+            if (!one.file.usable() && !one.file.why.empty()) {
+                one.file.message += " " + TrFormat("Details are in {}.", {collection_->file_log});
+            }
+        }
         if (rom_cache_.put(rom_cache_key(one), path, one.file)) {
             rom_cache_dirty_ = true;
             rom_cache_save_at_ = SDL_GetTicks();
@@ -2305,6 +2329,13 @@ void App::use_game_file(size_t which, const std::string& path, bool starting, co
             start_checks_--;
         }
         FileCheck result = one.about->check(path);
+        if (!starting && collection_ && collection_->file_log) {
+            const std::filesystem::path file = std::filesystem::u8path(path);
+            write_rom_log(rom_log_head({folder_of(path)}) + one.name + "\n" + rom_log_file(file.filename().u8string(), "", result));
+            if (!result.usable() && !result.why.empty()) {
+                result.message += " " + TrFormat("Details are in {}.", {collection_->file_log});
+            }
+        }
         if (starting) {
             {
                 std::lock_guard<std::mutex> lock(start_gate_);
@@ -2373,6 +2404,192 @@ void App::adopt_file(size_t which, const std::string& path, const launcher::File
     prefs_.save();
 }
 
+// The log of the last search or chosen file (Collection::file_log), for a player to send: what was tried for which game,
+// and each file that is missing or wrong. The player's own folder is written as ~.
+std::string App::rom_log_head(const std::vector<std::filesystem::path>& folders) const {
+    std::string text = std::string(LAUNCHER_GAME_NAME) + " " + LAUNCHER_VERSION + "\n\n";
+    for (size_t i = 0; i < folders.size(); i++) {
+        text += "Folder " + std::to_string(i + 1) + ": " + folders[i].u8string() + "\n";
+    }
+    return text + "\n";
+}
+
+void App::write_rom_log(std::string text) {
+    if (!collection_ || !collection_->file_log) {
+        return;
+    }
+    for (const char* name : {"USERPROFILE", "HOME"}) {
+        const char* value = SDL_getenv(name);
+        std::string home = value ? value : "";
+        while (!home.empty() && (home.back() == '/' || home.back() == '\\')) {
+            home.pop_back();
+        }
+        if (home.size() < 4) {
+            continue;
+        }
+        // (either slash, and on Windows any case)
+        const auto plain = [](char letter) {
+#ifdef _WIN32
+            return letter == '\\' ? '/' : static_cast<char>(std::tolower(static_cast<unsigned char>(letter)));
+#else
+            return letter;
+#endif
+        };
+        const auto same = [&](char a, char b) { return plain(a) == plain(b); };
+        for (auto at = text.begin(); (at = std::search(at, text.end(), home.begin(), home.end(), same)) != text.end();) {
+            const size_t place = static_cast<size_t>(at - text.begin()), after = place + home.size();
+            const bool whole = after == text.size() || std::strchr("/\\\n", text[after]);
+            if (whole) {
+                text.replace(place, home.size(), "~");
+            }
+            at = text.begin() + static_cast<std::ptrdiff_t>(place + 1);
+        }
+    }
+    std::lock_guard<std::mutex> lock(rom_log_mutex_);
+    std::ofstream(folder_ / collection_->file_log, std::ios::binary | std::ios::trunc) << text;
+}
+
+// What a search tried for one game after another
+struct App::RomSearch {
+    std::vector<std::filesystem::path> folders;
+    std::vector<RomNote> notes;
+    std::string log;
+    std::set<std::filesystem::path> logged;  // (the game's now)
+    std::string why;                         // (the first file of the game's now that is there and can't be used)
+    size_t start = 0;                        // (where the game's now begins in the log)
+    bool any = false;                        // a file of some game was there
+    bool one_file = false;                   // a file was given, not a folder
+
+    void begin(const std::string& name) {
+        logged.clear();
+        why.clear();
+        start = log.size();
+        log += name + "\n";
+    }
+    void tried(const std::filesystem::path& file, const launcher::FileCheck& check) {
+        if ((!check.usable() && check.why.empty()) || !logged.insert(file).second) {
+            return;
+        }
+        any = true;
+        if (why.empty() && !check.usable()) {
+            why = check.why;
+        }
+        if (const auto whole = std::find(folders.begin(), folders.end(), file); whole != folders.end()) {
+            log += "  OK, in folder " + std::to_string(whole - folders.begin() + 1) + "\n";  // (the set was found in it by its name)
+            return;
+        }
+        const auto at = std::find(folders.begin(), folders.end(), file.parent_path());
+        log += rom_log_file(file.filename().u8string(), at == folders.end() ? "" : " (folder " + std::to_string(at - folders.begin() + 1) + ")", check);
+    }
+    void end(size_t which, const launcher::Description& about, bool found) {
+        if (logged.empty()) {
+            if (one_file) {
+                log.resize(start);  // (one file was given: the games it isn't are no news)
+                return;
+            }
+            log += std::string("  ") + (about.file_absent ? about.file_absent : "nothing in this folder") + "\n";
+        }
+        if (!found) {
+            notes.push_back({which, why, !why.empty()});
+        }
+    }
+    // (one file was given, and it is no game's)
+    void nothing() {
+        log += "  not a file of any of the games, or it can't be opened\n";
+    }
+    // The games that had no file: one may be there under another name. Only asked of a folder with few archives in it, so
+    // that a whole collection of ROMs is looked through as fast as before
+    void other_names(const std::vector<std::pair<size_t, const launcher::Description*>>& games, const std::vector<std::string>& ids,
+                     const launcher::Collection& collection) {
+        constexpr size_t kMost = 64;
+        const auto lacks = [](const RomNote& note) { return note.why.empty(); };
+        if (!collection.which_game || std::none_of(notes.begin(), notes.end(), lacks)) {
+            return;
+        }
+        std::vector<std::filesystem::path> archives;
+        for (const std::filesystem::path& folder : folders) {
+            std::error_code error;
+            for (std::filesystem::directory_iterator at(folder, error), end; !error && at != end; at.increment(error)) {
+                std::error_code none;
+                std::string ending = at->path().extension().u8string();
+                std::transform(ending.begin(), ending.end(), ending.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+                if ((ending == ".zip" || ending == ".7z") && at->is_regular_file(none) && at->file_size(none) > (1u << 20)) {
+                    archives.push_back(at->path());
+                    if (archives.size() > kMost) {
+                        return;
+                    }
+                }
+            }
+        }
+        for (const std::filesystem::path& file : archives) {
+            const std::string id = collection.which_game(file);
+            for (RomNote& note : notes) {
+                if (id.empty() || !lacks(note) || ids[note.which] != id) {
+                    continue;
+                }
+                const auto game = std::find_if(games.begin(), games.end(), [&](const auto& one) { return one.first == note.which; });
+                const std::string name = file.filename().u8string();
+                note.why = game->second->candidates ? name + " is this game. Rename it to " + id + file.extension().u8string() : "";
+                note.there = any = true;
+                log += "\n" + name + " is " + id + " under another name\n";
+            }
+        }
+    }
+    // What the player reads. Nothing if the folder had no game's file at all: one line says so already
+    std::vector<RomNote> take(const std::vector<std::pair<size_t, const launcher::Description*>>& games) {
+        if (!any) {
+            return {};
+        }
+        for (RomNote& note : notes) {
+            const auto game = std::find_if(games.begin(), games.end(), [&](const auto& one) { return one.first == note.which; });
+            if (note.why.empty() && game->second->file_absent) {
+                note.why = game->second->file_absent;
+            }
+        }
+        return notes;
+    }
+};
+
+std::string App::rom_words(bool there, int* count) const {
+    std::string words;
+    for (const RomNote& note : rom_notes_) {
+        const Slot& one = *slots_[note.which];
+        std::lock_guard<std::mutex> lock(mutex_);
+        if (!note.why.empty() && (!there || note.there) && !one.checking && !(!one.file_path.empty() && one.file.usable())) {
+            words += (words.empty() ? "" : "\n") + one.name + ": " + note.why;
+            if (count) {
+                ++*count;
+            }
+        }
+    }
+    return words;
+}
+
+std::string App::file_empty_words(size_t which) const {
+    for (const RomNote& note : rom_notes_) {
+        if (note.which == which && note.there) {
+            return note.why;
+        }
+    }
+    return slots_[which]->about->file_empty;
+}
+
+void App::rom_notes_row(float width, bool separator) {
+    const std::string words = finding_ ? std::string() : rom_words();
+    if (words.empty()) {
+        return;
+    }
+    if (separator) {
+        inset_separator(width);
+    }
+    const std::string detail = words + "\n" + TrFormat("Details are in {}.", {collection_->file_log ? collection_->file_log : ""});
+    row(width, "Games that can't be played yet", detail.c_str(), 150.0f, 36.0f, [&] {
+        if (ui::button("Open folder##rom-log", Kind::Secondary, 150.0f) && interactive_) {
+            SDL_OpenURL(file_url(folder_).c_str());
+        }
+    });
+}
+
 // A collection's: the file or folder dropped or chosen, for whichever of the games it is. A folder is looked in
 // for each game's file (its description's candidates), and so are the folders in it (folders.h, FoldersWithin: a
 // player's sets sorted into CPS1, CPS2, CPS2 HACKS...); the folder itself may be one game's. A game's first
@@ -2403,7 +2620,12 @@ void App::find_in(const std::string& path, bool quiet) {
         }
     }
     const std::vector<std::filesystem::path> all = rom_folders();
-    finder_ = std::thread([this, path, games, all] {
+    std::vector<std::string> ids, names;
+    for (const auto& one : slots_) {
+        ids.push_back(one->id);
+        names.push_back(one->name);
+    }
+    finder_ = std::thread([this, path, games, all, ids, names] {
         std::vector<FoundBeside> found;
         std::error_code error;
         std::filesystem::path given = std::filesystem::u8path(path);
@@ -2418,7 +2640,16 @@ void App::find_in(const std::string& path, bool quiet) {
                 }
             }
         }
+        RomSearch search;
+        search.folders = folders;
+        const bool one_file = search.one_file = !std::filesystem::is_directory(given, error);
+        launcher::FileCheck given_check;  // (the one file: what is wrong with it for the game it is most like)
+        std::string given_name;
+        bool given_used = false;
+        const std::string stem = recomp::WithoutArchiveEnding(given.filename().u8string());
         for (const auto& [which, about] : games) {
+            search.begin(names[which]);
+            const size_t found_before = found.size();
             std::vector<std::filesystem::path> tries = {given};
             if (about->candidates && !folders.empty()) {
                 std::vector<std::vector<std::filesystem::path>> each;
@@ -2441,6 +2672,20 @@ void App::find_in(const std::string& path, bool quiet) {
                     continue;
                 }
                 launcher::FileCheck file = about->check(one.u8string());
+                if (one_file && one == given) {
+                    // (a file that isn't this game's at all is no news about this game)
+                    given_used = given_used || file.usable();
+                    const bool named = lower(stem) == ids[which];
+                    if (!file.usable() && (file.matched > given_check.matched || (named && !given_check.matched))) {
+                        given_check = file;
+                        given_name = names[which];
+                    }
+                    if (file.usable() || file.matched || named) {
+                        search.tried(one, file);
+                    }
+                } else if (one != given || !about->candidates || file.usable()) {
+                    search.tried(one, file);
+                }
                 if (file.usable()) {
                     found.push_back({which, one.u8string(), std::move(file)});
                     waits.reset();
@@ -2453,9 +2698,27 @@ void App::find_in(const std::string& path, bool quiet) {
             if (waits) {
                 found.push_back(std::move(*waits));  // (only what it shares with other games is missing: remembered)
             }
+            search.end(which, *about, found.size() > found_before);
         }
+        std::string said;
+        if (one_file && !given_used) {
+            said = given_name.empty() ? TrFormat("{} isn't a game {} can play.", {given.filename().u8string(), LAUNCHER_GAME_NAME})
+                                      : given_name + ": " + given_check.message;
+            if (collection_->file_log) {
+                said += " " + TrFormat("Details are in {}.", {collection_->file_log});
+            }
+        }
+        if (one_file && !search.any) {
+            search.nothing();
+        } else if (!one_file) {
+            search.other_names(games, ids, *collection_);
+        }
+        write_rom_log(rom_log_head(folders) + (one_file ? "File: " + given.filename().u8string() + "\n\n" : "") + search.log);
         {
             std::lock_guard<std::mutex> lock(mutex_);
+            find_said_ = said;
+            new_rom_notes_ = one_file ? std::vector<RomNote>() : search.take(games);
+            new_rom_notes_ready_ = true;
             found_ = found;
             found_ready_ = true;
         }
@@ -2500,14 +2763,23 @@ void App::look_beside() {
         return;
     }
     beside_running_ = true;
-    beside_ = std::thread([this, install, roms, has_roms, games] {
+    std::vector<std::string> ids, names;
+    for (const auto& one : slots_) {
+        ids.push_back(one->id);
+        names.push_back(one->name);
+    }
+    beside_ = std::thread([this, install, roms, has_roms, games, ids, names] {
         std::vector<FoundBeside> found;
         // (the roms folder's folders, read once: as a chosen folder is, find_in)
         const std::vector<std::filesystem::path> roms_folders = has_roms ? recomp::FoldersWithin(roms) : std::vector<std::filesystem::path>();
+        RomSearch search;
+        search.folders = roms_folders;
         for (const auto& [which, about] : games) {
             if (stopping_) {
                 break;
             }
+            search.begin(names[which]);
+            const size_t found_before = found.size();
             std::vector<std::filesystem::path> tries;
             if (about->find_beside) {
                 tries = about->find_beside(install);
@@ -2538,6 +2810,7 @@ void App::look_beside() {
                     continue;
                 }
                 launcher::FileCheck file = about->check(one.u8string());
+                search.tried(one, file);
                 if (file.usable()) {
                     found.push_back({which, one.u8string(), std::move(file)});
                     waits.reset();
@@ -2550,9 +2823,20 @@ void App::look_beside() {
             if (waits) {
                 found.push_back(std::move(*waits));
             }
+            search.end(which, *about, found.size() > found_before);
+        }
+        if (collection_ && !stopping_) {
+            search.other_names(games, ids, *collection_);
+            if (search.any) {  // (an empty roms folder says nothing about the last file the player chose)
+                write_rom_log(rom_log_head(roms_folders) + search.log);
+            }
         }
         {
             std::lock_guard<std::mutex> lock(mutex_);
+            if (search.any) {
+                new_rom_notes_ = search.take(games);
+                new_rom_notes_ready_ = true;
+            }
             beside_found_ = std::move(found);
             beside_ready_ = true;
         }
@@ -3038,8 +3322,7 @@ const Style kStyles[] = {
         "Fills your screen, but you and your shots stop at the arcade's original edges. Most of the slowdown is gone."},
     {"Arcade", 1, 1, "The 4:3 picture from the arcade, with its original limits and speed."},
     {"Modern 60", 0, 0,
-        "The same as Modern, with 60fps on: everything moves more smoothly. It's experimental, so you may see "
-        "glitches."}};
+        "The same as Modern, with 60fps on: everything moves more smoothly."}};
 // fps60: 0 off, 1 on, -1 if the game doesn't have it.
 int custom_of(int fps60) { return fps60 < 0 ? 3 : 4; }
 int style_of(int shape, int area, int speed, int stretch, int fps60) {
@@ -3053,15 +3336,28 @@ int style_of(int shape, int area, int speed, int stretch, int fps60) {
     }
     return custom_of(fps60);
 }
-std::vector<std::string> style_names(int style, int fps60) {
+// Their list, Modern 60 right after Modern. True: another one was picked.
+bool style_list(const char* id, int& style, int fps60, float width) {
+    std::vector<int> order = {0, 1, 2};
+    if (fps60 >= 0) {
+        order.insert(order.begin() + 1, 3);
+    }
     std::vector<std::string> names;
-    for (int i = 0; i < custom_of(fps60); i++) {
-        names.push_back(Tr(kStyles[i].name));
+    int at = static_cast<int>(order.size());  // (Custom: only listed while it is one)
+    for (int i = 0; i < static_cast<int>(order.size()); i++) {
+        names.push_back(Tr(kStyles[order[i]].name));
+        if (order[i] == style) {
+            at = i;
+        }
     }
     if (style == custom_of(fps60)) {
         names.push_back(Tr("Custom"));
     }
-    return names;
+    if (!ui::dropdown(id, names, at, width) || at >= static_cast<int>(order.size())) {
+        return false;
+    }
+    style = order[at];
+    return true;
 }
 }  // namespace
 
@@ -3223,6 +3519,7 @@ void App::frame() {
     int picked_choice = -1;
     std::vector<FoundBeside> found;
     bool found_ready = false;
+    std::string find_said;
     std::vector<FoundBeside> beside;
     bool beside_ready = false;
     {
@@ -3236,6 +3533,11 @@ void App::frame() {
         found.swap(found_);
         found_ready = found_ready_;
         found_ready_ = false;
+        if (new_rom_notes_ready_) {
+            rom_notes_.swap(new_rom_notes_);
+            new_rom_notes_ready_ = false;
+        }
+        find_said.swap(find_said_);
         beside.swap(beside_found_);
         beside_ready = beside_ready_;
         beside_ready_ = false;
@@ -3282,6 +3584,9 @@ void App::frame() {
         }
         if (find_quiet_) {
             // (nothing was asked, so nothing is said)
+        } else if (!find_said.empty()) {
+            find_message_ = find_said;
+            page_ = place_of(Page::Features);  // (a file dropped on another page: it is said there)
         } else if (found.empty()) {
             find_message_ = Tr("No games found in that folder.");
         } else if (waiting) {
@@ -6628,6 +6933,7 @@ void App::rom_cards(float width) {
             focus_roms_ = false;
         }
     });
+    rom_notes_row(width, true);
     if (const launcher::Collection::SharedFile& file = collection_->shared_file; file.name) {
         inset_separator(width);
         // (looked for twice a second at most: this is drawn all the time)
@@ -6732,6 +7038,7 @@ void App::find_card(float width) {
             }
         }
     });
+    rom_notes_row(width, true);
     find.end();
 }
 
@@ -6871,7 +7178,7 @@ void App::library_page(float width) {
             file = one.file;
         }
         bool usable = !one.checking && !one.file_path.empty() && file.usable();
-        std::string status = one.checking ? std::string("Checking…") : one.file_path.empty() ? std::string(one.about->file_empty) : file_message(one, file);
+        std::string status = one.checking ? std::string("Checking…") : one.file_path.empty() ? file_empty_words(which) : file_message(one, file);
         if (!one.program_note.empty()) {
             status += "  ·  " + one.program_note; // (what the program says of itself: its row shows it)
         }
@@ -8899,6 +9206,9 @@ void App::first_roms(float inner) {
             }
         });
         card.end();
+        if (const std::string words = finding_ ? std::string() : rom_words(); !words.empty()) {
+            small(words.c_str());
+        }
         ui::gap(14);
         if (ui::button("Skip for now", Kind::Secondary, 160.0f)) {
             after_games();
@@ -8927,6 +9237,9 @@ void App::first_roms(float inner) {
             ui::gap(8);
             ui::text("Got more later? Add them to the same folder, or choose another one in Global settings.",
                 Font::Regular, ui::size::kBody, p.text, inner);
+        }
+        if (const std::string words = rom_words(); !words.empty()) {
+            small(words.c_str());
         }
         ui::gap(18);
         if (ui::button("Next", Kind::Primary, 160.0f)) {
@@ -9809,8 +10122,7 @@ void App::features_page(float width) {
             row(width, "Preset",
                 words.c_str(),
                 190.0f, 36.0f, [&] {
-                    if (ui::dropdown("##every-style", style_names(style, fps60), style, 190.0f) &&
-                        style < custom_of(fps60)) {
+                    if (style_list("##every-style", style, fps60, 190.0f)) {
                         if (fps60 >= 0) {
                             set_shared(smooth, style == 3);
                         }
@@ -10053,7 +10365,7 @@ void App::feature_row(float width, const FeatureRow& feature, Set set, Offered o
     if (info.choices.empty()) {
         bool on = feature.value != 0;
         row(width, info.title.c_str(), detail.c_str(), 42.0f, 24.0f, [&] {
-            if (ui::toggle("##on", on)) {
+            if (ui::toggle("##on", on) && !feature.fixed) {
                 set(feature, on ? 0 : 1);
             }
         });
@@ -10077,7 +10389,7 @@ void App::feature_row(float width, const FeatureRow& feature, Set set, Offered o
                 set(feature, numbers[static_cast<size_t>(at)]);
             }
         });
-        if (own_shader_feature(info)) {
+        if (own_shader_feature(info) && !feature.fixed) {
             own_shader_rows(width, feature, [&](int value) { set(feature, value); });
         }
         if (info.flags & recomp::kFeatureMenuChoices) {
@@ -10304,7 +10616,8 @@ static std::string slug_group(const recomp::FeatureInfo& f) {
     if (f.category != "Game") return f.category;
     if (f.name == "xx_rumble") return "Controls";
     for (const char* n :
-        {"shape", "area", "picture", "integer_scale", "overscan", "hdr", "shader", "vsync", "fps60", "input_lag", "shader_driver"})
+        {"shape", "area", "picture", "integer_scale", "overscan", "hdr", "shader", "vsync", "fps60", "input_lag", "shader_driver",
+             "crt_output", "crt_monitor", "crt_display"})
         if (f.name == n) return "Display";
     if (f.name == "volume") return "Audio";
     for (const char* n : {"speed", "boot", "system_mode"}) if (f.name == n) return "System";
@@ -10318,6 +10631,19 @@ void App::feature_list(float width, const std::vector<FeatureRow>& given, const 
     const auto named = [&](const char* name) {
         return std::find_if(rows.begin(), rows.end(), [&](const FeatureRow& r) { return r.info->name == name; });
     };
+    // CRT output decides these. The rows show what it does, and the player's own choices stay in the file.
+    const bool crt = named("crt_output") != rows.end() && named("crt_output")->value > 0;
+    if (crt) {
+        rows.erase(std::remove_if(rows.begin(), rows.end(),
+                       [](const FeatureRow& r) { return slug::CrtLocked(r.info->name, true) == -2; }), rows.end());
+        for (FeatureRow& row : rows) {
+            if (const int locked = slug::CrtLocked(row.info->name, true); locked >= 0) {
+                row.value = locked;
+                row.fixed = true;
+                row.note = Tr(SLUG_CRT_LOCKED);
+            }
+        }
+    }
     // 4:3 always has the original play area: the row says so, and what was chosen stays for a wider picture
     if (named("shape") != rows.end() && named("shape")->value == 2 && named("area") != rows.end()) {
         named("area")->value = 1;
@@ -10431,7 +10757,7 @@ void App::feature_list(float width, const std::vector<FeatureRow>& given, const 
             };
             std::vector<Line> lines;
             const bool own = whole && !feature_search_[0];  // (the rows that are the launcher's: Global settings only)
-            if (own && display_first_) {
+            if (own && display_first_ && !crt) {  // (its presets are of the rows locked now)
                 lines.push_back({"Preset", "", -1});
             }
             if (own && display_full_) {
@@ -10456,6 +10782,9 @@ void App::feature_list(float width, const std::vector<FeatureRow>& given, const 
                 first = false;
                 if (line.row == -1) {
                     display_first_();
+                } else if (line.row == -2 && crt) {
+                    row(width, line.title.c_str(), Tr(SLUG_CRT_LOCKED), 190.0f, 36.0f,
+                        [&] { ui::button(Tr("On"), Kind::Secondary, 190.0f, false); });
                 } else if (line.row == -2) {
                     display_full_();
                 } else {
@@ -11228,7 +11557,7 @@ void App::controllers_page(float width) {
             "The gamepad buttons that open the in-game menu. Start and Select together always do; so do the Menu button on the touch controls and the phone's Back key.",
 #else
             "The gamepad buttons that open the in-game menu. Start and Select together always work, and so do Esc and "
-            "F1 on the keyboard. To add another key or button, set Open the menu above.",
+            "F1 on the keyboard.",
 #endif
             300.0f, 36.0f, [&] {
                 if (ui::dropdown("##menu-button", names, index, 300.0f)) {
@@ -13189,7 +13518,7 @@ void App::library_pane(size_t which, float width, float height) {
     }
     if (!usable) {
         ui::gap(12);
-        const std::string status = one.checking ? std::string(Tr("Checking…")) : one.file_path.empty() ? std::string(one.about->file_empty) : file_message(one, file);
+        const std::string status = one.checking ? std::string(Tr("Checking…")) : one.file_path.empty() ? file_empty_words(which) : file_message(one, file);
         const ImVec2 dot = ImGui::GetCursorScreenPos() + ImVec2(px(4), px(8));
         list->AddCircleFilled(dot, px(4), usable ? p.success : one.file_path.empty() ? p.tertiary : p.danger);
         ImGui::SetCursorScreenPos(ImGui::GetCursorScreenPos() + ImVec2(px(16), 0));
@@ -13263,6 +13592,10 @@ void App::library_pane(size_t which, float width, float height) {
             if (modes && noted(ui::button("Score attack", Kind::Secondary, half / ui::scale(), !one.game.running()))) {
                 ImGui::OpenPopup("##attack");
             }
+            ImGui::SetCursorScreenPos(line + ImVec2(0, px(42)));
+            if (modes && noted(ui::button("Speedrun", Kind::Secondary, half / ui::scale(), !one.game.running()))) {
+                ImGui::OpenPopup("##speedrun");
+            }
             const float under = modes ? ImGui::GetCursorScreenPos().y : line.y + px(36);
             ImGui::SetCursorScreenPos(line + ImVec2(beside, 0));
             if (noted(ui::button("Pick a mission", Kind::Secondary, half / ui::scale(), !one.game.running()))) {
@@ -13275,6 +13608,28 @@ void App::library_pane(size_t which, float width, float height) {
             ImGui::PushStyleVar(ImGuiStyleVar_PopupBorderSize, std::max(1.0f, px(2)));
             ImGui::PushStyleColor(ImGuiCol_PopupBg, p.sidebar);
             ImGui::PushStyleColor(ImGuiCol_Border, IM_COL32(206, 60, 22, 255));
+            // (a mode's picture, 164 by 60 of the game's pixels, or a multiple)
+            const auto mode_picture = [&](const char* name, SDL_ScaleMode mode) -> SDL_Texture* {
+                const char* folder = SDL_GetBasePath();
+                SDL_Surface* surface =
+                    SDL_LoadPNG((std::string(folder ? folder : "") + "intro/" + name + ".png").c_str());
+                SDL_Texture* made = surface ? SDL_CreateTextureFromSurface(SDL_GetRenderer(window_), surface) : nullptr;
+                if (made) {
+                    SDL_SetTextureScaleMode(made, mode);
+                }
+                SDL_DestroySurface(surface);
+                return made;
+            };
+            const auto show_picture = [&](SDL_Texture* look, float words) {
+                if (!look) {
+                    return;
+                }
+                const ImVec2 at = ImGui::GetCursorScreenPos(), size(words, std::round(words * 60 / 164));
+                ImGui::GetWindowDrawList()->AddImage(reinterpret_cast<ImTextureID>(look), at, at + size);
+                ImGui::GetWindowDrawList()->AddRect(at, at + size, IM_COL32(20, 19, 12, 255), 0.0f, px(2));
+                ImGui::Dummy(size);
+                ui::gap(10);
+            };
             if (ImGui::IsPopupOpen("##attack")) {
                 ImGui::SetNextWindowPos(line + ImVec2(0, px(42)), ImGuiCond_Always);
                 ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(px(16), px(14)));
@@ -13282,25 +13637,8 @@ void App::library_pane(size_t which, float width, float height) {
                     const float words = inner - px(32);
                     ui::text("Score attack", Font::Semibold, 18.0f, p.text);
                     ui::gap(8);
-                    static SDL_Texture* look = [&]() -> SDL_Texture* {
-                        const char* folder = SDL_GetBasePath();
-                        SDL_Surface* surface =
-                            SDL_LoadPNG((std::string(folder ? folder : "") + "intro/attack.png").c_str());
-                        SDL_Texture* made =
-                            surface ? SDL_CreateTextureFromSurface(SDL_GetRenderer(window_), surface) : nullptr;
-                        if (made) {
-                            SDL_SetTextureScaleMode(made, SDL_SCALEMODE_PIXELART);
-                        }
-                        SDL_DestroySurface(surface);
-                        return made;
-                    }();
-                    if (look) {
-                        const ImVec2 at = ImGui::GetCursorScreenPos(), size(words, std::round(words * 60 / 164));
-                        ImGui::GetWindowDrawList()->AddImage(reinterpret_cast<ImTextureID>(look), at, at + size);
-                        ImGui::GetWindowDrawList()->AddRect(at, at + size, IM_COL32(20, 19, 12, 255), 0.0f, px(2));
-                        ImGui::Dummy(size);
-                        ui::gap(10);
-                    }
+                    static SDL_Texture* look = mode_picture("attack", SDL_SCALEMODE_PIXELART);
+                    show_picture(look, words);
                     ui::text(
                         "Get the highest score you can on one credit.", Font::Regular, ui::size::kBody, p.text, words);
                     ui::gap(6);
@@ -13342,6 +13680,36 @@ void App::library_pane(size_t which, float width, float height) {
                 }
                 ImGui::PopStyleVar();
                 ImGui::SetNextWindowPos(line + ImVec2(half + px(8), px(42)), ImGuiCond_Always);
+            }
+            if (ImGui::IsPopupOpen("##speedrun")) {
+                static float run_height = 0.0f; // (never out of the window at the bottom)
+                ImGui::SetNextWindowPos(line + ImVec2(0, std::min(px(84),
+                    ImGui::GetIO().DisplaySize.y - px(8) - run_height - line.y)), ImGuiCond_Always);
+                ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(px(16), px(14)));
+                if (ImGui::BeginPopup("##speedrun", ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoMove)) {
+                    const float words = inner - px(32);
+                    ui::text("Speedrun", Font::Semibold, 18.0f, p.text);
+                    ui::gap(8);
+                    static SDL_Texture* look = mode_picture("speedrun", SDL_SCALEMODE_LINEAR);
+                    show_picture(look, words);
+                    ui::text("Play the whole game against the clock.", Font::Regular, ui::size::kBody, p.text, words);
+                    ui::gap(6);
+                    ui::text("For one player, from Mission 1. The time starts when you land and stops with the last hit on "
+                             "the last boss. Your own difficulty, lives and speed count, and you can continue. No saves, "
+                             "rewind, fast forward, cheats or training.",
+                        Font::Regular, ui::size::kDetail, p.secondary, words);
+                    ui::gap(12);
+                    if (ui::button("Start", Kind::Primary, words / ui::scale())) {
+                        play(which, {"--start", "speedrun"});
+                        ImGui::CloseCurrentPopup();
+                    }
+                    if (ImGui::IsWindowAppearing()) {
+                        ui::focus_item();
+                    }
+                    run_height = ImGui::GetWindowHeight();
+                    ImGui::EndPopup();
+                }
+                ImGui::PopStyleVar();
             }
             // (never out of the window at the bottom)
             ImGui::SetNextWindowPos(line + ImVec2(mission_picked ? 0.0f : beside, std::min(px(42),
@@ -13536,8 +13904,7 @@ void App::library_pane(size_t which, float width, float height) {
                 words += std::string(" ") + Tr("Runs as the home console version.");
             }
             ImGui::SetCursorScreenPos(ImVec2(box_at.x + pad, ImGui::GetCursorScreenPos().y + px(4)));
-            if (noted(ui::dropdown("##pane-style", style_names(style, fps60), style, row_w / ui::scale())) &&
-                style < custom_of(fps60)) {
+            if (noted(style_list("##pane-style", style, fps60, row_w / ui::scale()))) {
                 if (has60) {
                     set_own_value(one, "fps60", style == 3);
                 }

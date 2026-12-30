@@ -23,7 +23,8 @@ namespace recomp {
 // (a host's rows that may not be changed now: by page and title, -1 free, -2 locked, 0 and up locked and shown as that choice)
 extern int (*MenuLock)(const std::string &page, const std::string &title);
 int (*MenuLock)(const std::string &page, const std::string &title) = nullptr;
-static const char *const kLockedWords = "Locked during Score attack.";
+extern const char *MenuLockedWords; // (... and what they say then)
+const char *MenuLockedWords = "";
 // 4:3 always has the original play area: the row says so meanwhile, and what the player chose stays for a wider picture
 static std::function<bool()> s_fourThree;
 static const char *const kFourThreeWords = "4:3 always uses the original play area. Your own choice is back as soon as the picture is wider.";
@@ -2031,7 +2032,7 @@ void Menu::DrawTabbed(uint32_t *pixels, int width, int height) const {
     } else if (chosen) {
         Describe(*chosen, title, value, valueKind, description);
         if (RowLocked(m_config, m_first, chosen->kind, chosen->index, chosen->page)) {
-            description = Tr(chosen->kind == kRowFeature && AreaFixed(m_config.features[chosen->index].title) ? kFourThreeWords : kLockedWords);
+            description = Tr(chosen->kind == kRowFeature && AreaFixed(m_config.features[chosen->index].title) ? kFourThreeWords : MenuLockedWords);
         }
     }
     const std::string note = Tr(m_note);

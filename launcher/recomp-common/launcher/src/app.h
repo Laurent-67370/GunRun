@@ -491,6 +491,22 @@ private:
     std::string rom_look_;                      // (what the folders held at the last look)
     std::atomic<bool> find_quiet_{false};
     std::string find_folder_;                   // (the folder looked in, if it was one)
+    // Why a game can't be played yet, for each that the last search found nothing usable for
+    struct RomNote {
+        size_t which;
+        std::string why;
+        bool there = false;  // a file was there, so this isn't only about its name
+    };
+    std::vector<RomNote> rom_notes_, new_rom_notes_;  // (the second under mutex_: a thread's, taken by frame())
+    bool new_rom_notes_ready_ = false;                // (under mutex_)
+    std::string find_said_;                           // (under mutex_) what is wrong with the one file that was dropped, if anything
+    std::mutex rom_log_mutex_;
+    // The notes as lines, without the games that play by now. `there`: only those with a file (`count`: how many)
+    std::string rom_words(bool there = false, int* count = nullptr) const;
+    std::string file_empty_words(size_t which) const;  // for a game with no file: why the search didn't take the one that is there
+    void rom_notes_row(float width, bool separator);
+    std::string rom_log_head(const std::vector<std::filesystem::path>& folders) const;
+    void write_rom_log(std::string text);
     void first_roms(float inner);
     uint64_t rom_look_at_ = 0;
     int first_step_ = -1;                       // the first start: 0 where the ROMs are, 1 what was found, 2 the shared file, 3 done
@@ -840,6 +856,7 @@ private:
     std::atomic<bool> finding_{false};  // looking in a folder for the games' files
     std::thread finder_;
     // A game's file found on a thread, with its check
+    struct RomSearch;  // (what a search tried, for the notes and the log)
     struct FoundBeside {
         size_t which;
         std::string path;

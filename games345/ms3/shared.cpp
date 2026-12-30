@@ -46,6 +46,8 @@ void remember60(int i, void *p, size_t n) { mem60[i] = {p, n}; }
 // Modified by deaconblue5 for GunRun, December 2026.
 // The line renderer and its timing are from vornoff's Neo Geo Launcher (MIT): see neogeo_video.h.
 #include "neogeo_video.h"
+#include "../slug_calm.h"
+#include "../../shared/slug_credit.h"
 #include "neogeo.h"
 #include <cstddef>
 
@@ -618,7 +620,10 @@ void NeoVideo::DrawSprites(int line) {
             }
             for (int o = 0; o < parts; o++) {
                 const fxedge::Extra &out = piece[o];
-                if (out.rows != 5 || (out.words[0] != 0xf2c3 && out.words[0] != 0xf2a8 && out.words[0] != 0xf2e6))
+                // (the outer column of each of the six animation pictures, by the upper row of the deck)
+                const uint16_t deck = out.words[6];
+                if (out.rows != 5 || (deck != 0xf2ab && deck != 0xf2c6 && deck != 0xf2e9 && deck != 0xf30f &&
+                                         deck != 0xf32c && deck != 0xf343))
                     continue;
                 const bool left = out.words[1] & 1; // The left lift is the right one turned round
                 uint32_t lines = 0;
@@ -647,7 +652,7 @@ void NeoVideo::DrawSprites(int line) {
         }
         if (line == kFirstLine && bridge) {
             // Mission 1's boss: the bridge is handed out a piece (32 pixels) at a time, up to 22 pixels short of the
-            // wide picture. Its last piece goes on turned round, so the join is its own edge.
+            // wide picture. The next one is there already (bridge.h); in Widescreen the last piece goes on turned round.
             constexpr int kPlank = 0x6e30;
             static thread_local fxedge::Extra seen[96];
             fxedge::Extra piece[8];
@@ -677,6 +682,15 @@ void NeoVideo::DrawSprites(int line) {
                 const int n = preclip::resolve(owner->frame, y, &s.vram[0], seen);
                 for (int i = 0; i < n; i++) add(seen[i]);
             }
+            const fxedge::Extra *end = std::find_if(piece, piece + parts, [&](auto &e) { return e.x == last; });
+            // (while the scroll changes its speed the strip may be there twice, a step apart: the nearer one is drawn)
+            for (int i = 0; i < parts; i++)
+                if (piece[i].x >= last - 4 && piece[i].x < end->x) end = &piece[i];
+            if (parts && bridge::shown(owner->ram.data()) && fxedge::count < 93) {
+                const int n = bridge::next(owner->ram.data(), owner->program.data(), *end, fxedge::extra + fxedge::count);
+                fxedge::count += n;
+                if (n) parts = 0;
+            }
             for (int i = 0; i < parts && fxedge::count < 96; i++) {
                 fxedge::Extra e = piece[i];
                 e.x = 2 * last + 16 - e.x;
@@ -697,6 +711,10 @@ void NeoVideo::DrawSprites(int line) {
         }
         leavers::keep();
         fxedge::npre = preclip::resolve(owner->frame, line, &s.vram[0], fxedge::pre);
+        static thread_local int late;
+        if (line == kFirstLine) late = bridge && bridge::shown(owner->ram.data()) ? bridge::late(owner->ram.data()) : 0;
+        for (int i = 0; late && i < fxedge::npre; i++)
+            if ((fxedge::pre[i].words[1] & 0xfd00) == 0xcd00) fxedge::pre[i].x -= late; // The boss's palettes, CD and CF
         fxedge::npre = leavers::line(line, (ms3edge::width() - 320) / 2, fxedge::pre, fxedge::npre);
     }
     if (!monitor && !slugRedraw) leavers::turn(false);
@@ -817,6 +835,7 @@ void NeoVideo::DrawSprites(int line) {
 }
 
 void NeoVideo::ShowLine(int line, uint32_t *out) {
+    const slugcalm::Line calm(s, m_paletteWrites, line == kFirstLine && !slugRedraw);
     const Tables &t = T();
     const uint16_t *pal = s.palette[s.paletteBank];
     uint16_t pix[kWidth];
@@ -973,10 +992,19 @@ void NeoVideo::ShowLine(int line, uint32_t *out) {
             }
         }
         const uint32_t fixMask = (fixBytes ? fixBytes : 0x20000) - 1;
+        uint64_t credits = 0;
+        if (slug_no_credits) {
+            uint16_t cells[40];
+            for (int col = 0; col < 40; col++) {
+                cells[col] = VramAt(static_cast<uint16_t>(0x7000 + col * 32 + row), 9 + 8 * col);
+            }
+            credits = slug_credit_cells(cells);
+        }
         // The map entry of a column is read during the line: for its left 4 pixels at line pixel 9 + 8 col, for its
         // right 4 at 13 + 8 col
         for (int half = 0; half < kWidth / 4; half++) {
             const int col = half >> 1;
+            if (credits >> col & 1) continue; // Show credits Off
             const uint16_t e = VramAt(static_cast<uint16_t>(0x7000 + col * 32 + row), 9 + 4 * half);
             uint32_t code = e & 0xFFF;
             if (banked) {

@@ -911,7 +911,11 @@ int ng_main(int argc, char **argv, const ng_game_t *game,
             qol_after(s_fb);
         } else
             qol_still(); // No frame was run
-        if (!slug_train_quiet()) platform_audio(samples, heard);
+        {
+            extern long window_audio_waiting(void);
+            heard = slug_train_sound(samples, heard, 4096, ran, window_audio_waiting());
+        }
+        if (!slug_train_quiet() || slug_train_loud()) platform_audio(samples, heard);
         if (ran)
             lag_after(&in, slug_train_quiet());
         else

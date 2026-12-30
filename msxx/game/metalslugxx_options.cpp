@@ -29,6 +29,8 @@ REXCVAR_DEFINE_BOOL(pause_unfocused, false, "Options", "Pause when you switch aw
 REXCVAR_DEFINE_BOOL(esc_quits, false, "Options", "Esc closes the game");
 REXCVAR_DEFINE_BOOL(rapid_fire, false, "Options", "Rapid fire");
 REXCVAR_DEFINE_BOOL(frontal_attack, false, "Options", "Frontal attack with shoot and jump together, the game's own setting");
+REXCVAR_DEFINE_INT32(fast_forward_speed, 3, "Options", "Fast forward: so many times as fast").range(2, 8);
+REXCVAR_DEFINE_BOOL(fast_forward_sound, true, "Options", "Sound while fast forwarding");
 REXCVAR_DEFINE_INT32(game_speed, 100, "Options", "Speed in percent").range(25, 400);
 REXCVAR_DEFINE_INT32(fast_forward_key, 0, "Options", "Fast forward: Windows key code to hold, 0 = none");
 REXCVAR_DEFINE_INT32(pause_key, 0, "Options", "Pause: Windows key code, 0 = none");
@@ -135,7 +137,7 @@ void Cheats() {
       continue;
     }
     uint8_t& have = g_mem[place + 23];
-    if (const int want = fair ? 0 : REXCVAR_GET(lives); want && (have > lives[i] + 1 || (g_begins[i] && have))) {
+    if (const int want = fair && !metalslugxx::AttackTimed() ? 0 : REXCVAR_GET(lives); want && (have > lives[i] + 1 || (g_begins[i] && have))) {
       have = uint8_t(want);
       g_begins[i] = false;
     }
@@ -164,7 +166,16 @@ void OnSwap() {
   metalslugxx::ShadeStep();
   g_where = 4;
   metalslugxx::ExtrasSwap(g_swaps);
-  const int want = metalslugxx::AttackOn() ? 100 : Down(REXCVAR_GET(fast_forward_key)) || metalslugxx::FastForward() ? 300 : REXCVAR_GET(game_speed);
+  const bool fast = !metalslugxx::AttackOn() && (Down(REXCVAR_GET(fast_forward_key)) || metalslugxx::FastForward());
+  const int want = metalslugxx::AttackOn() ? 100 : fast ? REXCVAR_GET(fast_forward_speed) * 100 : REXCVAR_GET(game_speed);
+  // Sound while fast forwarding: the engine takes the sound at its usual pace however fast the game goes, so it only has to be silenced
+  static bool silent = false;
+  static std::string mute_was;
+  if (const bool quiet = fast && !REXCVAR_GET(fast_forward_sound); quiet != silent) {
+    silent = quiet;
+    if (quiet) mute_was = rex::cvar::GetFlagByName("audio_mute");
+    rex::cvar::SetFlagByName("audio_mute", quiet ? "true" : mute_was);
+  }
   if (want != speed) {
     speed = want;
     rex::chrono::Clock::set_guest_time_scalar(speed / 100.0);

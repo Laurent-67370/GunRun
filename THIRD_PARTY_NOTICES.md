@@ -185,6 +185,8 @@ settings, the launcher), kept by tools/sync-common.sh. Its own notices apply and
   (checked against their SHA-256: `recomp-common/switchres.cmake`), compiled into the program for the Arcade monitor
   page's modes made at the board's exact rate (`recomp-common/arcade_screen.h`). Its sources state their licence
   (it ships no licence file); the Windows download's programs are under the GPL-3.0 in its `LICENSE.txt`.
+  Its Windows and Linux sources are also in GunRun's own `slug-crt`, the program behind CRT output. They are in
+  `lib/switchres` of GunRun's source.
 
 ## The base of Metal Slug 1, 2, 2 Turbo and X: neogeorecomp (MIT)
 

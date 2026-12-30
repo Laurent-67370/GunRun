@@ -462,8 +462,10 @@ inline void prepare(const uint8_t *ram, const std::vector<uint8_t> &prog, const 
         // the same camera words as a living one would otherwise put its map (M1 under water: a rock of the red cave) in
         // front of the margin.
         if (!ns) continue;
+        // M5's last boss comes in from the side as a map: from his first strip on he is drawn whole, if all of them are his
+        const bool boss = !blank && base == 0x5b6f90 && w == 14 && h == 12;
         if (!mate) {
-            if (ns < (blank ? 3 : 8)) continue;
+            if (ns < (blank ? 3 : boss ? 1 : 8)) continue;
             // A backdrop exactly one screen wide (the vertical shafts and skies of M5): its twenty strips stand still
             // sideways and there is no more of it anywhere, so its own edge columns go on turned round.
             if (!blank && w == 20 && ns == 20 && base != 0x310000) {
@@ -653,7 +655,7 @@ inline void prepare(const uint8_t *ram, const std::vector<uint8_t> &prog, const 
         }
         if (mate)
             X = mate->X;
-        else if (best < (blank ? 3 : 6))
+        else if (best < (blank ? 3 : boss ? std::min(ns, 6) : 6))
             continue;
         // These descriptors begin partway through a scroll. Verify the measured
         // strip phase against the local map before using any offscreen cells.
@@ -705,10 +707,12 @@ inline void prepare(const uint8_t *ram, const std::vector<uint8_t> &prog, const 
         int nsec = sections(prog, d, sec);
         // Mission 1's sunset: past its end the game goes round its last 32 columns (150-181) for as long as the boss
         // chases
-        if (base == 0x242f00 && w == 182 && h == 18) {
+        // Mission 4's flesh tunnel does the same up to the snail
+        if ((base == 0x242f00 && w == 182 && h == 18) || (base == 0x427258 && w == 120 && h == 16)) {
+            const int end = (base == 0x242f00 ? 0 : sec[0].C) + w;
             const int right = (320 + kB - X) / 16; // The scroll column at the picture's right end
-            for (int C = 182 + 32 * std::max(0, (right - 182) / 32 - 1); C <= right && nsec < kSec; C += 32)
-                sec[nsec++] = {base + 4u * 150 * h, 32, h, C, sec[0].R, 0, 32, false};
+            for (int C = end + 32 * std::max(0, (right - end) / 32 - 1); C <= right && nsec < kSec; C += 32)
+                sec[nsec++] = {base + 4u * (w - 32) * h, 32, h, C, sec[0].R, 0, 32, false};
         }
         // The RAM word can run a frame ahead of the sprites, which reads every strip one column off: of X and its
         // neighbours a column either side, keep the one under which the strips' tiles are found in their columns.
@@ -880,6 +884,7 @@ inline void prepare(const uint8_t *ram, const std::vector<uint8_t> &prog, const 
                                  ((good >= 6 && good * 3 >= aligned) || (good >= 2 && good == aligned) ||
                                      // (two rows of footprints in the dunes)
                                      (vy >= 40 && same0 * 2 >= all0))) ||
+                        (boss && vy && same0 >= 3 && same0 == all0) ||
                         (vy >= 2 && aligned >= 18 && good == aligned) ||
                         // A shaft's two walls: few columns, few tiles found once only, and every cell the map's but
                         // a row the game is rewriting as it scrolls
@@ -999,7 +1004,9 @@ inline void prepare(const uint8_t *ram, const std::vector<uint8_t> &prog, const 
                         if (X + 16 * c < 280) continue;
                         int wall = 0, next = 0;
                         for (int r = 0; r < h; r++) {
-                            wall += pw(prog, base + 4u * (uint32_t(c - 1) * h + r)) != 0;
+                            // (as the game has left it: one blown up is none any more)
+                            const size_t at = size_t(c - 1) * kR + r;
+                            wall += (l.seen[at] ? l.tile[at] : pw(prog, base + 4u * (uint32_t(c - 1) * h + r))) != 0;
                             next += pw(prog, base + 4u * (uint32_t(c) * h + r)) != 0;
                         }
                         if (wall == h && 2 * next <= h) {
@@ -1655,6 +1662,17 @@ inline bool cell(
     t = detail::pw(prog, p);
     a = detail::pw(prog, p + 2);
     return true;
+}
+
+// Mission 2's way down into the cave: older pieces of the near ring showed through the gaps of its map. There the map
+// alone says what is there, empty cells included: from, to on screen
+inline std::pair<int, int> bare() {
+    for (int i = 0; i < fill.n && fill.active; i++) {
+        const auto &l = fill.L[i];
+        if (l.ok && l.first == 33 && l.base == 0x352800)
+            return {l.X + (l.terrain ? 0 : 16 * l.lo), l.X + 16 * (l.terrain ? l.w : l.hi)};
+    }
+    return {0, 0};
 }
 
 // bow.h and brainwall.h are made from the ROM once, before the first line that could need them

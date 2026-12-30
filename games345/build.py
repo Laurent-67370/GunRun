@@ -56,7 +56,6 @@ CAPTURE_FLAGS = [
 ENGINE_FIRST = ('match_replay.cpp', 'user_cheats.cpp', 'scene.cpp', 'video_record.cpp', 'crash_log.cpp', 'gpu_base.cpp')
 ENGINE_SECOND = (
     'gpu_neo.cpp', 'netplay.cpp', 'touch.cpp', 'soundtrack.cpp', 'decoders.cpp', 'online.cpp', 'run_program.cpp',
-    'arcade_screen.cpp',
 )
 
 OPTIMIZE = ['-O3', '-DNDEBUG']
@@ -127,6 +126,7 @@ def build_game(number):
     video60 = build.cc(f'{game}/shared60.cpp', [*sixty, *OWN_FLAGS], 'video60.obj')
     game_call = build.cc(f'{game}/game_call.cpp', [*include(ENGINE / f'games/mslug{number}/src'), *OWN_FLAGS])
     menu = build.cc('shared/look/recomp-common/menu.cpp', OWN_FLAGS)
+    arcade = build.cc('lib/neogecomp/recomp-common/arcade_screen.cpp', PLAYER_FLAGS)
     border = build.cc('shared/shaders/common/slug_border.cpp', [
         *include(SHADING, ENGINE / 'runtime', SHADERS, ENGINE / 'port'), *PLAYER_FLAGS,
     ], 'border.obj')
@@ -152,7 +152,7 @@ def build_game(number):
     else:
         early, late = [game_call, OBJECTS / number / 'config.obj'], [runngun, attack, capture]
     ours = [
-        neogeo, features, OBJECTS / '345/cart.obj', OBJECTS / '345/recomp_z80.obj', processor, video60, *early, menu,
+        neogeo, features, OBJECTS / '345/cart.obj', OBJECTS / '345/recomp_z80.obj', processor, video60, *early, menu, arcade,
         border, hdr, *late, code,
     ]
     machine = [library('neogecomp_machine'), library('neogecomp_gen')]
@@ -166,7 +166,7 @@ def build_game(number):
             library('video_encoders'), library('recomp_archive'), '-Wl,--end-group', *ANDROID_LIBRARIES,
         ])
     if LINUX:
-        # The marks stand before and behind the sides' variables: tools/linux.py. No icon, no Switchres
+        # The marks stand before and behind the sides' variables: tools/linux.py. No icon
         return build.link([
             *OPTIMIZE, sides_begin, state_begin, main, *engine_objects(ENGINE_FIRST), shading,
             *engine_objects(ENGINE_SECOND), video, sides_end, state_end, *ours,
@@ -184,7 +184,7 @@ def build_game(number):
         *OPTIMIZE, '-static', main, *engine_objects(ENGINE_FIRST), shading,
         *engine_objects([*ENGINE_SECOND, 'icon.rc']), build.utf8(), video, sides_begin, sides_end, state_begin, state_end, *ours,
         IMAGE_VERSION, library('neogecomp_game'), *machine, library('neogecomp_game_config'), SDL3_LIBRARY,
-        library('video_encoders'), '-lws2_32', '-liphlpapi', library('switchres'), *machine, *machine,
+        library('video_encoders'), '-lws2_32', '-liphlpapi', *machine, *machine,
         library('recomp_archive'), PRIVATE / 'sdk/zlib/libz.a', *WINDOWS_LIBRARIES,
     ], PRIVATE / 'expected.txt')
 

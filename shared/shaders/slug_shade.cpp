@@ -8,6 +8,8 @@
 
 #include "hud.h"
 #include "slug_display_names.h"
+#include "../slug_crt.h"
+#include "../training/slug_attack.h"
 #include "slug_shade.h"
 #include "../slug_tabs.h"
 extern "C" { // slug_lag12.h
@@ -147,7 +149,7 @@ void shade_attributes(int on) {
     }
 }
 
-int shade_wanted(void) { return Shaders().hdr.Use() ? 2 : !Shaders().Wanted() ? 0 : Shaders().Vulkan() ? 3 : 1; }
+int shade_wanted(void) { return slug_crt_on() ? 0 : Shaders().hdr.Use() ? 2 : !Shaders().Wanted() ? 0 : Shaders().Vulkan() ? 3 : 1; }
 
 int shade_lines(void) {
     std::string why;
@@ -268,7 +270,7 @@ int shade_show_window(const uint32_t *pixels, int w, int h) {
 // ---- Integer scale, FPS counter and Border
 int display_width(void) {
     Shaders();
-    return ng_screen_w != 320 ? ng_screen_w : display.values[2] ? 320 : 304;
+    return ng_screen_w != 320 ? ng_screen_w : display.values[2] || slug_crt_on() ? 320 : 304;
 }
 
 const uint32_t *display_crop(const uint32_t *argb, int *w) {
@@ -300,6 +302,10 @@ void shade_overlay(const uint32_t *rgba, int w, int h) {
 
 void display_place(int ow, int oh, int w, int stretch, SDL_Rect *at) {
     Shaders();
+    if (slug_crt_on()) {
+        slug_crt_place(ow, oh, 224, &at->x, &at->y, &at->w, &at->h);
+        return;
+    }
     const bool wide = w == 360 || w == 400;
     const int aw = wide ? 16 : 4, ah = w == 400 ? 9 : w == 360 ? 10 : 3; // 4:3: the cabinet's shape
     const bool integer = display.values[0] != 0; // As in 3, 4 and 5: the place is in games345/main.cpp
@@ -329,6 +335,10 @@ static bool layerNew = false; // Not given by display_layer yet
 const uint32_t *display_layer(const SDL_Rect *at, int ow, int oh, int cut, int *changed) {
     Shaders();
     Border &border = display.border;
+    if (slug_crt_on()) {
+        *changed = 0;
+        return nullptr;
+    }
     layerNew |= border.Frame(static_cast<float>(at->x), static_cast<float>(at->y), static_cast<float>(at->w),
         static_cast<float>(at->h), ow, oh, cut != 0);
     *changed = layerNew;
@@ -336,13 +346,17 @@ const uint32_t *display_layer(const SDL_Rect *at, int ow, int oh, int cut, int *
     return border.pixels.empty() ? nullptr : border.pixels.data();
 }
 
+int display_from, display_to;
+static bool wordsMissed; // The renderer's own texture wasn't kept up: a shader had the words
+
 const uint32_t *display_words(int screen, int *w, int *h, int *changed) {
     Shaders();
     *changed = 0;
     const char *const lag = lag_words(); // The input lag readout: slug_lag12.cpp
     const char *const note = lag_note(); // An option turned itself down
     lag_speed_wanted = display.values[1] == 2;
-    if (!display.values[1] && !lag && !note) {
+    const std::string clock = slugattack::Clock();
+    if (!display.values[1] && !lag && !note && clock.empty()) {
         display.from = 0;
         return nullptr;
     }
@@ -364,10 +378,19 @@ const uint32_t *display_words(int screen, int *w, int *h, int *changed) {
     if (lag) {
         display.hud.Line(lag);
     }
+    if (!clock.empty()) {
+        display.hud.Text(0.985f, slugtimer::kPlace, 1, clock, slugattack::ClockColor());
+    }
     if (note) {
         display.hud.Note(note);
     }
     *changed = display.hud.Changed();
+    display_from = display.hud.changedFrom, display_to = display.hud.changedTo;
+    if (shading) {
+        wordsMissed |= *changed != 0;
+    } else if (wordsMissed) {
+        display_from = 0, display_to = *h, *changed = 1, wordsMissed = false;
+    }
     if (static const char *const shot = std::getenv("SLUG_WORDS_SHOT");
         shot && *changed) { // A check's: the words as last drawn: width, height, ARGB
         if (std::FILE *file = std::fopen(shot, "wb")) {

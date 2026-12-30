@@ -2,6 +2,9 @@
  * the picture. The pause menu is launcher/shared's. */
 #include "slug_training.h"
 
+extern uint8_t *bus_wram(void);
+int slug_attack_on(void);
+
 enum { T_REWIND = 1 << 10, T_BACK = 1 << 11, T_SET = 1 << 12, T_FAST = 1 << 13, T_REPLAY = 1 << 14 }; /* bindings.h's */
 
 static const uint32_t t_bit[5] = {T_REWIND, T_BACK, T_SET, T_FAST, T_REPLAY};
@@ -12,7 +15,7 @@ static const char *t_bind(int tool, int pad, int player) { /* Set up buttons may
 }
 
 static SDL_Scancode t_key(int tool, int player) {
-    static const SDL_Scancode usual[5] = {
+    static const SDL_Scancode usual[SLUG_BINDS] = {
         SDL_SCANCODE_R, SDL_SCANCODE_BACKSPACE, SDL_SCANCODE_BACKSLASH, SDL_SCANCODE_TAB, SDL_SCANCODE_RIGHTBRACKET};
     const char *n = t_bind(tool, 0, player);
     if (!*n) return player ? SDL_SCANCODE_UNKNOWN : usual[tool];
@@ -20,7 +23,8 @@ static SDL_Scancode t_key(int tool, int player) {
 }
 
 static int t_pad(SDL_GameController *c, int tool, int player) {
-    static const char *const usual[5] = {"lefttrigger", "leftshoulder", "rightshoulder", "righttrigger", "rightstick"};
+    static const char *const usual[SLUG_BINDS] = {
+        "lefttrigger", "leftshoulder", "rightshoulder", "righttrigger", "rightstick", "", "", "", "", ""};
     const char *n = t_bind(tool, 1, player);
     if (!*n) n = usual[tool];
     const SDL_GameControllerButton b = SDL_GameControllerGetButtonFromString(n);
@@ -36,10 +40,78 @@ static int slug_key_taken(SDL_Scancode k) {
     return 0;
 }
 
+/* A key the player chose for a tool or a save state */
+static int slug_key_bound(SDL_Scancode k) {
+    for (int t = 0; t < SLUG_BINDS; t++)
+        for (int p = 0; p < 2; p++)
+            if (k != SDL_SCANCODE_UNKNOWN && t_key(t, p) == k) return 1;
+    return 0;
+}
+
+/* Save state, Load state, the slot before and after, Quit to launcher: bits 1, 2, 4, 8, 16 as they are pressed. The player's keys and F5, F9,
+ * F6 and F7, unless one of those is in the game; and the player's gamepad buttons */
+static int s_state_starting = 1; /* A key held since before the start arrives as a press: none counts for half a second */
+
+static unsigned slug_state_key(const SDL_Event *e) {
+    static const SDL_Scancode usual[4] = {SDL_SCANCODE_F5, SDL_SCANCODE_F9, SDL_SCANCODE_F6, SDL_SCANCODE_F7};
+    unsigned bits = 0;
+    if (e->type != SDL_KEYDOWN || e->key.repeat || s_state_starting) return 0;
+    const SDL_Scancode k = e->key.keysym.scancode;
+    if (k == SDL_SCANCODE_UNKNOWN) return 0; /* A key without a name is not one that was never chosen */
+    for (int i = 0; i < 5; i++)
+        if ((i < 4 && usual[i] == k && !key_plays(k)) || t_key(SLUG_BIND_STATES + i, 0) == k || t_key(SLUG_BIND_STATES + i, 1) == k)
+            bits |= 1u << i;
+    return bits;
+}
+
+static unsigned s_state_held = 31; /* What is down as the game starts or the menu closes is no press */
+
+static unsigned slug_state_pads(void) {
+    unsigned now = 0;
+    for (int i = 0; i < 5; i++)
+        for (int p = 0; p < 2; p++)
+            if (s_pad[p] && t_pad(s_pad[p], SLUG_BIND_STATES + i, p)) now |= 1u << i;
+    const unsigned pressed = now & ~s_state_held;
+    s_state_held = now;
+    static Uint32 began;
+    if (!began) began = SDL_GetTicks() | 1;
+    if (s_state_starting && SDL_GetTicks() - began > 500) s_state_starting = 0;
+    return s_state_starting ? 0 : pressed;
+}
+
+/* Rewind's or Fast forward's button while it is off in the menu: says so, once a press. Their usual gamepad buttons, and
+ * what plays the game, don't count */
+static unsigned s_off_held = 3; /* What is down as the game starts or the menu closes is no press */
+
+static void slug_tools_off(const Uint8 *k) {
+    static const char *const words[2] = {"REWIND IS OFF. TURN IT ON UNDER TRAINING.", "FAST FORWARD IS OFF. TURN IT ON UNDER TRAINING."};
+    static const int tool[2] = {0, 3};
+    unsigned now = 0;
+    for (int i = 0; i < 2; i++) {
+        if (slug_training_uses(t_bit[tool[i]])) continue;
+        for (int p = 0; p < 2; p++) {
+            const SDL_Scancode key = t_key(tool[i], p);
+            int game = key == SDL_SCANCODE_UNKNOWN;
+            for (int a = 0; a < NKEYS * 2; a++) game |= s_set.keys[a / NKEYS][a % NKEYS] == key;
+            const char *own = t_bind(tool[i], 1, p);
+            if ((!game && k[key]) ||
+                (*own && s_pad[p] && strcmp(own, i ? "righttrigger" : "lefttrigger") && t_pad(s_pad[p], tool[i], p) &&
+                    !pad_plays(SDL_JoystickInstanceID(SDL_GameControllerGetJoystick(s_pad[p])), own)))
+                now |= 1u << i;
+        }
+    }
+    const unsigned pressed = now & ~s_off_held;
+    s_off_held = now;
+    /* 10FDAF is 2 from Start until the game is over: not in the title and the demos */
+    if (!pressed || bus_wram()[0xFDAF] != 2 || slug_attack_on() || slug_train_stopped()) return;
+    slug_train_say(words[!(pressed & 1)]);
+}
+
 static uint32_t slug_tools(const ng_input_t *in) {
     (void)in;
     const Uint8 *k = SDL_GetKeyboardState(NULL);
     uint32_t bits = 0;
+    slug_tools_off(k);
     for (int t = 0; t < 5; t++) {
         if (!slug_training_uses(t_bit[t])) continue;
         for (int p = 0; p < 2; p++) {

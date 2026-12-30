@@ -280,11 +280,7 @@ namespace {
         return false;
     }
     bool AsksForVehicle(const Board &b, int side) {
-        uint32_t &word = const_cast<Board &>(b).featureWords[60];
-        const uint32_t bit = side ? 2 : 1, was = word & bit,
-                       held = (Byte(b, side ? 0x10FD9C : 0x10FD96) & 0x80) ? bit : 0;
-        word = (word & ~bit) | held;
-        return Playing(b, side) && held && !was;
+        return Playing(b, side) && (Byte(b, side ? 0x10FD9C : 0x10FD96) & 0x80) != 0;
     }
     void CallVehicle(Board &b, int side) {
         if (Word(b, kVehicle[side]) == 0 && !SlugAbout(b)) {

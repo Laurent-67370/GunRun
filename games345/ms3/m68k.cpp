@@ -4,6 +4,7 @@
 #include "fps60.h"
 #include "neogeo.h"
 #include "margin/preclip.h"
+#include "margin/ape.h"
 #include "../margin/leavers.h"
 // SPDX-License-Identifier: GPL-3.0-only
 // Copyright (C) 2026 Tommy McLeroy. Part of neogecomp; from cps2recomp: https://github.com/tmcleroy/cps2recomp
@@ -507,6 +508,7 @@ void M68K::Interpret(uint32_t address) {
 }
 
 void M68K::Execute(uint16_t op) {
+    if (op == 0x102e && pc == 0x5c8bc) ape::clear(*this);
     if ((op == 0x64dc || op == 0x64de) && pc >= 0xf716 && pc <= 0x1317a) {
         const auto &b = static_cast<const NeoGeo &>(bus);
         const unsigned ip = pc - 2;

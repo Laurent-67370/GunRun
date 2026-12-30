@@ -20,9 +20,9 @@ REXCVAR_DEFINE_INT32(play_time, 60, "Options", "Time limit: 60 to 90");
 REXCVAR_DECLARE(bool, no_continue);
 
 namespace {
-// Somebody plays: not Score attack, and not one of the game's demos (recorded buttons, so they need everything as it was)
+// Somebody plays: not Score attack (a Speedrun has the player's own), and not one of the game's demos (recorded buttons, so they need everything as it was)
 bool Free(const uint8_t* base) {
-  return !metalslugxx::AttackOn() && !(base[0x82D30330] | base[0x82D30331] | base[0x82D30332] | base[0x82D30333]);
+  return (!metalslugxx::AttackOn() || metalslugxx::AttackTimed()) && !(base[0x82D30330] | base[0x82D30331] | base[0x82D30332] | base[0x82D30333]);
 }
 // The main mission: 1 = one player, 7 = two
 bool Main(const uint8_t* base) { return (base[0x82DD00E0] == 1 || base[0x82DD00E0] == 7) && Free(base); }

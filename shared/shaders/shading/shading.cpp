@@ -23,6 +23,7 @@
 
 #define LIBRA_RUNTIME_OPENGL
 #include "../third_party/librashader.h"
+#include "../common/slug_shade_library.h"
 #include "slug_shade_vk.h"
 
 namespace port {
@@ -87,7 +88,12 @@ namespace {
             fprintf(stderr, "shader library: %s\n", object ? "loaded" : failed.c_str());
 #endif
             if (!object) {
+#ifdef _WIN32
+                const char *base = SDL_GetBasePath();
+                why = slug::WhyNoShaderLibrary(std::filesystem::u8path(base ? base : "").wstring());
+#else
                 why = std::string("no ") + name + " beside the game (" + failed + ")";
+#endif
                 return false;
             }
             bool all = true;

@@ -57,7 +57,7 @@ namespace {
     };
     static_assert(kWords <= 64, "Board::featureWords holds 64");
 
-    enum class Pending { None, BeginStage, ScoreAttack };
+    enum class Pending { None, BeginStage, ScoreAttack, Speedrun };
     Pending g_pending = Pending::None;
 
     // Standard MVS backup RAM credit counter for slot 1 (0xD00034 -> backup[0x34])
@@ -71,15 +71,16 @@ namespace {
         b.featureWords[kBossSkipActive] = 0;
         b.featureWords[kLastStagePlus] = 0;
         b.featureWords[kProtected] = 0;
-        if (g_pending == Pending::ScoreAttack) {
-            slugattack::Begin(SavesDir());
+        if (g_pending == Pending::ScoreAttack || g_pending == Pending::Speedrun) {
+            const bool timed = g_pending == Pending::Speedrun;
+            slugattack::Begin(SavesDir(), timed);
             b.featureWords[kScoreAttack] = 1;
             b.featureWords[kSeenGame] = 0;
             b.featureWords[kPeakScore] = 0;
             b.featureWords[kBeatBest] = 0;
             b.featureWords[kTargetStagePlus] = 0;
             b.featureWords[kUnseenActive] = g_facts.unseenTo ? 1u : 0u;
-            if (b.backup.size() > kMvsCreditOffset) {
+            if (!timed && b.backup.size() > kMvsCreditOffset) {
                 b.backup[kMvsCreditOffset] = 0;
             }
         } else if (g_pending == Pending::BeginStage) {
@@ -243,6 +244,15 @@ namespace {
         return toPoint && b.featureWords[kBossSkipActive] && !AtPoint(b, values) ? 0 : -1;
     }
 
+    // The vehicle's button goes down: once per press, from whether it is held. (The game's own "just pressed" byte is
+    // often cleared again before anybody here can look.)
+    constexpr int kAskedWord = 60; // Board::featureWords: who held it last frame, a bit each
+    bool AsksNow(Board &b, int side) {
+        const uint32_t bit = 1u << side, was = b.featureWords[kAskedWord] & bit, held = g_facts.asks(b, side) ? bit : 0;
+        b.featureWords[kAskedWord] = (b.featureWords[kAskedWord] & ~bit) | held;
+        return held && !was;
+    }
+
     void OnBeforeFrame(Board &b, const std::vector<int> &values) {
         const bool scoreAttack = b.featureWords[kScoreAttack] != 0;
         if (scoreAttack) {
@@ -269,7 +279,7 @@ namespace {
                 before[f] = now;
             }
             if (more) {
-                slugattack::Say("CHEATS ARE OFF IN SCORE ATTACK");
+                slugattack::Say(slugattack::Timed() ? "CHEATS ARE OFF IN A SPEEDRUN" : "CHEATS ARE OFF IN SCORE ATTACK");
             }
             return;
         }
@@ -315,7 +325,7 @@ namespace {
             g_facts.infiniteAmmo(b);
         }
         for (int side = 0; side < 2 && Value(values, kCallVehicle) > 0 && !skippingToBoss; side++) {
-            if (g_facts.inStage(b) && g_facts.asks(b, side)) {
+            if (AsksNow(b, side) && g_facts.inStage(b)) {
                 g_facts.callVehicle(b, side);
             }
         }
@@ -356,7 +366,7 @@ namespace {
     }
 
     void OnCommand(int which) {
-        g_pending = (which == 0) ? Pending::ScoreAttack : Pending::None;
+        g_pending = which == 0 ? Pending::ScoreAttack : which == 1 ? Pending::Speedrun : Pending::None;
     }
 } // namespace
 
@@ -472,6 +482,7 @@ Game MakeGame(const Facts &facts) {
             {"Game", "Score attack",
              "Get the highest score you can on one credit. For one player, from Mission 1, with the arcade's difficulty and 3 lives."
              " No continues, cheats or rewind. Your best scores are kept. This leaves the game you're in."});
+        game.commands.push_back({"Game", SLUG_RUN_TITLE, SLUG_RUN_WORDS});
         game.command = OnCommand;
         game.readout = OnReadout;
     }
