@@ -127,22 +127,6 @@ bool LoadSet(const std::string &where, const GameConfig &config, NeoGeo &board, 
             changed.push_back(std::move(c));
         }
     }
-    // GunRun: game.cfg's `rom_also`, in the same form: another copy of a file, used when the set does not have the first
-    std::vector<Changed> also;
-    {
-        std::istringstream list(value("rom_also"));
-        std::string one, from;
-        while (list >> one) {
-            const size_t eq = one.find('=');
-            Changed c;
-            if (eq == std::string::npos || !ParseFile(one.substr(0, eq), from, c.from) ||
-                !ParseFile(one.substr(eq + 1), c.name, c.crc)) {
-                error = "game.cfg's rom_also is not file:crc=file:crc: " + one;
-                return false;
-            }
-            also.push_back(std::move(c));
-        }
-    }
     const std::vector<std::string> places = Places(where, set, parents);
     std::string missing, first;
     for (const std::string &place : places) {
@@ -151,17 +135,6 @@ bool LoadSet(const std::string &where, const GameConfig &config, NeoGeo &board, 
             continue;
         }
         source.OpenParents(place, where, parents);
-        const auto find = [&](uint32_t crc, std::vector<uint8_t> &into) {
-            if (source.FindAny(crc, into)) {
-                return true;
-            }
-            for (const Changed &c : also) {
-                if (c.from == crc && source.FindAny(c.crc, into)) {
-                    return true;
-                }
-            }
-            return false;
-        };
         if (first.empty()) {
             first = missing;
         }
@@ -182,7 +155,7 @@ bool LoadSet(const std::string &where, const GameConfig &config, NeoGeo &board, 
                     crc = c.crc;
                 }
             }
-            if (!find(crc, data) || e.src + e.len > data.size()) {
+            if (!source.FindAny(crc, data) || e.src + e.len > data.size()) {
                 missing = name;
                 break;
             }
@@ -229,7 +202,7 @@ bool LoadSet(const std::string &where, const GameConfig &config, NeoGeo &board, 
         auto one = [&](const char *key, std::vector<uint8_t> &into) {
             std::string name;
             uint32_t crc = 0;
-            if (!ParseFile(value(key), name, crc) || !find(crc, into)) {
+            if (!ParseFile(value(key), name, crc) || !source.FindAny(crc, into)) {
                 missing = name.empty() ? key : name;
                 return false;
             }

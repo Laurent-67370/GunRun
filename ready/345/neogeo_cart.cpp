@@ -354,18 +354,6 @@ namespace {
         return false;
     }
 
-    // GunRun: whether the samples are unscrambled already (by Pcm2Solve's own two checksums)
-    bool Pcm2Plain(const std::vector<uint8_t> &ym, uint32_t firstCheck, uint32_t allCheck) {
-        std::vector<uint8_t> first(128), all(4096);
-        for (uint32_t k = 0; k < first.size(); k++) {
-            first[k] = ym[2 * k];
-        }
-        for (uint32_t k = 0; k < all.size(); k++) {
-            all[k] = ym[(k * 0x10C5 + 0x35 * (k >> 3)) & (kSamples - 1)];
-        }
-        return Crc(first) == firstCheck && Crc(all) == allCheck;
-    }
-
     // ---- KOF 2002's program (and Matrimelee's): the 4 MB above the first MB in 512 KB parts out of order ----
     void Kof2002Decrypt68k(std::vector<uint8_t> &p) {
         static constexpr uint32_t kSec[8] = {0x100000, 0x280000, 0x300000, 0x180000, 0x000000, 0x380000, 0x200000, 0x080000};
@@ -755,20 +743,15 @@ bool NeoGeo::Protect(const std::string &kind, const std::string &spriteCheck, co
         }
         const int key = CmcSolveKey(kCmc50, sprites, check, checkFromEnd);
         const size_t second = sampleCheck.find(',');
-        if (key < 0 || second == std::string::npos) {
-            return false;
-        }
-        const uint32_t firstCheck = static_cast<uint32_t>(std::strtoul(sampleCheck.c_str(), nullptr, 16));
-        const uint32_t allCheck = static_cast<uint32_t>(std::strtoul(sampleCheck.c_str() + second + 1, nullptr, 16));
-        if (!Pcm2Plain(adpcmA, firstCheck, allCheck) && !Pcm2Solve(adpcmA, firstCheck, allCheck)) {
+        if (key < 0 || second == std::string::npos ||
+            !Pcm2Solve(adpcmA, static_cast<uint32_t>(std::strtoul(sampleCheck.c_str(), nullptr, 16)),
+                       static_cast<uint32_t>(std::strtoul(sampleCheck.c_str() + second + 1, nullptr, 16)))) {
             return false;
         }
         CmcGfxDecrypt(kCmc50, sprites, key);
         CmcFixFromSprites(sprites, fix, 0x20000);
         video.fixBankType = 0;
-        if (Crc(m1) != 0x6866D696) { // (268-m1d, decrypted already: game.cfg's rom_also)
-            Cmc50M1Decrypt(m1);
-        }
+        Cmc50M1Decrypt(m1);
         cart = Cart::Pvc;
         PvcReset();
         return true;

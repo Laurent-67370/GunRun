@@ -81,20 +81,6 @@ final class Games {
             "268-v2c.v2", "c40613ed"),
     };
 
-    // Another copy of a file, which the game takes as well (rom_also in lib/neogecomp/games/mslug5/game.cfg)
-    static final String[] ALSO = {
-        "268-c1c.c1", "27d59de8",
-        "268-c2c.c2", "e600dee1",
-        "268-c3c.c3", "b650f098",
-        "268-c4c.c4", "10499589",
-        "268-c5c.c5", "19352405",
-        "268-c6c.c6", "b1531523",
-        "268-c7c.c7", "fe2c1338",
-        "268-c8c.c8", "ecce3141",
-        "268-m1.m1", "6866d696",
-        "268-v1c.v1", "14848c5c",
-        "268-v2c.v2", "696cce3b"};
-
     // 3, 4 and 5 run on the other engine (games345), with SDL 3
     static boolean newEngine(Game g) {
         return g.id.equals("mslug3") || g.id.equals("mslug4") || g.id.equals("mslug5");
@@ -123,13 +109,9 @@ final class Games {
         for (int i = 0; i < BIOS.length; i += 2)
             if (BIOS[i + 1].equals(c))
                 return new File(bios(games), BIOS[i]);
-        String also = "";
-        for (int i = 0; i < ALSO.length; i += 2)
-            if (ALSO[i + 1].equals(c))
-                also = ALSO[i];
         for (Game g : ALL)
             for (int i = 0; i < g.files.length; i += 2)
-                if (g.files[i + 1].equals(c) || g.files[i].equals(also))
+                if (g.files[i + 1].equals(c))
                     return new File(roms(games, g), g.files[i]);
         return null;
     }
