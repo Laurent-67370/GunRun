@@ -72,6 +72,23 @@ A few pieces of code in 2, 2 Turbo, 4 and 5 are not translated. The programs run
 get and where to put it. Both also need the game's translated code, made from your own copy. For XX, a part of our
 changes is missing here for now.
 
+## Android: Metal Slug 1, 2 and X
+
+This is experimental, and there is no download: you build it from your own ROMs. It makes the games' libraries for
+64-bit ARM. The app around them comes later.
+
+You need the Android NDK (26) and SDL 2, built for `arm64-v8a`. Put into `slug-private/sdk/android`:
+
+- `SDL2/include/SDL2` and `SDL2/lib/libSDL2.so`
+- `SDL3/include`, from SDL 3's source
+
+Set `SLUG_TARGET=android`, and `SLUG_LLVM` to the NDK's `toolchains/llvm/prebuilt/<host>/bin`. Translate the games
+without `SLUG_TARGET`, as above. Then `ready/objects.py` and `games12/build.py` make `libmslug.so`, `libmslug2.so` and
+`libmslugx.so` in `slug-private/android-arm64/out`.
+
+With `SLUG_INTERPRETED=1`, `games12/build.py 1` needs no ROMs and no translated code. The game then runs on the 68000
+emulator, without the Extended picture.
+
 ## The same bytes again
 
 The same sources and tools give the same programs, byte for byte. `build_all.py` says so if there is an `expected.txt`.
