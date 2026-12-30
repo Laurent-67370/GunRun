@@ -53,11 +53,39 @@ final class Games {
             "256-v3.v3", "0eaec17c",
             "256-v4.v4", "9b4b22d4",
             "neo-sma", "9cd55736"),
+        new Game("mslug5", "Metal Slug 5",
+            "268-c1c.c1", "ab7c389a",
+            "268-c2c.c2", "3560881b",
+            "268-c3c.c3", "3af955ea",
+            "268-c4c.c4", "c329c373",
+            "268-c5c.c5", "959c8177",
+            "268-c6c.c6", "010a831b",
+            "268-c7c.c7", "6d72a969",
+            "268-c8c.c8", "551d720e",
+            "268-m1.m1", "4a5a6e0e",
+            "268-p1cr.p1", "d0466792",
+            "268-p2cr.p2", "fbf6b61e",
+            "268-v1c.v1", "ae31d60c",
+            "268-v2c.v2", "c40613ed"),
     };
 
-    // 3 runs on the other engine (games345), with SDL 3
+    // Another copy of a file, which the game takes as well (rom_also in lib/neogecomp/games/mslug5/game.cfg)
+    static final String[] ALSO = {
+        "268-c1c.c1", "27d59de8",
+        "268-c2c.c2", "e600dee1",
+        "268-c3c.c3", "b650f098",
+        "268-c4c.c4", "10499589",
+        "268-c5c.c5", "19352405",
+        "268-c6c.c6", "b1531523",
+        "268-c7c.c7", "fe2c1338",
+        "268-c8c.c8", "ecce3141",
+        "268-m1.m1", "6866d696",
+        "268-v1c.v1", "14848c5c",
+        "268-v2c.v2", "696cce3b"};
+
+    // 3 and 5 run on the other engine (games345), with SDL 3
     static boolean newEngine(Game g) {
-        return g.id.equals("mslug3");
+        return g.id.equals("mslug3") || g.id.equals("mslug5");
     }
 
     static Game byId(String id) {
@@ -83,9 +111,13 @@ final class Games {
         for (int i = 0; i < BIOS.length; i += 2)
             if (BIOS[i + 1].equals(c))
                 return new File(bios(games), BIOS[i]);
+        String also = "";
+        for (int i = 0; i < ALSO.length; i += 2)
+            if (ALSO[i + 1].equals(c))
+                also = ALSO[i];
         for (Game g : ALL)
             for (int i = 0; i < g.files.length; i += 2)
-                if (g.files[i + 1].equals(c))
+                if (g.files[i + 1].equals(c) || g.files[i].equals(also))
                     return new File(roms(games, g), g.files[i]);
         return null;
     }
@@ -109,7 +141,7 @@ final class Games {
 
     // Pictures and sounds: 250-c3.bin, 241-v1.v1 ...
     static boolean playsDamaged(File f) {
-        if (f.getName().startsWith("256-")) // Metal Slug 3 checks its files itself
+        if (f.getName().matches("2(56|68)-.*")) // Metal Slug 3 and 5 check their files themselves
             return false;
         return f.getName().matches("[0-9]{3}-[cv][0-9]+\\..*");
     }

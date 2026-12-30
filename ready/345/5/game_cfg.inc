@@ -27,6 +27,9 @@ title_frame = 760
 title_screen = 860
 # The sound driver
 sound_program = 268-m1.m1:4a5a6e0e
+# GunRun: another copy of the set, with the same 68000 program. Its pictures pass sprite_check below. Its sound driver
+# (m1d) and samples (v1d, v2d) are decrypted already (machine/neogeo_cart.cpp)
+rom_also = 268-c1c.c1:ab7c389a=268-c1.bin:27d59de8 268-c2c.c2:3560881b=268-c2.bin:e600dee1 268-c3c.c3:3af955ea=268-c3.bin:b650f098 268-c4c.c4:c329c373=268-c4.bin:10499589 268-c5c.c5:959c8177=268-c5.bin:19352405 268-c6c.c6:010a831b=268-c6.bin:b1531523 268-c7c.c7:6d72a969=268-c7.bin:fe2c1338 268-c8c.c8:551d720e=268-c8.bin:ecce3141 268-m1.m1:4a5a6e0e=268-m1d.bin:6866d696 268-v1c.v1:ae31d60c=268-v1d.bin:14848c5c 268-v2c.v2:c40613ed=268-v2d.bin:696cce3b
 
 # The cartridge: SNK's NEO-PVC (the program scrambled, 8 KB of RAM at 2FE000, its own banking and a colour converter),
 # CMC50 (sprites, fix tiles and the sound driver encrypted; the fix tiles not banked: the core's romsets.xml gives no cmc)
