@@ -1886,6 +1886,9 @@ void window_close(void) {
 int deck_select(int *speed, int *view, int *aspect) {
     int a = 0, b = 0, c = 0;
     *view = 2; // The whole picture of a Steam Deck, 16:10
+#ifdef SLUG_ANDROID
+    *aspect = 1; // (a phone is wider than 16:10: 16:9 to begin with)
+#endif
     int full = 1;
     const char *setup = getenv("SLUG_SETUP");
     if (setup && sscanf(setup, "%d%d%d%d", speed, view, aspect, &full) != 4) return -1;
