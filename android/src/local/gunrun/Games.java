@@ -53,6 +53,18 @@ final class Games {
             "256-v3.v3", "0eaec17c",
             "256-v4.v4", "9b4b22d4",
             "neo-sma", "9cd55736"),
+        new Game("mslug4", "Metal Slug 4",
+            "263-c1.c1", "84865f8a",
+            "263-c2.c2", "81df97f2",
+            "263-c3.c3", "1a343323",
+            "263-c4.c4", "942cfb44",
+            "263-c5.c5", "a748854f",
+            "263-c6.c6", "5c8ba116",
+            "263-m1.m1", "46ac8228",
+            "263-p1.p1", "27e4def3",
+            "263-p2.sp2", "fdb7aed8",
+            "263-v1.v1", "01e9b9cd",
+            "263-v2.v2", "4ab2bf81"),
         new Game("mslug5", "Metal Slug 5",
             "268-c1c.c1", "ab7c389a",
             "268-c2c.c2", "3560881b",
@@ -83,9 +95,9 @@ final class Games {
         "268-v1c.v1", "14848c5c",
         "268-v2c.v2", "696cce3b"};
 
-    // 3 and 5 run on the other engine (games345), with SDL 3
+    // 3, 4 and 5 run on the other engine (games345), with SDL 3
     static boolean newEngine(Game g) {
-        return g.id.equals("mslug3") || g.id.equals("mslug5");
+        return g.id.equals("mslug3") || g.id.equals("mslug4") || g.id.equals("mslug5");
     }
 
     static Game byId(String id) {
@@ -141,7 +153,7 @@ final class Games {
 
     // Pictures and sounds: 250-c3.bin, 241-v1.v1 ...
     static boolean playsDamaged(File f) {
-        if (f.getName().matches("2(56|68)-.*")) // Metal Slug 3 and 5 check their files themselves
+        if (f.getName().matches("2(56|63|68)-.*")) // Metal Slug 3, 4 and 5 check their files themselves
             return false;
         return f.getName().matches("[0-9]{3}-[cv][0-9]+\\..*");
     }

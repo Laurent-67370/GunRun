@@ -26,10 +26,10 @@ import slugbuild
 
 APP = HERE.parent / 'android'
 SDL = slugbuild.SDL2
-SDL3 = slugbuild.SDL3  # Only for 3 and 5
+SDL3 = slugbuild.SDL3  # Only for 3, 4 and 5
 WORK = slugbuild.MADE / 'apk'
 KEY = slugbuild.P / 'android-debug.keystore'
-GAMES = ('mslug', 'mslug2', 'mslugx', 'mslug3', 'mslug5')
+GAMES = ('mslug', 'mslug2', 'mslugx', 'mslug3', 'mslug4', 'mslug5')
 OLDEST, TARGET = '29', '35'  # (Android 10: tools/android.py)
 
 

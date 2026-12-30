@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
-// GunRun for Android: Metal Slug 3 and 5, on the engine of games345. It uses SDL 3, whose Java classes have the same names as
-// SDL 2's: this SDL 3 is built with its own package, org.libsdl3.app (docs/BUILDING.md). The game gets what the PC
-// launcher gives it (launcher/slug/go.cpp): 16:9, the full play area and no slowdown.
+// GunRun for Android: Metal Slug 3, 4 and 5, on the engine of games345. It uses SDL 3, whose Java classes have the
+// same names as SDL 2's: this SDL 3 is built with its own package, org.libsdl3.app (docs/BUILDING.md). The game
+// gets what the PC launcher gives it (launcher/slug/go.cpp): 16:9, the full play area and no slowdown.
 package local.gunrun;
 
 import android.media.AudioManager;
