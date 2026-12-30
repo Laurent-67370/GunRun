@@ -128,6 +128,7 @@ public class LauncherActivity extends Activity {
                 String name = e.getName();
                 name = name.substring(name.lastIndexOf('/') + 1).toLowerCase(Locale.ROOT);
                 if (name.isEmpty() || name.startsWith(".")) continue;
+                name = RomNames.gunRun(name);
                 File out = new File(dir, name), part = new File(dir, name + ".part");
                 try (OutputStream o = new FileOutputStream(part)) {
                     for (int k; (k = zip.read(buf)) > 0;) o.write(buf, 0, k);
