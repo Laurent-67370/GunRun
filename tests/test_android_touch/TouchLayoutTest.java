@@ -30,14 +30,15 @@ public class TouchLayoutTest {
             float side = (w - h * 400 / 224f) / 2; // (what the 16:9 picture leaves at each side)
             if (w * 9 >= h * 20) {
                 boolean beside = true;
-                for (int i = 0; i < TouchLayout.LABELS.length; i++)
+                for (int i = 3; i < TouchLayout.LABELS.length; i++) // (D, Coin, Start, Menu)
                     beside &= t.x[i] * w + t.r[i] * u <= side || t.x[i] * w - t.r[i] * u >= w - side;
-                check(beside, "no button covers the 16:9 picture (" + w + "x" + h + ")");
+                check(beside, "D, Coin, Start and Menu do not cover the 16:9 picture (" + w + "x" + h + ")");
             }
             String on = " (" + w + "x" + h + ")";
             check(inside, "every default button is whole on the screen" + on);
             check(apart, "no two default buttons overlap" + on);
             check(centres, "a button's centre hits that button" + on);
+            check(Math.abs(t.y[0] - t.y[1]) * h < t.r[0] * u, "A and B lie side by side" + on);
             check(clearOfGear, "no button covers the settings wheel" + on);
             check(t.hit(0.25f * w, 0.6f * h, w, h) < 0, "the stick's side (left middle) hits no button" + on);
         }

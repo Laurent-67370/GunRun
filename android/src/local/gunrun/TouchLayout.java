@@ -8,12 +8,13 @@ import java.util.Locale;
 
 final class TouchLayout {
     static final String[] LABELS = {"A", "B", "C", "D", "COIN", "START", "MENU"};
-    // The default. On a 20:9 phone the 16:9 picture leaves a black strip at each side, 0.218 of the short side wide: all the buttons lie
-    // in those two. At the right, from the bottom: B jump, A shoot, C grenade, then D, which these games do not use, and the menu. At the
-    // left, under the wheel: Coin and Start, small, for the beginning only. Each: the edge it is measured from (0 right, 1 left), the
-    // distance from it, the distance from the bottom (positive) or top (negative) edge, and the radius, all in short sides (fit)
+    // The default. A shoot, B jump and C grenade lie in an arc around the right thumb, A and B side by side, so it can roll from one to
+    // the other or press both: over a corner of the picture, but stacked beside it they were awkward to play with. What is not needed in
+    // a fight lies in the black strips a 20:9 phone has beside the 16:9 picture (0.218 of the short side wide): D, which these games do
+    // not use, and the menu at the top right, Coin and Start under the wheel at the left. Each: the edge it is measured from (0 right,
+    // 1 left), the distance from it, the distance from the bottom (positive) or top (negative) edge, and the radius, all in short sides (fit)
     private static final float[][] DEFAULT = {
-        {0, 0.11f, 0.360f, 0.105f}, {0, 0.11f, 0.125f, 0.105f}, {0, 0.11f, 0.595f, 0.105f}, {0, 0.11f, -0.225f, 0.055f},
+        {0, 0.130f, 0.200f, 0.120f}, {0, 0.395f, 0.140f, 0.115f}, {0, 0.215f, 0.450f, 0.105f}, {0, 0.11f, -0.225f, 0.055f},
         {1, 0.11f, -0.210f, 0.060f}, {1, 0.11f, -0.350f, 0.060f}, {0, 0.11f, -0.080f, 0.055f},
     };
     boolean fresh;            // the default, not yet placed on a screen
