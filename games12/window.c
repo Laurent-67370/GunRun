@@ -825,7 +825,18 @@ static int menu_event(const SDL_Event *e) {
         case SDL_SCANCODE_RIGHT: return EV_RIGHT;
         case SDL_SCANCODE_RETURN: case SDL_SCANCODE_KP_ENTER: case SDL_SCANCODE_SPACE: return EV_OK;
         case SDL_SCANCODE_ESCAPE: case SDL_SCANCODE_BACKSPACE: return EV_BACK;
+#ifdef SLUG_ANDROID
+        // (Android: the touch controls are player 1's keys, so their A and B work the menus as the hint at the bottom says;
+        // and the system's Back goes back)
+        case SDL_SCANCODE_AC_BACK: return EV_BACK;
+        default:
+            // (the first menu comes before the settings are read: the default keys then)
+            if (e->key.keysym.scancode == (s_set_loaded ? s_set.keys[0][K_A] : k_default_keys[0][K_A])) return EV_OK;
+            if (e->key.keysym.scancode == (s_set_loaded ? s_set.keys[0][K_B] : k_default_keys[0][K_B])) return EV_BACK;
+            return EV_NONE;
+#else
         default: return EV_NONE;
+#endif
         }
     }
     if (e->type == SDL_CONTROLLERBUTTONDOWN) {
@@ -1313,6 +1324,10 @@ static unsigned menu_down(void) {
     if (k[SDL_SCANCODE_RIGHT]) b |= SB_RIGHT;
     if (k[SDL_SCANCODE_RETURN] || k[SDL_SCANCODE_KP_ENTER] || k[SDL_SCANCODE_SPACE]) b |= SB_OK;
     if (k[SDL_SCANCODE_BACKSPACE]) b |= SB_BACK;
+#ifdef SLUG_ANDROID
+    if (k[s_set_loaded ? s_set.keys[0][K_A] : k_default_keys[0][K_A]]) b |= SB_OK; // (the touch controls' A and B: menu_event)
+    if (k[s_set_loaded ? s_set.keys[0][K_B] : k_default_keys[0][K_B]] || k[SDL_SCANCODE_AC_BACK]) b |= SB_BACK;
+#endif
     if (k[SDL_SCANCODE_Q]) b |= SB_PREV;
     if (k[SDL_SCANCODE_E]) b |= SB_NEXT;
     if (k[SDL_SCANCODE_DELETE]) b |= SB_DEFAULT;
@@ -1996,6 +2011,9 @@ void window_close(void) {
 int deck_select(int *speed, int *view, int *aspect) {
     int a = 0, b = 0, c = 0;
     *view = 2; // The whole picture of a Steam Deck, 16:10
+#ifdef SLUG_ANDROID
+    *aspect = 1; // (a phone is wider than 16:10: 16:9 to begin with)
+#endif
     int full = 1;
     const char *setup = getenv("SLUG_SETUP");
     if (setup && sscanf(setup, "%d%d%d%d", speed, view, aspect, &full) != 4) return -1;

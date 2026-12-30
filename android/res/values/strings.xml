@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="add_sets">Add my .zip files</string>
+    <string name="play">Play %1$s</string>
+    <string name="game_to_add">%1$s (add %2$s.zip)</string>
+    <string name="bios_missing">neogeo.zip, which every game needs, is missing: %1$s</string>
+    <string name="damaged">%1$s: %2$s is damaged. The game starts, but some pictures or sounds can be wrong. Add an undamaged copy of %3$s.zip to put it right.</string>
+    <string name="missing">%1$s, files missing or from another version: %2$s</string>
+    <string name="controls">Controls: the stick on the left; FIRE (hold it to keep shooting), JUMP and GRENADE on the right; START to begin. In the menus, FIRE (A) chooses and JUMP (B) goes back. The wheel ⚙ at the top left of the game sets the buttons.</string>
+    <string name="add_help">Add your own files (the MAME or FinalBurn Neo sets). You can choose several at once. They are copied into the app, once.</string>
+    <string name="no_start">The game could not start: %1$s</string>
+    <string name="copying">Copying…</string>
+    <string name="copied">Files known and copied: %1$d.</string>
+    <string name="none_known">No file is known: these games are another version than the one GunRun knows.</string>
+    <string name="not_zip">These are not .zip files.</string>
+    <string name="none_good">There is no undamaged file to copy.</string>
+    <string name="damaged_in_zip">Damaged in the zip: %1$s.</string>
+    <string name="copy_failed">The copy failed: %1$s</string>
+    <string name="smaller">Smaller</string>
+    <string name="bigger">Bigger</string>
+    <string name="fainter">Fainter</string>
+    <string name="stronger">Stronger</string>
+    <string name="vibration_on">Vibration on</string>
+    <string name="vibration_off">Vibration off</string>
+    <string name="defaults">Default</string>
+    <string name="done">Done</string>
+    <string name="edit_help">Drag a button to move it, tap it to choose it</string>
+    <string name="chosen">Chosen button: %1$s. Opacity: %2$d %%</string>
+    <string name="chosen_none">No button chosen: the size changes for all. Opacity: %1$d %%</string>
+    <string name="fire">FIRE</string>
+    <string name="jump">JUMP</string>
+    <string name="grenade">GRENADE</string>
+    <string name="start">START</string>
+    <string name="pause">PAUSE</string>
+    <string name="stick">STICK</string>
+    <string name="auto_fire_on">Auto-fire on</string>
+    <string name="auto_fire_off">Auto-fire off</string>
+</resources>
