@@ -6,7 +6,7 @@
     <string name="bios_missing">neogeo.zip, nécessaire à tous les jeux, manque : %1$s</string>
     <string name="damaged">%1$s : %2$s est abîmé. Le jeu démarre, mais des images ou des sons peuvent être faux. Ajoute une copie saine de %3$s.zip pour corriger.</string>
     <string name="missing">%1$s, fichiers manquants ou d’une autre version : %2$s</string>
-    <string name="controls">Commandes : stick à gauche ; A tir, B saut, C grenade ; COIN puis START pour commencer. La roue ⚙ en haut à gauche du jeu règle les boutons.</string>
+    <string name="controls">Commandes : stick à gauche ; TIR (reste appuyé pour tirer sans arrêt), SAUT et GRENADE à droite ; START pour commencer. Dans les menus, TIR (A) choisit et SAUT (B) revient. La roue ⚙ en haut à gauche du jeu règle les boutons.</string>
     <string name="add_help">Ajoute tes propres fichiers (les jeux MAME ou FinalBurn Neo). Tu peux en choisir plusieurs à la fois. Ils sont copiés dans l’application, une seule fois.</string>
     <string name="no_start">Le jeu n’a pas pu démarrer : %1$s</string>
     <string name="copying">Copie en cours…</string>
@@ -27,4 +27,12 @@
     <string name="edit_help">Fais glisser un bouton pour le déplacer, touche-le pour le choisir</string>
     <string name="chosen">Bouton choisi : %1$s. Opacité : %2$d %%</string>
     <string name="chosen_none">Aucun bouton choisi : la taille change pour tous. Opacité : %1$d %%</string>
+    <string name="fire">TIR</string>
+    <string name="jump">SAUT</string>
+    <string name="grenade">GRENADE</string>
+    <string name="start">START</string>
+    <string name="pause">PAUSE</string>
+    <string name="stick">STICK</string>
+    <string name="auto_fire_on">Tir auto oui</string>
+    <string name="auto_fire_off">Tir auto non</string>
 </resources>
