@@ -1,0 +1,104 @@
+// SPDX-License-Identifier: GPL-3.0-only
+// GunRun for Android: the games of the app and the files each reads from the player's sets. A file is known by its
+// checksum (CRC-32), as on the PC (docs/ROMS.md, where these come from): sets of different ages name the same file
+// 201-p1.p1 or 201-p1.bin. It is stored under the name the program opens. No Android in here: tests/test_android_games
+// runs it on a PC.
+package local.gunrun;
+
+import java.io.File;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Locale;
+
+final class Games {
+    static final class Game {
+        final String id, title; // (id: the library lib<id>.so, the folder games/<id> and the set <id>.zip)
+        final String[] files; // name, CRC-32, name, CRC-32 ...
+        Game(String id, String title, String... files) {
+            this.id = id;
+            this.title = title;
+            this.files = files;
+        }
+    }
+
+    // neogeo.zip, for every game: games/bios
+    static final String[] BIOS = {
+        "000-lo.lo", "5a86cff2", "sfix.sfix", "c2ea0cfd", "sm1.sm1", "94416d67", "sp-s2.sp1", "9036d879"};
+
+    static final Game[] ALL = {
+        new Game("mslug", "Metal Slug", "201-c1.c1", "72813676", "201-c2.c2", "96f62574", "201-c3.c3", "5121456a",
+            "201-c4.c4", "f4ad59a3", "201-m1.m1", "c28b3253", "201-p1.p1", "08d8daa5", "201-s1.s1", "2f55958d",
+            "201-v1.v1", "23d22ed1", "201-v2.v2", "472cf9db"),
+        new Game("mslug2", "Metal Slug 2", "241-c1.c1", "394b5e0d", "241-c2.c2", "e5806221", "241-c3.c3", "9f6bfa6f",
+            "241-c4.c4", "7d3e306f", "241-m1.m1", "94520ebd", "241-p1.p1", "2a53c5da", "241-p2.sp2", "38883f44",
+            "241-s1.s1", "f3d32f0f", "241-v1.v1", "99ec20e8", "241-v2.v2", "ecb16799"),
+        new Game("mslugx", "Metal Slug X", "250-c1.bin", "09a52c6f", "250-c2.bin", "31679821", "250-c3.bin", "fd602019",
+            "250-c4.bin", "31354513", "250-c5.bin", "a4b56124", "250-c6.bin", "83e3e69d", "250-m1.bin", "fd42a842",
+            "250-p1.bin", "81f1f60b", "250-p2.bin", "1fda2e12", "250-s1.bin", "fb6f441d", "250-v1.bin", "c79ede73",
+            "250-v2.bin", "ea9aabe1", "250-v3.bin", "2ca65102"),
+    };
+
+    static Game byId(String id) {
+        for (Game g : ALL)
+            if (g.id.equals(id))
+                return g;
+        return null;
+    }
+
+    static File home(File games, Game g) {
+        return new File(games, g.id);
+    }
+    static File roms(File games, Game g) {
+        return new File(home(games, g), "files");
+    }
+    static File bios(File games) {
+        return new File(games, "bios");
+    }
+
+    // Where a file with this checksum belongs; null: no game here reads it
+    static File place(File games, long crc) {
+        String c = String.format(Locale.ROOT, "%08x", crc & 0xFFFFFFFFL);
+        for (int i = 0; i < BIOS.length; i += 2)
+            if (BIOS[i + 1].equals(c))
+                return new File(bios(games), BIOS[i]);
+        for (Game g : ALL)
+            for (int i = 0; i < g.files.length; i += 2)
+                if (g.files[i + 1].equals(c))
+                    return new File(roms(games, g), g.files[i]);
+        return null;
+    }
+
+    private static void missing(File dir, String[] files, List<String> out) {
+        for (int i = 0; i < files.length; i += 2)
+            if (!new File(dir, files[i]).isFile())
+                out.add(files[i]);
+    }
+
+    static List<String> missingBios(File games) {
+        List<String> out = new ArrayList<>();
+        missing(bios(games), BIOS, out);
+        return out;
+    }
+    static List<String> missing(File games, Game g) {
+        List<String> out = new ArrayList<>();
+        missing(roms(games, g), g.files, out);
+        return out;
+    }
+
+    // Pictures and sounds: 250-c3.bin, 241-v1.v1 ...
+    static boolean playsDamaged(File f) {
+        return f.getName().matches("[0-9]{3}-[cv][0-9]+\\..*");
+    }
+    // Beside a file kept although it is damaged (RomImport)
+    static File damagedMark(File f) {
+        return new File(f.getPath() + ".damaged");
+    }
+
+    static List<String> damaged(File games, Game g) {
+        List<String> out = new ArrayList<>();
+        for (int i = 0; i < g.files.length; i += 2)
+            if (damagedMark(new File(roms(games, g), g.files[i])).exists())
+                out.add(g.files[i]);
+        return out;
+    }
+}
