@@ -35,4 +35,6 @@
     <string name="stick">STICK</string>
     <string name="auto_fire_on">Auto-fire on</string>
     <string name="auto_fire_off">Auto-fire off</string>
+    <string name="stopped">The game stopped</string>
+    <string name="copy_text">Copy</string>
 </resources>

@@ -1,0 +1,116 @@
+// SPDX-License-Identifier: GPL-3.0-only
+// GunRun for Android: Metal Slug 3, on the engine of games345. It uses SDL 3, whose Java classes have the same names as
+// SDL 2's: this SDL 3 is built with its own package, org.libsdl3.app (docs/BUILDING.md). The game gets what the PC
+// launcher gives it (launcher/slug/go.cpp): 16:9, the full play area and no slowdown.
+package local.gunrun;
+
+import android.media.AudioManager;
+import android.os.Bundle;
+import android.system.ErrnoException;
+import android.system.Os;
+import android.util.Log;
+
+import java.io.File;
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+
+import org.libsdl3.app.SDLActivity;
+
+public class Game3Activity extends SDLActivity {
+    // The touch controls send 3 for the coin and 1 for Start, as in the other games. The engine's own are off.
+    private static final String FIRST_SETTINGS = "[keyboard1]\nstart=1\ncoin=3\n\n[features]\ntouch_controls=1\n";
+    private Games.Game game;
+    private File home;
+
+    @Override
+    protected void onCreate(Bundle saved) {
+        game = GameScreen.chosen(this);
+        home = Games.home(LauncherActivity.gamesFolder(this), game);
+        try {
+            prepare();
+        } catch (IOException | ErrnoException e) {
+            Log.e("GunRun", "prepare", e);
+        }
+        GameScreen.variable("RECOMP_FOLDER", home.getPath());
+        GameScreen.variable("RECOMP_LOG", log(home).getPath());
+        GameScreen.variable("NEOGEOMP_WIDTH", "400");
+        GameScreen.variable("NEOGEOMP_EXTENDED", "1");
+        AudioManager audio = getSystemService(AudioManager.class);
+        String frames = audio.getProperty(AudioManager.PROPERTY_OUTPUT_FRAMES_PER_BUFFER);
+        String rate = audio.getProperty(AudioManager.PROPERTY_OUTPUT_SAMPLE_RATE);
+        GameScreen.variable("RECOMP_AUDIO_BURST", frames == null ? "" : frames);
+        GameScreen.variable("RECOMP_AUDIO_RATE", rate == null ? "" : rate);
+        super.onCreate(saved);
+        GameScreen.addControls(this, mLayout, (code, down) -> {
+            if (down)
+                SDLActivity.onNativeKeyDown(code);
+            else
+                SDLActivity.onNativeKeyUp(code);
+        });
+        GameScreen.hideBars(this);
+    }
+
+    static File log(File home) {
+        return new File(home, "game.log");
+    }
+
+    private File sets() {
+        return new File(home, "sets");
+    }
+
+    private File settings() {
+        return new File(home, "settings.ini");
+    }
+
+    // The engine reads a folder with one folder for each set
+    private void prepare() throws IOException, ErrnoException {
+        File games = LauncherActivity.gamesFolder(this);
+        new File(home, "saves").mkdirs();
+        sets().mkdirs();
+        link(Games.roms(games, game), new File(sets(), game.id));
+        link(Games.bios(games), new File(sets(), "neogeo"));
+        if (!settings().exists())
+            Files.write(settings().toPath(), FIRST_SETTINGS.getBytes(StandardCharsets.UTF_8));
+    }
+
+    private static void link(File from, File to) throws ErrnoException {
+        if (!to.exists()) {
+            to.delete(); // A link to a folder that is gone
+            Os.symlink(from.getPath(), to.getPath());
+        }
+    }
+
+    @Override
+    protected void onDestroy() {
+        super.onDestroy();
+        System.exit(0);
+    }
+
+    @Override
+    public void onWindowFocusChanged(boolean focus) {
+        super.onWindowFocusChanged(focus);
+        if (focus)
+            GameScreen.hideBars(this);
+    }
+
+    @Override
+    protected String[] getLibraries() {
+        return new String[] {"SDL3", game.id};
+    }
+
+    @Override
+    protected String[] getArguments() {
+        return new String[] {"--roms", sets().getPath(), "--cpu-speed", "2", "--settings", settings().getPath(),
+            "--saves", new File(home, "saves").getPath(), "--software"};
+    }
+
+    // As SDL's, but a game that ends with an error leaves a note for the first screen
+    @Override
+    protected void main() {
+        int code = SDLActivity.nativeRunMain(getMainSharedObject(), getMainFunction(), getArguments());
+        // The menu's Reset game and Score attack end with 77 to 80, for the PC launcher to start the game again
+        if (code != 0 && (code < 77 || code > 80))
+            LauncherActivity.leaveNote(this, "main: " + code);
+    }
+}

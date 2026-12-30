@@ -19,9 +19,12 @@ import android.view.KeyEvent;
 import android.view.MotionEvent;
 import android.view.View;
 
-import org.libsdl.app.SDLActivity;
-
 public class TouchPad extends View {
+    // SDL 2 or SDL 3, whichever the game uses
+    interface Keys {
+        void key(int code, boolean down);
+    }
+
     private static final int[] KEYS = {
         KeyEvent.KEYCODE_Z, KeyEvent.KEYCODE_X, KeyEvent.KEYCODE_C, KeyEvent.KEYCODE_1, KeyEvent.KEYCODE_F1};
     private static final int[] NAMES = {
@@ -33,6 +36,7 @@ public class TouchPad extends View {
         R.string.auto_fire_on, R.string.vibration_on, R.string.defaults, R.string.done};
     private static final int HOLD = 280, SHOT = 50; // ms: until auto-fire begins, and its key down and up in turn
     private static final int GOLD = Color.rgb(255, 196, 64);
+    private final Keys keys;
     private final SharedPreferences prefs;
     private TouchLayout layout;
     private final int[] finger = new int[TouchLayout.STICK]; // (-1: not held)
@@ -48,8 +52,9 @@ public class TouchPad extends View {
     private final Paint fill = new Paint(Paint.ANTI_ALIAS_FLAG), line = new Paint(Paint.ANTI_ALIAS_FLAG),
                         text = new Paint(Paint.ANTI_ALIAS_FLAG);
 
-    public TouchPad(Context c) {
+    public TouchPad(Context c, Keys keys) {
         super(c);
+        this.keys = keys;
         prefs = c.getSharedPreferences("touch", Context.MODE_PRIVATE);
         layout = TouchLayout.load(prefs.getString("layout", null));
         java.util.Arrays.fill(finger, -1);
@@ -82,11 +87,8 @@ public class TouchPad extends View {
         return 0.045f * unit();
     }
 
-    private static void key(int code, boolean on) {
-        if (on)
-            SDLActivity.onNativeKeyDown(code);
-        else
-            SDLActivity.onNativeKeyUp(code);
+    private void key(int code, boolean down) {
+        keys.key(code, down);
     }
 
     private void buzz() {

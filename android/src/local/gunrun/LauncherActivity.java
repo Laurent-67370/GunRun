@@ -6,10 +6,16 @@ package local.gunrun;
 
 import android.app.Activity;
 import android.app.ActivityManager;
+import android.app.AlertDialog;
+import android.app.ApplicationExitInfo;
+import android.content.ClipData;
+import android.content.ClipboardManager;
 import android.content.Context;
 import android.content.Intent;
+import android.content.SharedPreferences;
 import android.graphics.Color;
 import android.net.Uri;
+import android.os.Build;
 import android.os.Bundle;
 import android.view.Gravity;
 import android.view.WindowInsets;
@@ -106,6 +112,70 @@ public class LauncherActivity extends Activity {
         refresh(null);
     }
 
+    // How the last game ended, if it was with an error (Game3Activity)
+    private static File noteFile(Context c) {
+        return new File(gamesFolder(c), "ended.txt");
+    }
+
+    static void leaveNote(Context c, String note) {
+        try {
+            Files.write(noteFile(c).toPath(), note.getBytes(StandardCharsets.UTF_8));
+        } catch (IOException e) {
+            android.util.Log.e("GunRun", "ended.txt", e);
+        }
+    }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        String ended = howItEnded();
+        if (ended == null)
+            return;
+        new AlertDialog.Builder(this)
+            .setTitle(R.string.stopped)
+            .setMessage(ended)
+            .setPositiveButton(android.R.string.ok, null)
+            .setNeutralButton(R.string.copy_text,
+                (dialog, which) -> getSystemService(ClipboardManager.class)
+                    .setPrimaryClip(ClipData.newPlainText("GunRun", ended)))
+            .show();
+    }
+
+    // The error or the crash that ended the last game, once, with the end of its log; else null
+    private String howItEnded() {
+        String how = null;
+        try {
+            if (noteFile(this).isFile())
+                how = new String(Files.readAllBytes(noteFile(this).toPath()), StandardCharsets.UTF_8);
+            noteFile(this).delete();
+            SharedPreferences seen = getSharedPreferences("ended", MODE_PRIVATE);
+            if (how == null && Build.VERSION.SDK_INT >= 30)
+                for (ApplicationExitInfo one :
+                    getSystemService(ActivityManager.class).getHistoricalProcessExitReasons(null, 0, 5)) {
+                    int reason = one.getReason();
+                    boolean crash = reason == ApplicationExitInfo.REASON_CRASH
+                        || reason == ApplicationExitInfo.REASON_CRASH_NATIVE
+                        || reason == ApplicationExitInfo.REASON_ANR;
+                    if (!crash || one.getTimestamp() <= seen.getLong("time", 0))
+                        continue;
+                    seen.edit().putLong("time", one.getTimestamp()).apply();
+                    how = one.toString();
+                    break;
+                }
+            if (how == null)
+                return null;
+            String id = new String(Files.readAllBytes(chosenFile(this).toPath()), StandardCharsets.UTF_8).trim();
+            File log = Game3Activity.log(new File(gamesFolder(this), id));
+            if (log.isFile()) {
+                String text = new String(Files.readAllBytes(log.toPath()), StandardCharsets.UTF_8);
+                how += "\n\n" + text.substring(Math.max(0, text.length() - 1500));
+            }
+        } catch (IOException e) {
+            android.util.Log.e("GunRun", "ended", e);
+        }
+        return how;
+    }
+
     private void refresh(String note) {
         File dir = gamesFolder(this);
         StringBuilder text = new StringBuilder(note != null ? note + "\n\n" : "");
@@ -158,7 +228,7 @@ public class LauncherActivity extends Activity {
                 busy = false;
                 refresh(note);
                 if (note == null)
-                    startActivity(new Intent(this, GameActivity.class));
+                    startActivity(new Intent(this, Games.newEngine(g) ? Game3Activity.class : GameActivity.class));
             });
         }).start();
     }
@@ -168,7 +238,7 @@ public class LauncherActivity extends Activity {
             getSystemService(ActivityManager.class).getRunningAppProcesses();
         if (all != null)
             for (ActivityManager.RunningAppProcessInfo p : all)
-                if (p.processName.equals(getPackageName() + ":game"))
+                if (p.processName.startsWith(getPackageName() + ":game"))
                     return p.pid;
         return 0;
     }

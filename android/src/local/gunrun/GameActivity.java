@@ -1,51 +1,33 @@
 // SPDX-License-Identifier: GPL-3.0-only
-// GunRun for Android: the game. SDL 2's activity loads libSDL2.so and the game's own
-// library, lib<id>.so (games12/build.py, SLUG_TARGET=android), and calls the
-// library's main with the arguments the PC launcher gives it (launcher/slug/go.cpp): the folder with the player's
-// files. The saves and player.ini go into the app's own storage (SLUG_HOME, SLUG_SETTINGS). Over SDL's surface: the
-// touch controls (TouchPad).
+// GunRun for Android: Metal Slug 1, 2 and X. SDL 2's activity loads libSDL2.so and the game's own library, lib<id>.so
+// (games12/build.py, SLUG_TARGET=android), and calls its main with the folders of the player's files. The saves and
+// player.ini go into the app's own storage (SLUG_HOME, SLUG_SETTINGS). Over SDL's surface: the touch controls.
 package local.gunrun;
 
 import android.os.Bundle;
-import android.system.Os;
-import android.view.View;
-import android.view.ViewGroup;
-import android.view.WindowInsets;
-import android.view.WindowInsetsController;
 
 import java.io.File;
-import java.nio.charset.StandardCharsets;
-import java.nio.file.Files;
 
 import org.libsdl.app.SDLActivity;
 
 public class GameActivity extends SDLActivity {
-    private Games.Game game = Games.ALL[0];
+    private Games.Game game;
 
     @Override
     protected void onCreate(Bundle saved) {
-        try {
-            Games.Game g = Games.byId(
-                new String(Files.readAllBytes(LauncherActivity.chosenFile(this).toPath()), StandardCharsets.UTF_8)
-                    .trim());
-            if (g != null)
-                game = g;
-        } catch (Exception e) {
-            android.util.Log.e("GunRun", "chosen.txt", e);
-        }
+        game = GameScreen.chosen(this);
         File home = Games.home(LauncherActivity.gamesFolder(this), game);
         home.mkdirs();
-        try {
-            Os.setenv("SLUG_HOME", home.getAbsolutePath(), true);
-            Os.setenv("SLUG_SETTINGS", new File(home, "player.ini").getAbsolutePath(), true);
-        } catch (Exception e) {
-            android.util.Log.e("GunRun", "setenv", e);
-        }
+        GameScreen.variable("SLUG_HOME", home.getPath());
+        GameScreen.variable("SLUG_SETTINGS", new File(home, "player.ini").getPath());
         super.onCreate(saved);
-        if (mLayout != null)
-            mLayout.addView(new TouchPad(this),
-                new ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
-        hideBars();
+        GameScreen.addControls(this, mLayout, (code, down) -> {
+            if (down)
+                SDLActivity.onNativeKeyDown(code);
+            else
+                SDLActivity.onNativeKeyUp(code);
+        });
+        GameScreen.hideBars(this);
     }
 
     // The process ends with the game: the library's variables would otherwise still hold it when the next one starts
@@ -59,15 +41,7 @@ public class GameActivity extends SDLActivity {
     public void onWindowFocusChanged(boolean focus) {
         super.onWindowFocusChanged(focus);
         if (focus)
-            hideBars();
-    }
-
-    private void hideBars() {
-        WindowInsetsController c = getWindow().getInsetsController();
-        if (c == null)
-            return;
-        c.hide(WindowInsets.Type.systemBars());
-        c.setSystemBarsBehavior(WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE);
+            GameScreen.hideBars(this);
     }
 
     @Override
@@ -75,15 +49,16 @@ public class GameActivity extends SDLActivity {
         return new String[] {"SDL2", game.id};
     }
 
+    // window.c has SDL_MAIN_HANDLED: the game's own main
     @Override
     protected String getMainFunction() {
         return "main";
-    } // (window.c has SDL_MAIN_HANDLED: the game's own main)
+    }
 
     @Override
     protected String[] getArguments() {
         File games = LauncherActivity.gamesFolder(this);
-        return new String[] {"--rom-path", Games.roms(games, game).getAbsolutePath(), "--bios-path",
-            Games.bios(games).getAbsolutePath()};
+        return new String[] {
+            "--rom-path", Games.roms(games, game).getPath(), "--bios-path", Games.bios(games).getPath()};
     }
 }

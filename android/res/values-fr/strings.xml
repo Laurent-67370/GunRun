@@ -35,4 +35,6 @@
     <string name="stick">STICK</string>
     <string name="auto_fire_on">Tir auto oui</string>
     <string name="auto_fire_off">Tir auto non</string>
+    <string name="stopped">Le jeu s’est arrêté</string>
+    <string name="copy_text">Copier</string>
 </resources>

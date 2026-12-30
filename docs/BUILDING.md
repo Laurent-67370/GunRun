@@ -82,6 +82,9 @@ You need the Android NDK (26) and SDL 2, built for `arm64-v8a`. Put into `slug-p
 - `SDL2/include/SDL2` and `SDL2/lib/libSDL2.so`
 - `SDL2/java`: the folder `android-project/app/src/main/java` of the same SDL 2 release
 - `SDL3/include`, from SDL 3's source
+- For 3: `SDL3/lib/libSDL3.so` and `SDL3/java`. SDL 2 and SDL 3 have Java classes with the same names, so in SDL 3's
+  source, rename the package `org.libsdl.app` to `org.libsdl3.app` first (also written `org/libsdl/app` and
+  `org_libsdl_app`)
 
 Set `SLUG_TARGET=android`, and `SLUG_LLVM` to the NDK's `toolchains/llvm/prebuilt/<host>/bin`. Translate the games
 without `SLUG_TARGET`, as above. Then `ready/objects.py` and `games12/build.py` make `libmslug.so`, `libmslug2.so` and

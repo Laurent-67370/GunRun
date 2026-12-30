@@ -36,7 +36,29 @@ final class Games {
             "250-c4.bin", "31354513", "250-c5.bin", "a4b56124", "250-c6.bin", "83e3e69d", "250-m1.bin", "fd42a842",
             "250-p1.bin", "81f1f60b", "250-p2.bin", "1fda2e12", "250-s1.bin", "fb6f441d", "250-v1.bin", "c79ede73",
             "250-v2.bin", "ea9aabe1", "250-v3.bin", "2ca65102"),
+        new Game("mslug3", "Metal Slug 3",
+            "256-c1.c1", "5a79c34e",
+            "256-c2.c2", "944c362c",
+            "256-c3.c3", "6e69d36f",
+            "256-c4.c4", "b755b4eb",
+            "256-c5.c5", "7aacab47",
+            "256-c6.c6", "c698fd5d",
+            "256-c7.c7", "cfceddd2",
+            "256-c8.c8", "4d9be34c",
+            "256-m1.m1", "eaeec116",
+            "256-pg1.p1", "b07edfd5",
+            "256-pg2.p2", "6097c26b",
+            "256-v1.v1", "f2690241",
+            "256-v2.v2", "7e2a10bd",
+            "256-v3.v3", "0eaec17c",
+            "256-v4.v4", "9b4b22d4",
+            "neo-sma", "9cd55736"),
     };
+
+    // 3 runs on the other engine (games345), with SDL 3
+    static boolean newEngine(Game g) {
+        return g.id.equals("mslug3");
+    }
 
     static Game byId(String id) {
         for (Game g : ALL)
@@ -87,6 +109,8 @@ final class Games {
 
     // Pictures and sounds: 250-c3.bin, 241-v1.v1 ...
     static boolean playsDamaged(File f) {
+        if (f.getName().startsWith("256-")) // Metal Slug 3 checks its files itself
+            return false;
         return f.getName().matches("[0-9]{3}-[cv][0-9]+\\..*");
     }
     // Beside a file kept although it is damaged (RomImport)

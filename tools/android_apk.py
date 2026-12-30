@@ -26,9 +26,10 @@ import slugbuild
 
 APP = HERE.parent / 'android'
 SDL = slugbuild.SDL2
+SDL3 = slugbuild.SDL3  # Only for 3
 WORK = slugbuild.MADE / 'apk'
 KEY = slugbuild.P / 'android-debug.keystore'
-GAMES = ('mslug', 'mslug2', 'mslugx')
+GAMES = ('mslug', 'mslug2', 'mslugx', 'mslug3')
 OLDEST, TARGET = '29', '35'  # (Android 10: tools/android.py)
 
 
@@ -74,7 +75,8 @@ def make_apk(tools, android_jar, games):
         '--custom-package', 'local.gunrun', '--min-sdk-version', OLDEST, '--target-sdk-version', TARGET, '-o', apk,
         WORK / 'res.zip')
 
-    sources = [file for folder in (WORK / 'gen', APP / 'src', SDL / 'java') for file in sorted(folder.rglob('*.java'))]
+    folders = (WORK / 'gen', APP / 'src', SDL / 'java', SDL3 / 'java')
+    sources = [file for folder in folders for file in sorted(folder.rglob('*.java'))]
     classes = WORK / 'classes'
     run('javac', '-nowarn', '-source', '11', '-target', '11', '-Xlint:-options', '-encoding', 'UTF-8', '-cp',
         android_jar, '-d', classes, *sources)
@@ -86,7 +88,7 @@ def make_apk(tools, android_jar, games):
         # The games the first screen offers (LauncherActivity.java)
         file.writestr('assets/games.txt', ''.join(game + '\n' for game in games))
         # Not compressed, and aligned below: Android loads a library from the APK as it lies there
-        for library in (SDL / 'lib/libSDL2.so', *games.values()):
+        for library in (SDL / 'lib/libSDL2.so', SDL3 / 'lib/libSDL3.so', *games.values()):
             file.write(library, f'lib/arm64-v8a/{library.name}', compress_type=zipfile.ZIP_STORED)
     aligned = WORK / 'aligned.apk'
     run(tools / 'zipalign', '-f', '-P', '16', '4', apk, aligned)
@@ -109,7 +111,7 @@ def main():
     games = {game: library for game, library in libraries.items() if library.exists()}
     if not games:
         sys.exit(f'no game in {slugbuild.OUT}: games12/build.py makes them')
-    for needed in (SDL / 'lib/libSDL2.so', SDL / 'java'):
+    for needed in (SDL / 'lib/libSDL2.so', SDL / 'java', SDL3 / 'lib/libSDL3.so', SDL3 / 'java'):
         if not needed.exists():
             sys.exit(f'missing: {needed}')
     sdk = android_sdk()

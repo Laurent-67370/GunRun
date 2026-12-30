@@ -3457,6 +3457,12 @@ int main(int argc, char **argv) {
         // (and the touch controls' stick and first two buttons: port/touch.h)
         touch.Feed();
         touch.Read(true);
+#ifdef SLUG_ANDROID
+        // GunRun's own touch controls are keys (android/): Fire chooses, Jump goes back, Grenade is the next tab
+        if (keys[SDL_SCANCODE_Z] || keys[SDL_SCANCODE_X] || keys[SDL_SCANCODE_C]) {
+            return keys[SDL_SCANCODE_Z] ? 0u + recomp::kMenuConfirm : keys[SDL_SCANCODE_X] ? recomp::kMenuBack : recomp::kMenuTabNext;
+        }
+#endif
         return recomp::sdl::MenuHeld(keys, controls.pads, 2) | (keys[SDL_SCANCODE_A] ? recomp::kMenuConfirm : 0u) | touch.Menu();
     };
     // (Start and Select of one gamepad held together: they open the menu, and close it)
