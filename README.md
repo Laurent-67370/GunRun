@@ -306,6 +306,9 @@ level's own scenery, taken from your copy of the game. Where a game never had an
 - **Capture:** screenshots, videos, and the last 30 seconds as a video.
 - **The picture:** RetroArch's shaders with their settings, bilinear filtering, your own shader presets,
   borders for 4:3 and for screens wider than the picture, HDR, V-Sync.
+- **CRT output, experimental, in every game except XX:** sends the games' real 15 kHz picture to a CRT, using
+  [Switchres](https://github.com/antonioginer/switchres), the same tool GroovyMAME uses. On Windows it needs a Radeon card
+  with CRT Emudriver, on Linux it needs X11.
 - **Comfort:** autosave at each mission, rapid fire, controller rumble, Vulcan Fix, a softer sound filter, blood color,
   game language, straight to the title.
 
