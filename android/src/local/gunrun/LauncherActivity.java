@@ -86,7 +86,7 @@ public class LauncherActivity extends Activity {
     private void refresh(String note) {
         List<String> m = missing();
         String text = (note != null ? note + "\n\n" : "");
-        if (m.isEmpty()) text += "Tes fichiers sont en place. Touche « Jouer ».\n\nCommandes : croix à gauche ; A tir, B saut, C grenade ; COIN puis START pour commencer.";
+        if (m.isEmpty()) text += "Tes fichiers sont en place. Touche « Jouer ».\n\nCommandes : stick à gauche ; A tir, B saut, C grenade ; COIN puis START pour commencer. La roue ⚙ en haut à gauche règle les boutons (place, taille, opacité, vibration).";
         else text += "Choisis ton propre mslug.zip et ton neogeo.zip (les jeux MAME / FinalBurn Neo). Ils sont copiés dans l'application, une seule fois.\n\nManquants : " + String.join(", ", m);
         status.setText(text);
         play.setEnabled(m.isEmpty());
