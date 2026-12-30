@@ -7,6 +7,7 @@ Where the games differ in a shared file, it has #if SLUG_GAME == SLUG_MS1 / SLUG
 The order of the flags and of the things to link matters: the finished programs are compared with
 slug-private/expected.txt, byte for byte.
 """
+import os
 import sys
 from collections import namedtuple
 from pathlib import Path
@@ -30,6 +31,7 @@ NEOGECOMP = LIB / 'neogecomp'
 OBJECTS = slugbuild.OBJECTS
 EXPECTED = slugbuild.P / 'expected.txt'
 LINUX = slugbuild.LINUX
+ANDROID = slugbuild.ANDROID  # (tools/android.py)
 MAC = slugbuild.MAC  # (tools/mac.py)
 SDL = slugbuild.SDL2 / 'include/SDL2'
 
@@ -68,6 +70,9 @@ WINDOWS_LIBRARIES = [
 ]
 # Saves are read and written through functions of our own
 WRAP_FILES = '-Wl,--wrap=fwrite,--wrap=fread,--wrap=fseek'
+# SLUG_INTERPRETED=1 (1 only): without the translated code, the game's 68000 program runs on Musashi, as the board's own
+# main.c says it can. No ROM is needed to build it: the program reads the player's set as it starts, as ever.
+INTERPRETED = os.environ.get('SLUG_INTERPRETED') == '1'
 
 
 def build_board(build, key):
@@ -78,7 +83,7 @@ def build_board(build, key):
     flags = [
         '-std=gnu11', *OPTIMIZE, '-DNG_HAVE_SDL', MUSASHI, *NUMBERS, '-DSLUG_GAME=' + game.number, *TRAINING,
     ]
-    translated_code = ['-DMSLUG_HAVE_RECOMP'] if key == '1' else []
+    translated_code = ['-DMSLUG_HAVE_RECOMP'] if key == '1' and not INTERPRETED else []
 
     def compile_c(name, *steps, more=()):
         return build.cc(f'games12/{name}.c', [*flags, *more, *TOOLKITS[game.board]], steps=steps)
@@ -94,13 +99,19 @@ def build_board(build, key):
     main_object = board / 'main.c.obj'
     translated = [objects / f'recomp_{part:02}.obj' for part in range(16)]
     table = objects / 'recomp_table.obj'
+    if INTERPRETED:
+        if key != '1':
+            raise SystemExit('SLUG_INTERPRETED: only for 1')
+        main_object = build.cc('ready/toolkit1/main.c', ['-std=gnu11', '-O0', '-DNDEBUG', MUSASHI, *include(slugbuild.S / 'ready/toolkit1'),
+                                                         *TOOLKITS['toolkit1']], 'main_interpreted.obj')
+        translated, table = [], None
 
     if key == '1':
         controls = compile_c('io', 'gather')
         own = compile_c('ms1/ms1game', 'gather', more=translated_code)
         return [
-            sound, main_object, table, *translated, folder, lspc, controls, window, board_main, video, fps60, execute,
-            own,
+            sound, main_object, *([table] if table else []), *translated, folder, lspc, controls, window, board_main, video, fps60,
+            execute, own,
         ]
     if key == 'x':
         bus = build.step(objects / 'bus.o', 'gather')
@@ -127,7 +138,7 @@ def board_libraries(build, key):
         '-lm',
         board / 'libz80core.a',
         board / 'libymfm.a',
-        *([] if LINUX else [slugbuild.SDL2 / 'lib/libSDL2-2.0.0.dylib', '-lz'] if MAC else [slugbuild.SDL2 / 'lib/libSDL2.dll.a']),
+        *([] if LINUX or ANDROID else [slugbuild.SDL2 / 'lib/libSDL2-2.0.0.dylib', '-lz'] if MAC else [slugbuild.SDL2 / 'lib/libSDL2.dll.a']),
     ]
 
 
@@ -191,6 +202,14 @@ def build_game(key):
     # The marks before and behind the gathered variables
     low = build.cc('shared/slug_keep_lo.c', ['-O2'], steps=['gather-lo'])
     high = build.cc('shared/slug_keep_hi.c', ['-O2'], steps=['gather-hi'])
+    if ANDROID:
+        # A library, lib<program>.so, beside SDL 2's own libSDL2.so in the app (android/): the activity loads both and calls SDL_main
+        window_system = build.cc('shared/shaders/common/slug_wm_linux.c', ['-O2', *include(SDL)])
+        libraries = [library for library in libraries if library not in ('-ldbghelp', '-lm')]
+        return build.link([
+            low, *board, *practice, *extras, window_system, '-Wl,--start-group', *libraries, '-Wl,--end-group',
+            WRAP_FILES, slugbuild.SDL2 / 'lib/libSDL2.so', '-lz', '-ldl', '-lm', high,
+        ])
     if LINUX:
         # What lies under SDL's window, for Vulkan
         window_system = build.cc('shared/shaders/common/slug_wm_linux.c', ['-O2', *include(SDL)])
