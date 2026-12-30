@@ -18,6 +18,7 @@
 #include <map>
 #include <string>
 #include <utility>
+#include <vector>
 
 #include <rex/chrono/clock.h>
 #include <rex/system/kernel_state.h>
@@ -199,11 +200,75 @@ extern "C" REX_FUNC(sub_8220DB48) {
   Put16(base + kAsk, x);
 }
 
+// The furthest places in the wide picture with something to stand on, or false if the picture has none (flying). Counted is what
+// has its top in the picture and can be reached from where he last stood, with jumps, or while he falls: the level's own ground
+// (cells C8 to CB are walls, nobody stands on them) and the floors that are objects (lifts, logs; 32 places of 52 bytes: +4 x, +8 y,
+// +44 its shape or -1), so a lift that is not there yet does not count.
+struct Feet { int x, y, last, stood, steps; };  // of one player: his place in the level, the height a step ago, the one he last stood at, steps beside a ledge
+bool Ground(const uint8_t* base, Feet& p, int& from, int& to) {
+  constexpr int kJump = 64, kStep = 16;
+  struct Top { int left, right, height; };
+  static thread_local std::vector<Top> tops;
+  tops.clear();
+  constexpr uint32_t kLayers = 0x82D744C0, kSizes = 0x82D74020, kCells = 0x82DAA50C, kFloors = 0x82CF66F8;
+  const int x = S16(base + kCameraX), y = S16(base + kCameraX + 4), a = x - 56, b = x + 320 + 56;
+  const auto shown = [&](int top) { return top >= y && top <= y + 240; };  // heights count upwards, y + 240 is the picture's top
+  const uint32_t cells = Get32(base + kCells);
+  const int map = Map();
+  for (uint32_t layer = kLayers; layer < kLayers + 3 * 136 && cells; layer += 136) {
+    const uint32_t what = Get32(base + layer + 52);
+    if (!what) continue;
+    const uint32_t size = kSizes + S16(base + what + 4) * 16;
+    const int wide = S16(base + size + 4) * 2, high = S16(base + size + 6) * 2, ox = S16(base + layer + 56) * 16, oy = S16(base + layer + 58) * 16;
+    if (wide <= 0 || high <= 0) continue;
+    const int row = std::max(0, (oy - y - 240) / 8), rows = std::min(high, (oy - y) / 8 + 1);
+    const auto flat = [&](int side) { return map < 0 || kGround[map] != wide ? 0 : std::max(0, -1 - kEnds[map][side]); };  // it goes on from there
+    const int first = flat(0), last = wide - 1 - flat(1);
+    for (int c = (a - ox) >> 3; c <= (b - ox) >> 3; c++) {
+      const uint32_t n = uint32_t(std::clamp(c, first, last)), column = cells + 2 * (n + uint16_t(S16(base + cells + 2 * n)));
+      for (int i = row; i < rows; i++) {
+        const int cell = S16(base + column + 2 * i);
+        if (!cell || (cell & 0xFC) == 0xC8 || (i && S16(base + column + 2 * i - 2)) || !shown(oy - i * 8)) continue;
+        tops.push_back({ox + c * 8, ox + c * 8 + 8, oy - i * 8});
+      }
+    }
+  }
+  for (uint32_t f = kFloors; f < kFloors + 32 * 52; f += 52) {
+    const uint32_t shape = Get32(base + f + 44);
+    if (!Get32(base + f) || !shape || shape == 0xFFFFFFFF) continue;
+    const int l = S16(base + f + 4) + S16(base + shape) * 8, r = l + S16(base + shape + 4) * 8, top = S16(base + f + 8) - S16(base + shape + 2) * 8 + 8;
+    if (r > a && l < b && shown(top)) tops.push_back({l, r, top});
+  }
+  if (tops.empty()) return false;
+  if (std::abs(p.stood - p.y) > 240) p.stood = p.y;  // somewhere else now
+  int under = 1 << 20;
+  for (const Top& t : tops) {
+    if (p.x >= t.left && p.x < t.right && std::abs(t.height - p.y) <= kStep) under = t.height;
+  }
+  p.steps = under == 1 << 20 ? 0 : p.steps + 1;  // a jump passes ledges, and hangs beside one for some 20 steps at the most
+  if (p.steps && (p.steps > 24 || under < p.stood)) p.stood = under;
+  const int start = !p.steps && p.y < p.last ? p.y + kStep : p.stood + kJump;  // falling, he reaches nothing above him
+  p.last = p.y;
+  // From him outwards: every piece can be the step to the next higher one (slopes, stairs)
+  std::sort(tops.begin(), tops.end(), [](const Top& m, const Top& n) { return m.left < n.left; });
+  int lo = 1 << 20, hi = -lo, high = start;
+  const auto add = [&](const Top& t) {
+    if (t.height <= high) lo = std::min(lo, t.left), hi = std::max(hi, t.right), high = std::max(high, t.height + kJump);
+  };
+  for (const Top& t : tops) if (t.right > p.x) add(t);
+  high = start;
+  for (size_t i = tops.size(); i--;) if (tops[i].left <= p.x) add(tops[i]);
+  from = lo - x + 2;
+  to = hi - x - 3;
+  return true;
+}
+
 constexpr int kLastBoss = 38;  // the map of Mission 7's last area
 // Where a player (or the vehicle he sits in) may stand, set every step.
 extern "C" REX_FUNC(__imp__sub_8221C0C8);
 extern "C" REX_FUNC(sub_8221C0C8) {
-  const bool first = ctx.r3.u32 == kPlayer;
+  const uint32_t player = ctx.r3.u32;
+  const bool first = player == kPlayer;
   __imp__sub_8221C0C8(ctx, base);
   if (first) Arm(ctx, base);
   if (!Walk()) return;
@@ -214,6 +279,17 @@ extern "C" REX_FUNC(sub_8221C0C8) {
   if (const int map = Map(); map >= 0) {
     if (kEnds[map][0] >= 0) from = std::max(from, std::min(left, kEnds[map][0] * 8 + 8 - camera));
     if (kEnds[map][1] >= 0) to = std::min(to, std::max(right, (kGround[map] - kEnds[map][1]) * 8 - 8 - camera));
+  }
+  // The same where a ledge ends beside the original picture and nothing follows in the wide one. A gap whose other side can be
+  // seen stays open. Whoever is further out already is not pushed back.
+  static Feet feet[2] = {{0, 0, 0, 1 << 20, 0}, {0, 0, 0, 1 << 20, 0}};
+  Feet& his = feet[!first];
+  const uint32_t pose = Get32(base + player + 0x88);
+  const int at = pose ? S16(base + pose + 0x18) - camera : 160;
+  if (pose) his.x = at + camera, his.y = S16(base + pose + 0x1C);
+  if (int l, r; pose && Ground(base, his, l, r)) {
+    from = std::max(from, std::min({left, l, std::max(from, at)}));
+    to = std::min(to, std::max({right, r, std::min(to, at)}));
   }
   if (Map() == kLastBoss) from = left;  // lava left of the first slab, where the original lets nobody go
   Put16(base + kWalk, from);

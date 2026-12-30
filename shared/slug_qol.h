@@ -30,17 +30,28 @@
         "Stops the picture from tearing by waiting for your screen. It adds a little input lag and needs a screen of " \
         "60 Hz or more.",                                                                                              \
         "Off", "On")                                                                                                   \
-    X(fps60, "Display", "60fps (experimental)",                                                                        \
+    X(fps60, "Display", "60fps",                                                                                       \
         "Draws an extra picture between every two of the game's own, so everything moves more smoothly. The game "     \
         "itself "                                                                                                      \
         "doesn't change. Works best with Speed on Optimized. It adds 1/60 of a second of input lag, and you may see "  \
         "glitches. Turns the options under Less input lag off.",                                                       \
         "Off", "On")
 
+// The same for the rows that came later: behind all others in the launcher's list, whose first ones are read by their place
+#define SLUG_FLASH(X)                                                                                                  \
+    X(screen_flashes, "Display", "Screen flashes",                                                                     \
+        "The white flashes that fill the screen when you fire the shotgun, and in some explosions. Turn them off if "  \
+        "they bother your eyes. Smaller flashes, like the ones on enemies you hit, stay.",                             \
+        "On", "Off")                                                                                                   \
+    X(show_credits, "Game", "Show credits",                                                                            \
+        "The number of coins at the bottom of the screen. With Free play on, you don't need it.",                      \
+        "On", "Off")
+
 enum {
 
 #define X(key, ...) SLUG_QOL_##key,
     SLUG_QOL(X)
+    SLUG_FLASH(X)
 #undef X
         SLUG_QOL_COUNT
 };

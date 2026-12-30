@@ -43,6 +43,15 @@ static int s_interp_only;
 static int s_in_musashi;
 // In video.c and leave.inc: things the game deletes past the left edge of the 4:3 picture.
 void leave_exec(unsigned pc, unsigned a0, unsigned a6);
+#define FEET_AT 0xc79fe
+#define FEET_READ 0xc7a18
+#include "../feet.h"
+#include "../aim.h"
+// The routines that copy the player's x, once aim.h has changed them: the translated code still has them as they were.
+static int aim_under_way(unsigned pc) {
+    return ((pc >= 0x4935c && pc <= 0x4940a) || (pc >= AIM_STUB && pc < AIM_STUB + AIM_SIZE)) &&
+        bus_peek16(0x493c4) == 0x4eb9;
+}
 void leave_made(unsigned d0, unsigned a6);
 #define LEAVE_AT(pc) ((pc) == 0x1945c || (pc) == 0x19504 || (pc) == 0x4126 || (pc) == 0x49e8)
 
@@ -54,7 +63,7 @@ static int leave_one(void) {
     if (LEAVE_AT(pc)) leave_exec(pc, m68k_get_reg(NULL, M68K_REG_A0), m68k_get_reg(NULL, M68K_REG_A6));
     if (pc == 0xa044 && m68k_get_reg(NULL, M68K_REG_D7))
         leave_made(m68k_get_reg(NULL, M68K_REG_D0), m68k_get_reg(NULL, M68K_REG_A6));
-    return m68k_execute(1);
+    return feet_one(pc);
 }
 
 /* --verify: see run_verified(). */
@@ -569,6 +578,18 @@ void exec_run(int64_t until) {
         ng_func_t fn = s_interp_only ? NULL : lookup(CPU.pc);
         if (fn && CPU.pc == 0xa044 && CPU.d[7]) leave_made(CPU.d[0], CPU.a[6]);
         if (fn && LEAVE_AT(CPU.pc)) leave_exec(CPU.pc, CPU.a[0], CPU.a[6]);
+        if (fn && CPU.pc == FEET_AT) feet_exec(CPU.a[0], CPU.a[6], CPU.d[0], CPU.d[1]);
+        if (feet_under_way(CPU.pc) || aim_under_way(CPU.pc)) {
+            to_musashi();
+            unsigned next;
+            do {
+                ng_cycles += leave_one();
+                exec_interp_instrs++;
+                next = m68k_get_reg(NULL, M68K_REG_PC);
+            } while (ng_cycles < ng_next_event && (feet_under_way(next) || aim_under_way(next)));
+            from_musashi();
+            continue;
+        }
         if (fn) { if (s_verify) run_verified(fn); else fn(); exec_native_blocks++; }
         else interpret();
     }

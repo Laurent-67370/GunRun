@@ -4,6 +4,7 @@
 // The in-game menu (menu.h).
 #include "menu.h"
 #include "slug_popup.h"
+#include "../../slug_crt.h"
 #include "slug_display.h"
 #include "../../slug_names.h"
 #include "menu_buttons.h"
@@ -25,7 +26,9 @@ namespace recomp {
 // choice
 extern int (*MenuLock)(const std::string &page, const std::string &title);
 int (*MenuLock)(const std::string &page, const std::string &title) = nullptr;
-static const char *const kLockedWords = "Locked during Score attack.";
+extern const char *MenuLockedWords; // ... and what they say then
+const char *MenuLockedWords = "";
+static const char *const kCrtWords = SLUG_CRT_LOCKED;
 
 // 4:3 always has the original play area: the row says so meanwhile, and what the player chose stays for a wider picture
 static std::function<bool()> s_fourThree;
@@ -33,8 +36,13 @@ static const char *const kFourThreeWords = "4:3 always uses the original play ar
 
 static bool AreaFixed(const std::string &title) { return title == "Play area" && s_fourThree && s_fourThree(); }
 
+// On a CRT: slug_crt.h
+namespace crt { static void Rows(MenuConfig &config); } // (slug_crt.inc)
+static int CrtLock(const std::string &title) { return slug_crt_on() ? slug::CrtLocked(title) : -1; }
+
 static int LockOf(const MenuFeature &feature) {
     const int lock = MenuLock ? MenuLock(feature.category, feature.title) : -1;
+    if (const int crt = CrtLock(feature.title); crt != -1) return crt;
     return lock == -1 && AreaFixed(feature.title) ? 1 : lock;
 }
 
@@ -127,6 +135,9 @@ static bool RowLocked(
     if (kind == kRowFeature) {
         return index < config.features.size() && LockOf(config.features[index]) != -1;
     }
+    if (kind == kRowCommand && index < config.commands.size() && CrtLock(config.commands[index].title) != -1) {
+        return true;
+    }
     if (!MenuLock) {
         return false;
     }
@@ -134,6 +145,10 @@ static bool RowLocked(
     case kRowCommand:
         return index < config.commands.size() &&
             MenuLock(config.commands[index].category, config.commands[index].title) != -1;
+    case kRowSave:
+        return MenuLock("", "Save state") == -2;
+    case kRowLoad:
+        return MenuLock("", "Load state") == -2;
     case kRowAction:
         return index < first.size() && MenuLock("", first[index].title) != -1;
     case kRowSpeed:
@@ -148,6 +163,7 @@ static bool RowLocked(
     }
 }
 void Menu::Configure(MenuConfig config) {
+    crt::Rows(config);
     m_config = std::move(config);
     s_fourThree = [this, own = m_config.value] {
         for (size_t i = 0; own && i < m_config.features.size(); i++) {
@@ -296,7 +312,7 @@ static const std::vector<std::vector<std::string>> kTogether = {
     {SLUG_TRAINING_ORDER},
     {"Record video", "Take a screenshot", "Instant replay", "Save the replay", "Run", "Record a run", "Play a run",
         "Open the folder"},
-    {"60fps (experimental)", "Shader"},
+    {"60fps", "Shader"},
 };
 static const char *const kLagPage = "Less input lag"; // A page whose row says how many of its options are on, or Off
 
@@ -323,7 +339,7 @@ void Menu::PageRows(const std::string &name, bool tabbed) {
         for (const MenuPage &under : m_config.pages) {
             if (under.parent == name && under.name != name &&
                 std::find(slugUnlisted.begin(), slugUnlisted.end(), under.name) == slugUnlisted.end() &&
-                Exists(under.name) && !(tabbed && InTab(under.name))) {
+                Exists(under.name) && !(tabbed && InTab(under.name)) && CrtLock(under.name) == -1) {
                 m_rows.push_back({kRowPage, 0, under.name});
             }
         }
@@ -628,8 +644,17 @@ int SlugAnswer() {
     return said;
 }
 
+} // namespace recomp
+#include "../../slug_crt.inc"
+namespace recomp {
+
 static bool PopupSaid(int which) { // true: the menu closes
     popup.on = false;
+    if (crt::question) {
+        const bool note = crt::question == crt::kWhy;
+        crt::Said(which == 0);
+        return note || which == 0;
+    }
     popup.answer = which + 1;
     return which == 0;
 }
@@ -648,7 +673,7 @@ Menu::Chosen Menu::RowButtons(unsigned pressed) {
     }
     const Row row = m_rows[static_cast<size_t>(std::clamp(m_selected, 0, static_cast<int>(m_rows.size()) - 1))];
     const bool press = pressed & kMenuConfirm;
-    if (MenuLock && (press || (row.kind == kRowSpeed && (pressed & (kMenuLeft | kMenuRight)))) &&
+    if ((MenuLock || slug_crt_on()) && (press || (row.kind == kRowSpeed && (pressed & (kMenuLeft | kMenuRight)))) &&
         RowLocked(m_config, m_first, row.kind, row.index, row.page)) {
         return {};
     }
@@ -1487,6 +1512,10 @@ Menu::Chosen Menu::ButtonsTabbed(unsigned pressed) {
             m_zone = m_tabsShown.empty() ? kZoneBar : kZoneTabs;
         } else if (pressed & kMenuConfirm) {
             const BarItem item = m_bar[static_cast<size_t>(std::clamp(m_barAt, 0, count - 1))];
+            if ((item.kind == kRowSave || item.kind == kRowLoad) && RowLocked(m_config, m_first, item.kind, 0, "")) {
+                m_note = Tr(MenuLockedWords);
+                return {};
+            }
             switch (item.kind) {
             case kRowBack:
                 if (!m_page.empty()) {
@@ -2118,7 +2147,7 @@ void Menu::DrawTabbed(uint32_t *pixels, int width, int height) const {
     } else if (chosen) {
         Describe(*chosen, title, value, valueKind, description);
         if (RowLocked(m_config, m_first, chosen->kind, chosen->index, chosen->page)) {
-            description = Tr(chosen->kind == kRowFeature && AreaFixed(m_config.features[chosen->index].title) ? kFourThreeWords : kLockedWords);
+            description = Tr(chosen->kind == kRowFeature && CrtLock(m_config.features[chosen->index].title) != -1 ? kCrtWords : chosen->kind == kRowFeature && AreaFixed(m_config.features[chosen->index].title) ? kFourThreeWords : MenuLockedWords);
         }
     }
     const std::string note = Tr(m_note);

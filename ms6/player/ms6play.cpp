@@ -38,6 +38,7 @@
 #include "menu6.h"
 #include "over6.h"
 #include "wait6.h"
+#include "slug_crt.h"
 #include "buttons6.h"
 #include "slug_capture.h"
 #include "slug_capture_words.h"
@@ -51,6 +52,7 @@
 #include "slug_attack.h"
 #include "hud.h"
 #include "slug_winsize.h"
+#include "slug_fast_sound.h"
 
 static const char *USAGE =
 	"ms6play --roms FOLDER [--wide [--area full|original]] [--fullscreen] [--save FOLDER] [--no-vsync] [--log]\n"
@@ -228,8 +230,8 @@ static void readInput() {	// buttons6.h's order into the game's
 	const bool alt = SDL_GetModState() & SDL_KMOD_ALT;
 	for (int p = 0; p < 2; p++) { buttons[p] = 0; for (int a = 0; a < 11 && !alt; a++) if (now[p] & 1u << a) buttons[p] |= 1u << BIT[a]; }
 	if (padTest) { static unsigned was[2]; for (int p = 0; p < 2; p++) if (buttons[p] != was[p]) printf("HOLDS %d %05x\n", p + 1, was[p] = buttons[p]), fflush(stdout); }
-	if (ks[SDL_SCANCODE_F2] && !buttons6uses(SDL_SCANCODE_F2)) buttons[0] |= 1u << B_TEST;
-	if (ks[SDL_SCANCODE_F3] && !buttons6uses(SDL_SCANCODE_F3)) buttons[0] |= 1u << B_SERVICE;
+	if (ks[SDL_SCANCODE_F2] && !buttons6bound(SDL_SCANCODE_F2)) buttons[0] |= 1u << B_TEST;
+	if (ks[SDL_SCANCODE_F3] && !buttons6bound(SDL_SCANCODE_F3)) buttons[0] |= 1u << B_SERVICE;
 	{ const unsigned t = buttons6tools(pads, ks), fresh = t & ~toolsHeld; toolsHeld = t; if (set6(S_POINT) && fresh & 7) pointAsk = fresh & 2 ? 1 : fresh & 1 ? 2 : 3; }
 	if (pairKept) for (unsigned &b : buttons) b &= ~(1u << B_START | 1u << B_SEL);	// (the menu was closed with them)
 }
@@ -251,8 +253,10 @@ static void gameSettings(unsigned char *ram) {
 	const struct { int row, v; unsigned menu, now; } o[] = {{S_LIVES, lives[set6(S_LIVES)], 0xE93444, 0x2EF834}, {S_CONTINUE, !set6(S_CONTINUE), 0xE93445, 0x2EF835},
 			{S_DIFFICULTY, level[set6(S_DIFFICULTY)], 0xE93446, 0x2EF836}, {S_TIME, set6(S_TIME), 0xE93447, 0x386910}, {S_BLOOD, !set6(S_BLOOD), 0xE93449, 0x2EF838}, {S_DEMO, !set6(S_DEMO), 0x386911, 0x386911},
 			{S_LANG, set6(S_LANG) ? 3 : 0, 0x386913, 0x38693F}};
-	for (auto &i : o) if (!slugattack::On() || i.row == S_LANG || i.row == S_COINS) ram[i.menu] = ram[i.now] = (unsigned char)i.v;	// (our rows always count, chosen or as they first are; the test menu keeps what we have no row for)
-	if (slugattack::On()) {	// (a run has the arcade's own: 3 lives, level 4, 60, from Mission 1; the operator's settings are left as they are)
+	const bool arcade = slugattack::On() && !slugattack::Timed();	// (a Speedrun has the player's own)
+	for (auto &i : o) if (!arcade || i.row == S_LANG || i.row == S_COINS) ram[i.menu] = ram[i.now] = (unsigned char)i.v;	// (our rows always count, chosen or as they first are; the test menu keeps what we have no row for)
+	if (slugattack::Timed()) return;	// (from Mission 1)
+	if (arcade) {	// (a run has the arcade's own: 3 lives, level 4, 60, from Mission 1; the operator's settings are left as they are)
 		for (auto &i : o) if (i.row != S_DEMO && i.row != S_COINS && i.row != S_LANG) ram[i.now] = i.row == S_LIVES || i.row == S_DIFFICULTY ? 3 : 0;
 		return;
 	}
@@ -298,6 +302,20 @@ static void attackStep(const unsigned char *ram) {
 	const int s = ram[0x3d3b0d], player = s == 2 ? 1 : s == 3 ? 2 : 3; const bool game = ram[0x3d3b10] == 1; const int mode = game ? 2 : 1;	// (2 playing, 3 at CONTINUE?, 5 over; the block is empty at the title and in the demos)
 	slugattack::Step(player, mode, game, score, false);
 }
+static void attackBegin(const std::string &where, bool timed) {	// (timed: a Speedrun, with the player's own difficulty and lives)
+	static const char *const level[] = {"4", "1", "2", "3", "5", "6", "7", "8"}, *const lives[] = {"3", "1", "2", "4", "5", "6", "7", "8", "9"};
+	slugattack::Begin(where, timed); slugattack::Rules(level[set6(S_DIFFICULTY)], lives[set6(S_LIVES)]);
+}
+// The clock of a Speedrun (slug_timer.h): what this picture is. The words: attackStep's, the autosave's and easyMission's
+static slugtimer::Look runLook(const unsigned char *ram) {
+	const auto rd = [&](unsigned a) { unsigned v; memcpy(&v, ram + a, 4); return v; }; slugtimer::Look look;
+	if (ram[0x333f90] != 3 || ram[0x3d3b10] != 1) return look;
+	look.plays = ram[0x3d3b0d] == 2; look.asked = ram[0x3d3b0d] > 2;	// (all his lives lost, whether the count is there already or not)
+	const unsigned stage = rd(0x3FB920) >> 16, state = ram[0x3fb93d], o = 0x3bce20;	// (the state, a byte 3 to 5 have too: bit 1 the player may act)
+	look.lands = stage < 4 && state & 2 && look.plays && ram[o + 36] & 0x80;	// (bit 7: his feet are on the ground; he can be steered before that, once he lets go of the parachute)
+	if (stage == 23) for (unsigned b = 0x3bc9e8; b < 0x3d3a00; b += 0xb4) look.beaten |= rd(b + 8) == 0x8c110238;	// (the step the last boss takes with the last hit, and only then; nothing can hurt it after that)
+	return look;
+}
 // 8C333F90: 0 the title and what comes before it, 1 mode select, 2 the wall breaks, 3 soldier select (and the game after it); 8C386908: credits
 static bool driving; static unsigned driveFrom;
 static bool toTitle; static const bool titleFirst = getenv("SLUG_TITLE") && *getenv("SLUG_TITLE") == '1';
@@ -321,7 +339,7 @@ static void toSelect(const unsigned char *ram) {
 }
 static void freePlay(unsigned char *ram, bool ready, int run) {	// run: one is recorded (1) or played back (2); ready: past the first start's kept state, which must hold the game as it is
 	static int was, held; if (run != was || justLoaded) held = ram[0xeb9d18]; was = run;
-	int v = -1; if (slugattack::On() || slugattack::Asked()) v = 0; else if (run) v = held; else if (ready) v = !set6(S_COINS) || toTitle;	// (on the way to the title always free play: the game leaves out its logos then)
+	int v = -1; if (slugattack::Timed() ? false : slugattack::On() || slugattack::Asked()) v = 0; else if (run) v = held; else if (ready) v = !set6(S_COINS) || toTitle;	// (on the way to the title always free play: the game leaves out its logos then)
 	if (v >= 0) ram[0xeb9d18] = ram[0xeb9d90] = ram[0x405dee] = (unsigned char)v;
 }
 static unsigned runFrom = 300;	// (what is in memory before is of the game left)
@@ -457,6 +475,10 @@ static const char *practicePoint(bool set) {
 	if (!((decltype(&::retro_serialize))(void *)GetProcAddress(coreDll, "retro_serialize"))(b.data(), b.size())) return "NOT SAVED";
 	kept = b; attempt.clear(); pointThere = true; return "PRACTICE POINT SET HERE";
 }
+// Fast forward (Training): held now; how many times as fast (0: as fast as it goes)
+static bool fastHeld() { return tool(S_FAST) && !hidden && (toolsHeld & 8); }
+static int fastTimes() { constexpr int times[] = {0, 2, 3, 4, 6, 8}; return times[std::clamp(set6(S_FASTSPEED), 0, 5)]; }
+static slugsound::FastSound fastSound; static std::vector<int16_t> fastPlayed;	// (slug_fast_sound.h)
 // ---- Runs (launcher/shared/slug_capture12.cpp's, for this board): where the game was and every step's buttons since. The same buttons from the same place give the same game.
 namespace runs {
 constexpr int kBlock = 60, kKeeps = 6; constexpr double kRate = 59.8266;
@@ -563,7 +585,7 @@ static size_t stepAt(double sixtieths) { return std::upper_bound(clockAt.begin()
 static bool turn(bool ready) {
 	bool other = false; if (scripted & 8) wanted = kRecords; if (scripted & 16) wanted = kPlays;
 	if (doing == kRecords && settings() != run.set) save("A SETTING CHANGED: THE RUN ENDS HERE");
-	if (wanted && slugattack::On()) wanted = kNone, tell(SLUG_CAP_ATTACK);
+	if (wanted && slugattack::On()) wanted = kNone, tell(slugattack::NotHere());
 	if (wanted && doing == kNone && !ready) wanted = kNone, tell("WAIT UNTIL THE GAME HAS STARTED");
 	if (wanted) {
 		const int ask = wanted, was = doing; wanted = kNone;
@@ -600,31 +622,66 @@ static void sign() {
 }
 }
 static int waiting();
-// While it loads, the game's window sometimes ended up behind the others (a new window for HDR and shaders, a screen that switches): once back to the front
-static void toFront() {
-	static bool did; if (did || hidden) return;
-	did = true; SDL_SetHint(SDL_HINT_FORCE_RAISEWINDOW, "1"); SDL_RaiseWindow(window); SDL_SetHint(SDL_HINT_FORCE_RAISEWINDOW, "0");
+static bool onCrt() { static const bool on = slug_crt_on(); return on; }
+// The game's window sometimes stayed behind the launcher, or ended up there while it loaded (a new window for HDR and shaders, a screen that
+// switches). So, from the first picture until it has been in front with the loading done: GunRun is asked for the right to come to the front
+// (game_process.cpp), which it has and this program doesn't, and only being there counts. A player who goes to another program is left there
+static void askForFront() {
+#ifdef _WIN32
+	static bool done, was; static int asked, again; static Uint64 next; static HWND first;	// first: what was in front as the window came
+	static HANDLE ask, given;
+	if (done || hidden || !window || SDL_GetTicks() < next) return;
+	next = SDL_GetTicks() + 500;
+	if (!asked) if (const char *name = getenv("SLUG_FRONT")) ask = OpenEventA(EVENT_MODIFY_STATE, FALSE, (std::string(name) + "ask").c_str()), given = OpenEventA(SYNCHRONIZE, FALSE, (std::string(name) + "given").c_str());
+	const HWND own = (HWND)SDL_GetPointerProperty(SDL_GetWindowProperties(window), SDL_PROP_WINDOW_WIN32_HWND_POINTER, nullptr), front = GetForegroundWindow();
+	if (front == own) { was = true; done = waiting() < 0; return; }
+	if (!first) first = front;
+	if (was) was = false, again++;	// it was there and lost it: once more, not again and again
+	bool elsewhere = again > 1;
+	if (front && front != first) {
+		DWORD id = 0, size = MAX_PATH; char name[MAX_PATH] = ""; GetWindowThreadProcessId(front, &id);
+		if (HANDLE p = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, id)) { if (!QueryFullProcessImageNameA(p, 0, name, &size)) *name = 0; CloseHandle(p); }
+		const char *file = strrchr(name, '\\'); if (id != GetCurrentProcessId() && (!file || _stricmp(file + 1, "GunRun.exe"))) elsewhere = true;
+	}
+	if (elsewhere || ++asked > 10) { done = true; return; }
+	const bool may = ask && given && SetEvent(ask) && WaitForSingleObject(given, 100) == WAIT_OBJECT_0;
+	SetForegroundWindow(own);
+	if (GetForegroundWindow() != own) { SDL_SetHint(SDL_HINT_FORCE_RAISEWINDOW, "1"); SDL_RaiseWindow(window); SDL_SetHint(SDL_HINT_FORCE_RAISEWINDOW, "0"); }
+	fprintf(stderr, "window: asked for the front (%s), %s\n", may ? "GunRun gave the right" : "no answer from GunRun", GetForegroundWindow() == own ? "got it" : "not there yet");
+#endif
 }
 static Uint64 pressedAt, readAt; static double pressMs = -1;	// (a press waiting to be shown, ns; the last reading of the buttons; ms from one to its picture)
+static bool fastOffHeld = true;
+static void fastOff() {	// Fast forward's button while it is off in the menu: says so, once a press. Not at the title, in demos and runs
+	const bool now = !set6(S_FAST) && started && buttons6fast(pads, SDL_GetKeyboardState(nullptr)), fresh = now && !fastOffHeld; fastOffHeld = now;
+	if (fresh && !slugattack::On() && !runs::playing() && !paused && ramNow()[0x3d3b10] == 1 && ramNow()[0x3d3b0d]) tell("FAST FORWARD IS OFF. TURN IT ON UNDER TRAINING.");
+}
+static unsigned statesHeld = ~0u;	// (what is down as the game starts or the menu closes is no press)
+static void stateDo(unsigned press) {	// Save state 1, Load state 2, the slot before 4, after 8: F5, F9, F6, F7 or the player's own
+	if (press & 16) quit = true;
+	else if (press & 3) { if (slugattack::Timed()) tell(slugattack::NotHere()); else stateAsk = press & 1 ? 1 : 2; }
+	else if (press & 12) slot = press & 4 ? slot > 1 ? slot - 1 : 99 : slot < 99 ? slot + 1 : 1, tell("SLOT " + std::to_string(slot));
+}
 static void events() {
+	askForFront();
 	SDL_Event e; if (padTest) { padStep(false); if (padStop) padStop = false, paused = !paused; }
 	while (SDL_PollEvent(&e)) {
 		if (pair(e)) menuAsked = true;
 		if (!pressedAt && ((e.type == SDL_EVENT_KEY_DOWN && !e.key.repeat && buttons6uses(e.key.scancode)) || e.type == SDL_EVENT_GAMEPAD_BUTTON_DOWN)) pressedAt = e.common.timestamp;
 		if (e.type == SDL_EVENT_QUIT) quit = true;
-		else if (e.type == SDL_EVENT_KEY_DOWN && e.key.scancode == SDL_SCANCODE_O && !buttons6uses(SDL_SCANCODE_O)) { if (paused) steps++; else paused = true; }	// (held: picture after picture)
+		else if (e.type == SDL_EVENT_KEY_DOWN && e.key.scancode == SDL_SCANCODE_O && !buttons6bound(SDL_SCANCODE_O)) { if (slugattack::Timed()) tell(slugattack::NotHere()); else if (paused) steps++; else paused = true; }	// (held: picture after picture)
 		else if (e.type == SDL_EVENT_KEY_DOWN && !e.key.repeat) {
 			static const bool leaves = getenv("RECOMP_ESC_QUITS") && *getenv("RECOMP_ESC_QUITS") == '1';	// (GunRun --esc-quits)
 			if (e.key.scancode == SDL_SCANCODE_ESCAPE && (leaves || set6(S_ESC))) quit = true;
 			else if (e.key.scancode == SDL_SCANCODE_ESCAPE || e.key.scancode == SDL_SCANCODE_F1) menuAsked = true;
-			if (e.key.scancode == SDL_SCANCODE_F11 || (e.key.scancode == SDL_SCANCODE_RETURN && (e.key.mod & SDL_KMOD_ALT)))
+			if (!onCrt() && (e.key.scancode == SDL_SCANCODE_F11 || (e.key.scancode == SDL_SCANCODE_RETURN && (e.key.mod & SDL_KMOD_ALT))))
 				SDL_SetWindowFullscreen(window, !(SDL_GetWindowFlags(window) & SDL_WINDOW_FULLSCREEN));
-			if (!buttons6uses(e.key.scancode)) switch (e.key.scancode) {
-			case SDL_SCANCODE_P: paused = !paused; break;
-			case SDL_SCANCODE_F5: stateAsk = 1; break;
-			case SDL_SCANCODE_F9: stateAsk = 2; break;
-			case SDL_SCANCODE_F6: slot = slot > 1 ? slot - 1 : 99; tell("SLOT " + std::to_string(slot)); break;
-			case SDL_SCANCODE_F7: slot = slot < 99 ? slot + 1 : 1; tell("SLOT " + std::to_string(slot)); break;
+			if (!buttons6bound(e.key.scancode)) switch (e.key.scancode) {
+			case SDL_SCANCODE_P: if (slugattack::Timed()) tell(slugattack::NotHere()); else paused = !paused; break;
+			case SDL_SCANCODE_F5: stateDo(1); break;
+			case SDL_SCANCODE_F9: stateDo(2); break;
+			case SDL_SCANCODE_F6: stateDo(4); break;
+			case SDL_SCANCODE_F7: stateDo(8); break;
 			case SDL_SCANCODE_F8: runs::wanted = e.key.mod & SDL_KMOD_SHIFT ? runs::kPlays : runs::kRecords; break;
 			case SDL_SCANCODE_F12:
 				if (e.key.mod & SDL_KMOD_ALT) { if (e.key.mod & SDL_KMOD_SHIFT) cap_last(); else cap_video(); }
@@ -637,7 +694,7 @@ static void events() {
 		else if (e.type == SDL_EVENT_GAMEPAD_BUTTON_DOWN && (e.gbutton.button == SDL_GAMEPAD_BUTTON_LEFT_STICK || e.gbutton.button == SDL_GAMEPAD_BUTTON_RIGHT_STICK)) {
 			SDL_Gamepad *g = SDL_GetGamepadFromID(e.gbutton.which); if (g && SDL_GetGamepadButton(g, SDL_GAMEPAD_BUTTON_LEFT_STICK) && SDL_GetGamepadButton(g, SDL_GAMEPAD_BUTTON_RIGHT_STICK)) cap_video();
 		}
-		else if (e.type == SDL_EVENT_WINDOW_FOCUS_LOST) { focused = false; if (waiting() >= 0) toFront(); }
+		else if (e.type == SDL_EVENT_WINDOW_FOCUS_LOST) focused = false;
 		else if (e.type == SDL_EVENT_WINDOW_FOCUS_GAINED) focused = true;
 		else if (e.type == SDL_EVENT_GAMEPAD_ADDED) { if (SDL_Gamepad *g = SDL_OpenGamepad(e.gdevice.which)) pads.push_back(g); }
 		else if (e.type == SDL_EVENT_GAMEPAD_REMOVED) {
@@ -645,6 +702,7 @@ static void events() {
 				if (SDL_GetGamepadID(pads[i]) == e.gdevice.which) { SDL_CloseGamepad(pads[i]); pads.erase(pads.begin() + i); break; }
 		}
 	}
+	{ unsigned none[2]; const bool *ks = SDL_GetKeyboardState(nullptr); buttons6now(pads, ks, none); const unsigned t = buttons6states(pads, ks); static const Uint64 began = SDL_GetTicks(); if (SDL_GetTicks() - began > 500) stateDo(t & ~statesHeld); statesHeld = t; fastOff(); }	// (a key held since before the start is heard of a little later)
 }
 
 // Checks only (hidden runs): MS6_HITS=from[,x,until[,first]] prints what can be hit and where each player shot starts and ends (320-wide
@@ -822,18 +880,19 @@ static void shot(unsigned from, int w, int h, const std::string &path, bool flip
 }
 // The picture, centred, at 4:3 (or the core's wide aspect), black around it
 struct Words { std::string t; int x, y, s; }; static std::vector<Words> words;	// (for a window the shaders draw: into a layer of its size)
+static int across = 1;	// (columns of the window for one of a 4:3 picture: more than one on a CRT)
 static std::vector<uint32_t> *onto; static int ontoW, ontoH;
 static void text(const std::string &t, int x, int y, int s) {	// small capitals out of filled boxes, over the picture (window pixels, y up)
-	static const unsigned short L[] = {31599, 11415, 29671, 29647, 23497, 31183, 31215, 29257, 31727, 31695, /* 0-9, then A-Z and the apostrophe, 3 x 5 */
-			11245, 27566, 14627, 27502, 31207, 31204, 14699, 23533, 29847, 4714, 23469, 18727, 24557, 27501, 11114, 27556, 11121, 27565, 14478, 29842, 23407, 23402, 23549, 23213, 23186, 29351, 9216};
+	static const unsigned short L[] = {31599, 11415, 29671, 29647, 23497, 31183, 31215, 29257, 31727, 31695, /* 0-9, then A-Z, the apostrophe and the full stop, 3 x 5 */
+			11245, 27566, 14627, 27502, 31207, 31204, 14699, 23533, 29847, 4714, 23469, 18727, 24557, 27501, 11114, 27556, 11121, 27565, 14478, 29842, 23407, 23402, 23549, 23213, 23186, 29351, 9216, 2};
 	const auto box = [](int x, int y, int w, int h, uint32_t c) {
 		if (onto) { for (int j = std::max(0, y); j < y + h && j < ontoH; j++) for (int i = std::max(0, x); i < x + w && i < ontoW; i++) (*onto)[(size_t)(ontoH - 1 - j) * ontoW + i] = c; return; }
-		p_glClearColor((c & 255) / 255.f, (c >> 8 & 255) / 255.f, (c >> 16 & 255) / 255.f, 1); p_glScissor(x, y, w, h); p_glClear(GL_COLOR_BUFFER_BIT);
+		p_glClearColor((c & 255) / 255.f, (c >> 8 & 255) / 255.f, (c >> 16 & 255) / 255.f, 1); p_glScissor(x * across, y, w * across, h); p_glClear(GL_COLOR_BUFFER_BIT);
 	};
 	if (!onto) p_glEnable(GL_SCISSOR_TEST);
 	box(x - 2 * s, y - 2 * s, ((int)t.size() * 4 + 3) * s, 9 * s, 0xff000000u);
 	for (size_t i = 0; i < t.size(); i++) {
-		const int c = t[i] >= '0' && t[i] <= '9' ? t[i] - '0' : t[i] >= 'A' && t[i] <= 'Z' ? t[i] - 'A' + 10 : t[i] == '\'' ? 36 : -1;
+		const int c = t[i] >= '0' && t[i] <= '9' ? t[i] - '0' : t[i] >= 'A' && t[i] <= 'Z' ? t[i] - 'A' + 10 : t[i] == '\'' ? 36 : t[i] == '.' ? 37 : -1;
 		for (int b = 0; c >= 0 && b < 15; b++) if (L[c] >> (14 - b) & 1) box(x + ((int)i * 4 + b % 3) * s, y + (4 - b / 3) * s, s, s, 0xff33bfffu);
 	}
 	if (!onto) { p_glDisable(GL_SCISSOR_TEST); p_glClearColor(0, 0, 0, 1); }
@@ -978,6 +1037,7 @@ static void boardTest(unsigned char *ram) {
 }
 // The picture's place in the window, from the top
 static SDL_FRect placeOf(bool wide, int ww, int wh) {
+	if (onCrt()) { int x, y, w, h; slug_crt_place(ww, wh, 480, &x, &y, &w, &h); return {(float)x, (float)y, (float)w, (float)h}; }
 	const double aspect = wide ? (double)lastW / lastH : 4.0 / 3.0;
 	int w = ww, h = (int)(ww / aspect + 0.5);
 	if (h > wh) { h = wh; w = (int)(wh * aspect + 0.5); }
@@ -1087,7 +1147,7 @@ static void drawInto(unsigned to, int ww, int wh, unsigned from, float w, float 
 // The game's picture into the window, or 1/k of it turned over (the menu counts from the top) into to
 static void drawPicture(bool wide, int ww, int wh, unsigned to = 0, int tw = 0, int th = 0) {
 	const SDL_FRect at = placeOf(wide, ww, wh); int w = (int)at.w, h = (int)at.h, x = (int)at.x, y = wh - (int)at.y - h;
-	const bool nearest = set6(S_INTEGER) && w % (int)lastW == 0; bool up = hw.bottom_left_origin; GLint from; L(glGetFramebufferAttachmentParameteriv);
+	const bool nearest = (set6(S_INTEGER) || onCrt()) && w % (int)lastW == 0; bool up = hw.bottom_left_origin; GLint from; L(glGetFramebufferAttachmentParameteriv);
 	p_glBindFramebuffer(0x8CA8, look()); p_glGetFramebufferAttachmentParameteriv(0x8CA8, 0x8CE0, 0x8CD1, &from);
 	if (to) x = x * tw / ww, w = w * tw / ww, y = (int)at.y * th / wh, h = h * th / wh, ww = tw, wh = th, up = !up;
 	drawInto(to, ww, wh, from, (float)lastW, (float)lastH, 2048, 2048, up, x, y, w, h, nearest);
@@ -1105,13 +1165,14 @@ static void layInto(std::vector<uint32_t> &to, int ww, int wh, const std::vector
 static double playedFor;	// (game time run so far)
 constexpr int kGameFrames = 4;	// (60ths from the reading of a press to the end of the picture that first shows it: measured, run/probe1.sh)
 static void readouts(bool wide, int ww, int wh) {
-	over6begin(ww, wh, set6(S_OPACITY)); drawBoxes(placeOf(wide, ww, wh), (int)lastW, (int)lastH, ww, wh);
+	over6begin(ww / across, wh, set6(S_OPACITY)); drawBoxes(placeOf(wide, ww, wh), (int)lastW, (int)lastH, ww, wh);
 	if (set6(S_FPS)) {
 		static Uint64 since = SDL_GetTicksNS(); static int n; static double fps, from = playedFor, speed = 1; const Uint64 t = SDL_GetTicksNS();
 		if (n++, t - since >= 500000000) { const double s = (t - since) / 1e9; fps = n / s; speed = (playedFor - from) / s; since = t; n = 0; from = playedFor; }
 		char b[48]; if (set6(S_FPS) == 2) snprintf(b, sizeof b, "%.0f FPS  SPEED %d%%", fps, speed > 0.98 && speed < 1.02 ? 100 : (int)(speed * 100 + 0.5)); else snprintf(b, sizeof b, "%.0f FPS", fps);
 		over6text(0.985f, 0.015f, 1, b);
 	}
+	if (const std::string clock = slugattack::Clock(); !clock.empty()) over6text(0.985f, slugtimer::kPlace, 1, clock, slugattack::ClockColor());
 	if (cap_recording()) { const int t = cap_seconds(); char b[24]; snprintf(b, sizeof b, "REC %d:%02d", t / 60, t % 60); over6text(0.985f, 0.09f, 1, b, 0xff4040ffu); }
 	runs::sign();
 	if (set6(S_LAGREAD) && !(runs::playing() && runs::hint < 300)) {
@@ -1132,24 +1193,54 @@ static int waiting() {	// how far, in percent, while the game is driven to its t
 	const int all = !driving ? 71 : (toTitle ? 393 : 515) + (firstStart ? 68 : 0);	// (pictures it takes)
 	return std::min(99, (int)(frameNo - (driving ? driveFrom : 0)) * 100 / all);
 }
+// CRT output (shared/slug_crt.h): the window fills a screen that has the board's 480 lines and 59.8266 pictures a second. crtRate is what that screen
+// really does, measured; the pictures follow it only if that is near the board's (another screen would make the game faster or slower)
+constexpr double kCrtRate = 59.8266;
+static double crtRate; static bool byCrt() { return crtRate > 58 && crtRate < 62; }
+GLF(void, glFinish, void)
+static void swapWindow() {
+	SDL_GL_SwapWindow(window); if (!crtRate) return;
+	L(glFinish); p_glFinish();	// (back when the picture is on the screen, not when it is in the driver's hands)
+	if (static const double fake = hidden && getenv("MS6_SCREEN") ? atof(getenv("MS6_SCREEN")) : 0; fake) {	// checks: a screen of so many pictures a second
+		static double from = SDL_GetTicksNS() / 1e9; const double t = SDL_GetTicksNS() / 1e9 - from; SDL_DelayPrecise((Uint64)((std::floor(t * fake + 1) / fake - t) * 1e9));
+	}
+}
+static void crtMeasure() {
+	if (!onCrt()) return;
+	SDL_GL_SetSwapInterval(1); crtRate = 1; std::vector<double> each; Uint64 last = 0;
+	for (int i = -5; i < 40; i++) { p_glClearColor(0, 0, 0, 1); p_glClear(GL_COLOR_BUFFER_BIT); swapWindow(); const Uint64 t = SDL_GetTicksNS(); if (i >= 0) each.push_back((t - last) / 1e9); last = t; }
+	std::sort(each.begin(), each.end()); double sum = 0; for (int i = 10; i < 30; i++) sum += each[i];	// (the middle half: a busy computer misses some)
+	crtRate = std::max(1.0, 20 / std::max(1e-6, sum)); if (hidden && !getenv("MS6_SCREEN")) crtRate = 1;
+	fprintf(stderr, "CRT: %.3f pictures a second measured, the game has %.4f: %s\n", crtRate, kCrtRate, byCrt() ? "it follows the screen" : "it keeps its own time");
+}
+// The player went to another window: the desktop gets its own mode back, and the game waits in the task bar. false: no CRT any more
+static bool crtAway() {
+	SDL_MinimizeWindow(window); slug_crt_away(); const Uint64 since = SDL_GetTicks();
+	do SDL_Delay(30), SDL_PumpEvents(); while (!SDL_HasEvent(SDL_EVENT_QUIT) && !(hidden ? SDL_GetTicks() > since + 1000 : SDL_GetWindowFlags(window) & SDL_WINDOW_INPUT_FOCUS));
+	focused = true; if (SDL_HasEvent(SDL_EVENT_QUIT)) return true;
+	if (!slug_crt_back()) return false;
+	if (!hidden) SDL_RestoreWindow(window), SDL_SetWindowFullscreen(window, true), SDL_SyncWindow(window);
+	crtMeasure(); return true;
+}
 // V-Sync: not while going as fast as it can, and not on a screen slower than the game, which would slow the game down
 static bool mayWait = true;
 static void followVsync(bool quick) {
 	static bool was, enough; static SDL_Window *in; static unsigned look;
-	if (look++ % 60 == 0) { const SDL_DisplayMode *m = SDL_GetCurrentDisplayMode(SDL_GetDisplayForWindow(window)); enough = !m || m->refresh_rate <= 0 || m->refresh_rate >= 59; }
+	if (crtRate) enough = crtRate > 58; else if (look++ % 60 == 0) { const SDL_DisplayMode *m = SDL_GetCurrentDisplayMode(SDL_GetDisplayForWindow(window)); enough = !m || m->refresh_rate <= 0 || m->refresh_rate >= 59; }
 	const bool on = mayWait && set6(S_VSYNC) && enough && !quick, shaded = shade6on();
 	shade6vsync(on);
 	if (shaded) in = nullptr; else if (in != window || was != on) SDL_GL_SetSwapInterval(on), was = on, in = window;
 }
 static void present(bool wide, const std::string &windowShot) {
 	int ww, wh; SDL_GetWindowSizeInPixels(window, &ww, &wh);
+	if (onCrt()) across = std::max(1, ww * 3 / (wh * 4));
 	const bool shaded = shade6on(); static std::vector<uint32_t> layer; static std::string laid; std::string now;
 	if (!shaded) drawPicture(wide, ww, wh);
 	const auto text = [&](const std::string &t, int x, int y, int s) { if (shaded) words.push_back({t, x, y, s}), now += t + "/"; else ::text(t, x, y, s); };
 	words.clear();
 	if (std::string run = slugattack::Readout(); !run.empty()) { std::string t; for (char c : run) if (c != ',') t += c; text(t, 8, 8, std::max(1, wh / 360)); }
 	const int wait = waiting(); static bool waits; int ow = ww, oh = wh; bool oc; static unsigned drawn; const std::vector<uint32_t> *over;
-	if (wait >= 0) over = &wait6pixels(ww, wh, wait, firstStart, oc); else readouts(wide, ww, wh), over = over6pixels(ow, oh, oc);
+	if (wait >= 0) over = &wait6pixels(ow = ww / across, wh, wait, firstStart, oc); else readouts(wide, ww, wh), over = over6pixels(ow, oh, oc);
 	if (waits != (wait >= 0)) waits = !waits, oc = true;
 	if (oc) drawn++; if (over) now += "over" + std::to_string(drawn);
 	if (wait < 0 && SDL_GetTicks() < sayUntil) text(say, 12, 12, 3);
@@ -1169,7 +1260,7 @@ static void present(bool wide, const std::string &windowShot) {
 	if (over) layOver(*over, ow, oh, oc, ww, wh);
 	if (const std::string p = shade6problem(); !p.empty()) tell("NO SHADER");
 	if (!windowShot.empty()) shot(0, ww, wh, windowShot, true);
-	SDL_GL_SwapWindow(window);
+	swapWindow();
 }
 
 static void fly(unsigned char *ram) {
@@ -1212,11 +1303,11 @@ static void judge() {
 static int menuLoop(bool wide, const std::string &settings, const std::string &shotTo, const std::string &keys) {
 	static unsigned tex, mfbo; if (!tex) { p_glGenTextures(1, &tex); p_glGenFramebuffers(1, &mfbo); }
 	const bool box = slugattack::Over(); static const bool nothing[SDL_SCANCODE_COUNT] = {};
-	int result = M_NONE; unsigned tick = 0; menu6run(slugattack::On()); if (!box) menu6open(slot); menu6pad(!pads.empty()); if (!hidden) SDL_ShowCursor();
+	int result = M_NONE; unsigned tick = 0; menu6run(slugattack::On()); if (!box) menu6open(slot); if (!box && slug_crt_asks()) slug_crt_ask(); menu6pad(!pads.empty()); if (!hidden) SDL_ShowCursor();
 	const int shape = set6(S_SHAPE), area = set6(S_AREA), lang = set6(S_LANG); size_t key = 0; bool asking = false; int full = set6(S_FULL);
 	while (result == M_NONE) {
 		int ww, wh; SDL_GetWindowSizeInPixels(window, &ww, &wh);
-		const bool shaded = shade6on(); const int k = shaded ? 1 : std::max(1, wh / 540), w = std::max(64, ww / k), h = std::max(64, wh / k);
+		const bool shaded = shade6on(); const int k = shaded ? 1 : std::max(1, wh / 540), w = std::max(64, ww / k / across), h = std::max(64, wh / k);
 		SDL_Event e; if (padTest) padStep(true); bool panel = buttons6open();	// (what closes the panel is no press in the menu)
 		while (result == M_NONE && SDL_PollEvent(&e)) {
 			const bool both = pair(e);
@@ -1226,7 +1317,7 @@ static int menuLoop(bool wide, const std::string &settings, const std::string &s
 				if (const char *said = buttons6event(e, w, h, SDL_GetWindowPixelDensity(window) / k)) menu6note(said, false), panel = true, pairDone = pairKept = true;
 			}
 			else if (e.type == SDL_EVENT_KEY_DOWN && !e.key.repeat && (e.key.scancode == SDL_SCANCODE_ESCAPE || e.key.scancode == SDL_SCANCODE_F1)) { if (!asking) result = M_CLOSED; }
-			else if (e.type == SDL_EVENT_KEY_DOWN && !e.key.repeat && e.key.scancode == SDL_SCANCODE_F11) set6put(S_FULL, !set6(S_FULL));
+			else if (e.type == SDL_EVENT_KEY_DOWN && !e.key.repeat && e.key.scancode == SDL_SCANCODE_F11) { if (!onCrt()) set6put(S_FULL, !set6(S_FULL)); }
 			else if (e.type == SDL_EVENT_GAMEPAD_BUTTON_DOWN && e.gbutton.button == SDL_GAMEPAD_BUTTON_GUIDE) { if (!asking) result = M_CLOSED; }
 			else if (e.type == SDL_EVENT_WINDOW_FOCUS_LOST) focused = false;
 			else if (e.type == SDL_EVENT_WINDOW_FOCUS_GAINED) focused = true;
@@ -1235,7 +1326,7 @@ static int menuLoop(bool wide, const std::string &settings, const std::string &s
 			else if (e.type == SDL_EVENT_MOUSE_MOTION || e.type == SDL_EVENT_MOUSE_BUTTON_DOWN || e.type == SDL_EVENT_MOUSE_WHEEL) {
 				float mx, my; SDL_GetMouseState(&mx, &my); const float d = SDL_GetWindowPixelDensity(window) / k;
 				const int what = e.type == SDL_EVENT_MOUSE_MOTION ? 0 : e.type == SDL_EVENT_MOUSE_WHEEL ? (e.wheel.y > 0 ? 3 : 4) : e.button.button == SDL_BUTTON_LEFT ? 1 : e.button.button == SDL_BUTTON_RIGHT ? 2 : -1;
-				if (what >= 0) result = menu6mouse(what, mx * d, my * d);
+				if (what >= 0) result = menu6mouse(what, mx * d / across, my * d);
 			}
 			if (e.type == SDL_EVENT_KEY_DOWN || e.type == SDL_EVENT_MOUSE_BUTTON_DOWN) menu6pad(false);
 			if (e.type == SDL_EVENT_GAMEPAD_BUTTON_DOWN) menu6pad(true);
@@ -1256,10 +1347,11 @@ static int menuLoop(bool wide, const std::string &settings, const std::string &s
 		} else if (tick && tick % 2 == 0 && key < keys.size()) {	// checks: up down left right, o choose, b back, q and e the tabs
 			static const char N[] = "udlrobqe"; const char *at = strchr(N, keys[key++]); if (at && *at) b = 1u << (at - N);
 		}
+		if (result == M_NONE && onCrt() && !focused && !hidden && !crtAway()) result = 100;
 		if (box) {	// (Score attack's box: only its own two answers and closing the window)
 			unsigned hit = 0; unsigned in[2]; buttons6now(pads, hidden ? nothing : SDL_GetKeyboardState(nullptr), in); hit = (in[0] & 15) | (in[0] & (48 | 512) ? 16 : 0);
 			if (result != M_QUIT) result = M_NONE;
-			const auto a = slugattack::Buttons((b & 31) | hit); if (result == M_NONE && a != slugattack::kNothing) result = a == slugattack::kAgain ? M_ATTACK : M_RESET;
+			const auto a = slugattack::Buttons((b & 31) | hit); if (result == M_NONE && a != slugattack::kNothing) result = a != slugattack::kAgain ? M_RESET : slugattack::Timed() ? M_SPEEDRUN : M_ATTACK;
 		}
 		else if (result == M_NONE) result = panel || buttons6open() ? menu6rest(b) : menu6held(b);
 		if (result == M_BUTTONS) { unsigned none[2]; buttons6now(pads, SDL_GetKeyboardState(nullptr), none); buttons6setup(); result = M_NONE; }
@@ -1274,6 +1366,7 @@ static int menuLoop(bool wide, const std::string &settings, const std::string &s
 			slot = menu6slot(); const char *why = loadState(slot);
 			if (why) { menu6note(!strcmp(why, "EMPTY SLOT") ? "There's no save in this slot." : "This save couldn't be loaded.", false); result = M_NONE; } else result = M_CLOSED;
 		}
+		if (result == M_NONE && slug_crt_restart(1)) result = 100;
 		const int said = menu6answer(); const bool moved = set6(S_SHAPE) != shape || set6(S_AREA) != area;
 		if (said == 2) { set6put(S_SHAPE, shape); set6put(S_AREA, area); set6put(S_LANG, lang); asking = false; }
 		else if (said == 1) result = set6(S_LANG) != lang ? M_LANG : M_CLOSED;
@@ -1306,9 +1399,10 @@ static int menuLoop(bool wide, const std::string &settings, const std::string &s
 		p_glPixelStorei(GL_UNPACK_ALIGNMENT, 4); p_glTexImage2D(GL_TEXTURE_2D, 0, 0x8058, w, h, 0, GL_RGBA, GL_UNSIGNED_BYTE, px.data());
 		drawInto(0, ww, wh, tex, (float)w, (float)h, (float)w, (float)h, false, 0, 0, ww, wh, true);
 		if (box && hidden && tick == 40 && !shotTo.empty()) shot(0, ww, wh, shotTo, true);
-		if (hidden && !padTest && key >= keys.size() && tick > 2 * keys.size() + 4) { if (!shotTo.empty()) shot(0, ww, wh, shotTo, true); if (result == M_NONE) result = M_CLOSED; }
-		SDL_GL_SwapWindow(window);
-		if (!hidden) SDL_Delay(14);
+		static const bool crtThere = getenv("SLUG_CRT_NOW") != nullptr;	// (checks: its question stays until it is answered)
+		if (hidden && !padTest && key >= keys.size() && tick > 2 * keys.size() + 4 && !(crtThere && menu6asks() && tick != 2 * keys.size() + 5)) { if (!shotTo.empty() && (!crtThere || tick == 2 * keys.size() + 5)) shot(0, ww, wh, shotTo, true); if (result == M_NONE && !(crtThere && menu6asks())) result = M_CLOSED; }
+		swapWindow();
+		if (!hidden || (crtThere && menu6asks())) SDL_Delay(14);
 		tick++;
 	}
 	p_glBindFramebuffer(0x8D40, fbo);
@@ -1397,6 +1491,7 @@ int main(int argc, char **argv) {
 	save = slashes(save);
 	if (settingsFile.empty() && !hidden) settingsFile = save + "/settings.ini";	// (the menu's own, when no launcher gives one; not there: all as it always was)
 	if (!settingsFile.empty()) set6read(settingsFile), buttons6read(settingsFile);
+	if (onCrt()) { wide = false; for (const auto &i : {std::pair(S_SHAPE, 2), std::pair(S_AREA, 1), std::pair(S_STRETCH, 0), std::pair(S_INTEGER, 0), std::pair(S_FPS60, 0), std::pair(S_FULL, 1), std::pair(S_VSYNC, 1)}) set6hold(i.first, i.second); }	// (the player's own stay in the file)
 	if (wide) { set6put(S_SHAPE, ten ? 1 : 0); set6put(S_AREA, area == "full" ? 0 : 1); }	// (said on the command line)
 	else if (set6given(S_SHAPE)) { wide = set6(S_SHAPE) != 2; if (set6given(S_AREA)) area = set6(S_AREA) ? "original" : "full"; }
 	if (fullscreen) set6put(S_FULL, 1); else fullscreen = set6(S_FULL);
@@ -1428,10 +1523,12 @@ int main(int argc, char **argv) {
 	SDL_GL_SetAttribute(SDL_GL_CONTEXT_FLAGS, SDL_GL_CONTEXT_FORWARD_COMPATIBLE_FLAG);
 #endif
 	int firstW = wide && !ten ? 1281 : 1280, firstH = ten ? 800 : wide ? 720 : 960;
-	if (!hidden) slug_winsize_start(), slug_winsize_read(&firstW, &firstH);
+	if (!hidden && !onCrt()) slug_winsize_start(), slug_winsize_read(&firstW, &firstH);
+	int crtX = 0, crtY = 0; if (onCrt()) slug_crt_screen(&crtX, &crtY, &firstW, &firstH);
 	window = SDL_CreateWindow("Metal Slug 6 (recomp)", firstW, firstH,
-			SDL_WINDOW_OPENGL | SDL_WINDOW_RESIZABLE | FINE | (hidden ? SDL_WINDOW_HIDDEN : 0) | (fullscreen && !hidden ? SDL_WINDOW_FULLSCREEN : 0));
+			SDL_WINDOW_OPENGL | SDL_WINDOW_RESIZABLE | FINE | (hidden ? SDL_WINDOW_HIDDEN : 0) | (fullscreen && !hidden && !onCrt() ? SDL_WINDOW_FULLSCREEN : 0));
 	if (!window || !SDL_GL_CreateContext(window)) fail(std::string("Window/OpenGL: ") + SDL_GetError());
+	if (onCrt() && !hidden) SDL_SetWindowPosition(window, crtX, crtY), SDL_SetWindowFullscreen(window, true), SDL_SyncWindow(window);
 	SDL_GL_SetSwapInterval(0); mayWait = vsync && !hidden;
 	if (!hidden) SDL_HideCursor();
 	loadGl();
@@ -1445,6 +1542,7 @@ int main(int argc, char **argv) {
 	}
 	if (const char *v = hidden ? getenv("MS6_WINDOW") : nullptr) { int w, h; if (sscanf(v, "%dx%d", &w, &h) == 2) SDL_SetWindowSize(window, w, h), SDL_SyncWindow(window); }
 
+	crtMeasure();
 	const bool firstBoot = GetFileAttributesA((save + "/ms6_boot.state").c_str()) == INVALID_FILE_ATTRIBUTES;
 	firstStart = firstBoot;
 	if (!hidden) {	// (before the core is loaded: no black window, and no launcher left standing on a Steam Deck)
@@ -1499,36 +1597,46 @@ int main(int argc, char **argv) {
 	double workOf = 0.012, waited = 0; unsigned lateHold = 120, lastSamples = 0, waits = 0, missed = 0;	// (late button reading)
 	double workSum = 0, workMax = 0; unsigned late = 0, resync = 0, underrun = 0, over = 0;
 	int qMin = 1 << 30, qMax = 0;
-	shade6read(settingsFile, window, false, remakeWindow);
-	if (slugattack::Asked() && loadSlot < 0) slugattack::Begin(shared ? shared : save);
+	shade6read(onCrt() ? std::string() : settingsFile, window, false, remakeWindow);
+	if (slugattack::Asked() && loadSlot < 0) attackBegin(shared ? shared : save, slugattack::AskedTimed());
 	if (const char *s = getenv("SLUG_START"); s && *s && loadSlot < 0) driving = true, driveFrom = 1; else if (titleFirst && loadSlot < 0 && !slugattack::Asked()) driving = toTitle = true, driveFrom = 1;
 	for (frameNo = 1; !quit && (!frames || frameNo <= frames); frameNo++) {
 		events();
 		if (!visits.empty() && frameNo == visits[0].at) menuAt = frameNo, menuKeys = visits[0].keys, menuShot = visits[0].shot, visits.erase(visits.begin());
+		if (haveFrame && frameNo > 10 && slug_crt_asks()) menuAsked = true;	// (while it loads, too: nobody should look at a bad picture for long)
 		if (menuAsked || (menuAt && frameNo == menuAt) || slugattack::Over()) {
 			menuAsked = false; menuAt = 0; rumbleStop();
 			if (stream) SDL_PauseAudioStreamDevice(stream);
-			switch (haveFrame ? menuLoop(wide, settingsFile, menuShot, menuKeys) : (int)M_CLOSED) {
+			const int chose = haveFrame ? menuLoop(wide, settingsFile, menuShot, menuKeys) : (int)M_CLOSED;
+			switch (chose) {
 			case M_QUIT: quit = true; break;
 			case M_BEGIN: slugattack::Leave(); asked = -1; resetAsked = driving = true; toTitle = false; driveFrom = frameNo; break;
 			case M_LANG: slugattack::Leave(); resetAsked = true; driving = toTitle = titleFirst; driveFrom = frameNo; break;
 			case M_RESET: slugattack::Leave(); resetAsked = true; driving = toTitle = titleFirst; driveFrom = frameNo; break;
-			case M_COIN: if (!slugattack::On()) coinFor = 8; break;
+			case M_COIN: if (!slugattack::On() || slugattack::Timed()) coinFor = 8; break;
 			case M_TEST: if (!slugattack::On()) testFor = 8, tell("GUNRUN'S SETTINGS OVERRIDE THIS MENU", 5000); break;
-			case M_ADVANCE: if (slugattack::On()) tell("NOT IN SCORE ATTACK"); else paused = true; break;
-			case M_ATTACK: if (slugattack::On()) slugattack::Leave(); slugattack::Begin(shared ? shared : save); runFrom = frameNo + 300; resetAsked = true; driving = true; toTitle = false; driveFrom = frameNo; break;
-			case 100: runs::save(); runs::stop(true); saveState(0); again = quit = true; break;	// (the place here is kept for when the player switches back)
+			case M_ADVANCE: if (slugattack::On()) tell(slugattack::NotHere()); else paused = true; break;
+			case M_ATTACK: case M_SPEEDRUN: if (slugattack::On()) slugattack::Leave(); attackBegin(shared ? shared : save, chose == M_SPEEDRUN); runFrom = frameNo + 300; resetAsked = true; driving = true; toTitle = false; driveFrom = frameNo; break;
+			case 100: runs::save(); runs::stop(true); if (!onCrt() || waiting() < 0) saveState(0); again = quit = true; break;	// (the place here is kept for when the player switches back)
 			}
+			if (!quit && slug_crt_restart(0)) { runs::save(); runs::stop(true); if (waiting() < 0) saveState(0); again = quit = true; }
 			if (stream) SDL_ResumeAudioStreamDevice(stream);
-			justMenu = true; if (set6(S_COUNTDOWN) && !hidden) resumeAt = SDL_GetTicks() + set6(S_COUNTDOWN) * 1000;
+			statesHeld = ~0u; fastOffHeld = justMenu = true; if (set6(S_COUNTDOWN) && !hidden) resumeAt = SDL_GetTicks() + set6(S_COUNTDOWN) * 1000;
 			if (quit) break;
 		}
 		if (resumeAt) {
 			const Uint64 t = SDL_GetTicks(); if (quit || t >= resumeAt) resumeAt = 0; else { say = "RESUMING IN " + std::to_string((resumeAt - t + 999) / 1000); sayUntil = t + 100; present(wide, std::string()); SDL_Delay(10); frameNo--; continue; }
 		}
 		const bool away = !focused && !hidden && waiting() < 0;	// (loading goes on without the focus)
-		if (stream) { static float was = 1; const float now = driving || runs::skipping() || (away && set6(S_MUTE)) || (tool(S_FAST) && !hidden && (toolsHeld & 8)) ? 0 : (10 - set6(S_VOLUME)) / 10.f; if (now != was) SDL_SetAudioStreamGain(stream, was = now); }
+		if (stream) { static float was = 1; const float now = driving || runs::skipping() || (away && set6(S_MUTE)) || (fastHeld() && !set6(S_FASTSOUND)) ? 0 : (10 - set6(S_VOLUME)) / 10.f; if (now != was) SDL_SetAudioStreamGain(stream, was = now); }
 		if ((paused && !steps) || away) rumbleStop();
+		static unsigned leaves = hidden && getenv("MS6_CRT_AWAY") ? atoi(getenv("MS6_CRT_AWAY")) : 0;	// checks: the player leaves at this picture, for a second
+		if (onCrt() && (away || (leaves && frameNo == leaves))) {
+			leaves = 0; if (stream) SDL_PauseAudioStreamDevice(stream);
+			if (!crtAway()) { runs::save(); runs::stop(true); saveState(0); again = quit = true; }
+			if (stream) SDL_ResumeAudioStreamDevice(stream);
+			frameNo--; continue;
+		}
 		if ((paused && !steps) || ((set6(S_PAUSE) == 0) && away)) {	// (stops between two pictures; the clock goes on where it was: see "stalled")
 			if (stateAsk != 2) {
 				if (stateAsk == 1) { tell(saveState(slot) ? "SAVED " + std::to_string(slot) : "NOT SAVED"); stateAsk = 0; }
@@ -1551,7 +1659,7 @@ int main(int argc, char **argv) {
 		if (started && frameNo > setTo && runs::doing == runs::kNone && !slugattack::On())	// (the blood's color right away and in loaded saves too; not in a recorded run: with the other color the game goes on a little differently)
 			((unsigned char *)((decltype(&::retro_get_memory_data))(void *)GetProcAddress(core, "retro_get_memory_data"))(RETRO_MEMORY_SYSTEM_RAM))[0x2EF838] = !set6(S_BLOOD);
 		if (frameNo == 2 && loadSlot >= 0) { const char *why = loadState(loadSlot); if (why && loadSlot) tell(why); if (!loadSlot && loadWaits < 0) DeleteFileA(slotFile(0).c_str()); }
-		if (pointAsk && slugattack::On()) tell("NOT IN SCORE ATTACK"), pointAsk = 0;
+		if (pointAsk && slugattack::On()) tell(slugattack::NotHere()), pointAsk = 0;
 		if (pointAsk) {	// 1 set, 2 back, 3 replay
 			if (pointAsk > 1 && attempt.size() > 2) lastTry = attempt;
 			const bool showIt = pointAsk == 3 && pointThere && !lastTry.empty(); const char *w = pointAsk == 3 && pointThere && !showIt ? "NOTHING TO REPLAY YET" : practicePoint(pointAsk == 1);
@@ -1565,7 +1673,7 @@ int main(int argc, char **argv) {
 		if (resetAsked || stateAsk == 2 || waited6 || frameNo == 2 || justMenu) justLoaded = true;
 		justMenu = false;
 		stateAsk = 0; resetAsked = false;
-		const bool quick = driving || runs::skipping() || tool(S_FAST) && !hidden && toolsHeld & 8;
+		const bool quick = driving || runs::skipping() || fastHeld();
 		rushed = false;
 		if (set6(S_EARLY) && !set6(S_RAPID) && !hidden && pace && !quick && !driving && lateHold == 0 && lastSamples && frameNo > 60) {
 			const Uint64 from = start + (Uint64)(due * freq), upTo = start + (Uint64)((due + (double)lastSamples / rate - workOf - 0.0025) * freq); Uint64 t = SDL_GetPerformanceCounter();
@@ -1595,9 +1703,10 @@ int main(int argc, char **argv) {
 		if (hidden && getenv("MS6_RIDE")) rideTest((unsigned char *)((decltype(&::retro_get_memory_data))(void *)GetProcAddress(core, "retro_get_memory_data"))(RETRO_MEMORY_SYSTEM_RAM));
 		if (set6(S_RAPID)) rapidFire((unsigned char *)((decltype(&::retro_get_memory_data))(void *)GetProcAddress(core, "retro_get_memory_data"))(RETRO_MEMORY_SYSTEM_RAM));
 		if (slugattack::On()) for (unsigned &b : buttons) b &= ~(1u << B_TEST | 1u << B_SERVICE);	// (the test menu could change the run's settings; the service switch gives credits)
+		if (static bool was; slugattack::Timed()) { const bool now = buttons[1] >> B_START & 1; if (now && !was && !slugattack::Over()) tell("A SPEEDRUN IS FOR ONE PLAYER"); was = now; }
 		if (slugattack::On()) buttons[1] = 0;	// (from the start on: he could join while player 1 chooses)
 		if (const slugattack::Hold no = slugattack::Held(); no.others) {	// (one player and one credit)
-			buttons[1] = 0; buttons[0] &= ~(1u << B_SEL); if (no.start) buttons[0] &= ~(1u << B_START); if (no.all) buttons[0] = 0;
+			buttons[1] = 0; if (no.coins) buttons[0] &= ~(1u << B_SEL); if (no.start) buttons[0] &= ~(1u << B_START); if (no.all) buttons[0] = 0;
 		}
 		static bool drove; if (drove && !driving) start = SDL_GetPerformanceCounter() - (Uint64)(due * freq); drove = driving;	// (a save loaded on the way)
 		if (driving) { toSelect((unsigned char *)((decltype(&::retro_get_memory_data))(void *)GetProcAddress(core, "retro_get_memory_data"))(RETRO_MEMORY_SYSTEM_RAM)); if (!driving) drove = false, start = SDL_GetPerformanceCounter() - (Uint64)(due * freq); }
@@ -1616,6 +1725,8 @@ int main(int argc, char **argv) {
 		pending.clear();
 		if (taFrame) SetEnvironmentVariableA("MS6_TA_NOW", frameNo >= taFrame && frameNo < taFrame + 2 ? "1" : "0");
 		{ static int *const bars = (int *)(void *)GetProcAddress(core, "ms6_bars"); if (bars) *bars = set6(S_BARS); }	// Arcade black bars: the picture only
+		{ static int *const calm = (int *)(void *)GetProcAddress(core, "ms6_calm"); if (calm) *calm = set6(S_FLASHES); }	// Screen flashes Off: the picture only
+		{ static int *const none = (int *)(void *)GetProcAddress(core, "ms6_no_credits"); if (none) *none = set6(S_CREDITS); }	// Show credits Off: the picture only
 		if (hidden) { static const bool once = [&] { for (auto &q : {std::pair("MS6_CPU", "ms6_slice"), std::pair("MS6_REND", "ms6_render_part")}) if (const char *v = getenv(q.first)) if (int *g = (int *)(void *)GetProcAddress(core, q.second)) *g = *g * atoi(v) / 100, printf("%s %s percent\n", q.second, v); return true; }(); (void)once; }	// checks: speeds of the emulated board
 		{
 			static void (*const half)(int, void (*)()) = (void (*)(int, void (*)()))(void *)GetProcAddress(core, "ms6_half");
@@ -1627,6 +1738,9 @@ int main(int argc, char **argv) {
 			static const unsigned at[] = {0xE93444, 0xE93445, 0xE93446, 0xE93447, 0x386911, 0x386913}; static unsigned char before[6]; bool other = false; const unsigned char *ram = ramNow();
 			for (int i = 0; i < 6; i++) other |= ram[at[i]] != before[i], before[i] = ram[at[i]];
 			if (other && !freshRam && started && frameNo > setTo && !runs::playing() && !slugattack::On()) { setFrom = frameNo + 1, setTo = frameNo + 1200; if (hidden) fprintf(stderr, "SETTINGS again at picture %u\n", frameNo); }
+		}
+		if (static uint64_t sixtieths; slugattack::Timed()) {	// (the board's: a step that takes two counts as two)
+			sixtieths += std::clamp((int)(pending.size() / 2 / 737.13 + 0.5), 1, 4); if (frameNo > runFrom) slugattack::Time(sixtieths, runLook(ramNow()), 44100 / 737.13);
 		}
 		if (slugattack::Playing() && frameNo > runFrom) attackStep((unsigned char *)((decltype(&::retro_get_memory_data))(void *)GetProcAddress(core, "retro_get_memory_data"))(RETRO_MEMORY_SYSTEM_RAM));
 		if (hidden) if (static const char *slow = getenv("MS6_SLOW"); slow && frameNo > 400) SDL_DelayPrecise((Uint64)(atof(slow) * 1e6));	// checks: a slower machine, so many ms more for each step
@@ -1641,14 +1755,21 @@ int main(int argc, char **argv) {
 		workOf = work > workOf ? work : workOf + (work - workOf) * 0.01; lastSamples = samples;	// (up at once, down slowly)
 		if (work > 0.014 || quick) lateHold = 120;
 		if (keepWav) wav.insert(wav.end(), pending.begin(), pending.end());
+		std::vector<int16_t> *heard = &pending;
+		if (const bool on = set6(S_FASTSOUND) && !slugattack::On(); samples && (on || fastSound.Used())) {	// Sound while fast forwarding
+			fastPlayed = pending; fastPlayed.resize(std::max<size_t>(pending.size(), 8192 * 2)); const bool fast = fastHeld() && !driving && !runs::skipping();
+			const size_t n = fastSound.Step(on, fast ? slugsound::Now::Fast : slugsound::Now::Plays, true, frameNo, false, fastPlayed.data(), samples, fastPlayed.size() / 2, rate, stream ? SDL_GetAudioStreamQueued(stream) / 4 : -1, rate * 80 / 1000, fastTimes() ? fastTimes() : 6);
+			fastPlayed.resize(n * 2); heard = &fastPlayed;
+		}
 		if (stream && samples) {
 			const int queued = SDL_GetAudioStreamQueued(stream);
 			if (frameNo > 600) { if (queued < qMin) qMin = queued; if (queued > qMax) qMax = queued; underrun += queued == 0; }
 			// nudge playback speed (at most 0.5 %) so the queue stays near its target
-			float ratio = 1.0f + 0.005f * (float)(queued - target) / target;
-			ratio = ratio < 0.995f ? 0.995f : ratio > 1.005f ? 1.005f : ratio;
+			const float most = byCrt() ? 0.02f : 0.005f;	// (a CRT may be a little off)
+			float ratio = 1.0f + most * (float)(queued - target) / target;
+			ratio = ratio < 1 - most ? 1 - most : ratio > 1 + most ? 1 + most : ratio;
 			SDL_SetAudioStreamFrequencyRatio(stream, ratio);
-			if (queued < target * 4 && !driving) SDL_PutAudioStreamData(stream, pending.data(), (int)pending.size() * 2);
+			if (queued < target * 4 && !driving) SDL_PutAudioStreamData(stream, heard->data(), (int)heard->size() * 2);
 		}
 		// checks only: MS6_PEEK/MS6_POKE="ramoffset[=value],..." (hex), poke applied after each picture while hidden
 		if (hidden && (getenv("MS6_PEEK") || getenv("MS6_POKE"))) {
@@ -1718,11 +1839,13 @@ int main(int argc, char **argv) {
 			start -= (Uint64)((double)samples / rate * freq); haveFrame = lastW && frameNo % 8 == 0;	// (also where the game makes no picture: the bar goes on)
 			if (haveFrame && !shots.count(frameNo)) { p_glBindFramebuffer(0x8D40, fbo); p_glDisable(0x0C11); p_glClearColor(0, 0, 0, 1); p_glClear(0x4000); p_glBindFramebuffer(0x8D40, 0); }
 		}
-		else if (runs::skipping() || (tool(S_FAST) && !hidden && (toolsHeld & 8))) start -= (Uint64)((double)samples / rate * freq), haveFrame = haveFrame && frameNo % 4 == 0;	// (as fast as it goes, every fourth picture shown)
+		else if (const int times = fastTimes(); times && fastHeld() && !runs::skipping()) start -= (Uint64)((double)samples / rate * freq * (times - 1) / times), haveFrame = haveFrame && frameNo % (times > 4 ? 4 : times > 2 ? 2 : 1) == 0;	// (about as many pictures shown as ever)
+		else if (runs::skipping() || fastHeld()) start -= (Uint64)((double)samples / rate * freq), haveFrame = haveFrame && frameNo % 4 == 0;	// (as fast as it goes, every fourth picture shown)
 		due += (double)samples / rate; playedFor += (double)samples / rate;
 		if (pace) {
-			const Uint64 at = start + (Uint64)(due * freq), now = SDL_GetPerformanceCounter();
-			if (now > at + freq / 1000) { if (frameNo > 600) missed++; lateHold = 120; }
+			const bool screen = byCrt() && !quick;	// (on a CRT its refresh ends the wait: only until shortly after the last one before that)
+			const Uint64 at = start + (Uint64)(due * freq - (screen ? 0.75 / crtRate * freq : 0)), now = SDL_GetPerformanceCounter();
+			if (now > at + (screen ? freq / 100 : freq / 1000)) { if (frameNo > 600) missed++; lateHold = 120; }
 			if (rushed && now < at) ;	// (Early frame: at once)
 			else if (now < at) SDL_DelayPrecise((Uint64)((at - now) * 1e9 / freq));
 			else if (now - at > freq / 10) { start += now - at; resync++; }	// stalled (window moved, loading): do not race to catch up
@@ -1750,6 +1873,9 @@ int main(int argc, char **argv) {
 			}
 		}
 		if (haveFrame) { present(wide, frames && frameNo == frames ? windowShot : std::string()); if (hidden) shownLine(0); }
+		if (haveFrame && pace && byCrt() && !quick) {	// the game's clock goes with the screen's: a picture came a little early or late, but never a whole refresh
+			const double off = ((double)SDL_GetPerformanceCounter() - (start + due * freq)) / freq * crtRate; start += (Sint64)((off - std::round(off)) / crtRate * freq);
+		}
 		if (pressedAt && pressedAt < readAt) { if (haveFrame) { const double ms = (SDL_GetTicksNS() - pressedAt) / 1e6; if (ms < 500) pressMs = pressMs < 0 ? ms : pressMs + (ms - pressMs) * 0.2; } pressedAt = 0; }
 		last = SDL_GetPerformanceCounter();
 	}

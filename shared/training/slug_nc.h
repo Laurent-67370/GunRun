@@ -14,8 +14,8 @@ void PowerOn();                                        // The board is made anew
 bool Begins();                                         // ... for Begin at the mission: no usual start-up
 // The menu's Begin at the mission (then PowerOn); or this one, at its first point
 void BeginNow(int mission = 0, int point = 0);
-void BeginAttack();                                         // The same, for Score attack (slug_attack.h)
-bool Command(const char *&title, const char *&description); // Its row in the menu
+void BeginAttack(bool timed); // The same, for Score attack and Speedrun (slug_attack.h)
+bool Command(size_t i, const char *&title, const char *&description); // Their rows in the menu
 // At the soldier select of a mission begun, or between it and the mission
 bool Picking();
 int Unseen(ng_input_t *in); // 1: the next frame is run unseen, with these controls

@@ -5,10 +5,13 @@
 #include "slug_popup.h"
 #include "slug_tabs.h"
 #include "slug_names.h"
+#include "slug_fast_sound.h"
 #include "slug_training_list.h"
 #include "slug_operator.h"
 #include "shade6.h"
+#include "slug_crt.h"
 #include "slug_capture_words.h"
+#include "slug_attack.h"
 #include <cstdio>
 #include <cstdlib>
 #include <fstream>
@@ -45,7 +48,11 @@ const std::vector<Row> ROWS = {
 	{"coins", 1, recomp::layout::kGame, "Free play", "On needs no coins. Off is like the real machine, so put a coin in with Select first.", {"On", "Off"}},
 	{"blood", 0, recomp::layout::kGame, "Blood", "The color of the blood. White is how the arcade machine came. Changes right away.", {"Red", "White"}},
 	{"demo_sound", 0, recomp::layout::kGame, "Demo sound", "Sound while the title screen and demos play on their own." NEXT, {"On", "Off"}},
+	{"show_credits", 0, recomp::layout::kGame, "Show credits", "The number of coins at the bottom of the screen. With Free play on, you don't need it. Changes right away.", {"On", "Off"}},
 	{"game_language", 0, recomp::layout::kGame, "Game language", "The language of the text inside the game. Metal Slug 6 only has English and Japanese. Changing it restarts the game from its title, and you'll be asked first.", {"English", "Japanese"}},
+	{"fast_forward_speed", 0, recomp::layout::kTraining, SLUG_FAST_SPEED, SLUG_FAST_SPEED_WORDS, {"As fast as it goes", "2x", "3x", "4x", "6x", "8x"}},
+	{"fast_forward_sound", 0, recomp::layout::kTraining, SLUG_FAST_SOUND, SLUG_FAST_SOUND_WORDS, {}},
+	{"screen_flashes", 0, slug::kPicture, "Screen flashes", "The white flashes that fill the screen, for example when you choose your soldier. Turn them off if they bother your eyes. Smaller flashes, like the ones on enemies you hit, stay.", {"On", "Off"}},
 	{"resume_countdown", 0, recomp::layout::kGame, "Countdown after the menu", "Gives you a countdown to get ready when you close the menu.", {"Off", "1 second", "2 seconds", "3 seconds", "4 seconds", "5 seconds"}},
 	{"rapid_fire", 0, slug::kControls, "Rapid fire", "Hold the shoot button to keep firing. Slugs stay as they are.", {"Off", "On"}},
 	{"late_reading", 0, slug::kControls, SLUG_LATER, "Reads your buttons as late as it can before each picture, which cuts some of the input lag (also called late reading). It takes almost no "
@@ -75,7 +82,7 @@ const std::vector<Row> ROWS = {
 	{"keep_last", 0, recomp::layout::kTabCapture, SLUG_CAP_KEEP, SLUG_CAP_KEEP_WORDS, {}},
 	{"capture_run", 0, recomp::layout::kTabCapture, SLUG_CAP_SLOT, SLUG_CAP_SLOT_WORDS, {"1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12", "13", "14", "15", "16", "17", "18", "19", "20"}},
 	{nullptr, 0, recomp::layout::kDisplay, "Shader", "", {}},	// (shade6.cpp)
-	{"fps60", 0, slug::kPicture, "60fps (experimental)", "Draws an extra picture between every two of the game's own, so everything moves more smoothly. The game itself "
+	{"fps60", 0, slug::kPicture, "60fps", "Draws an extra picture between every two of the game's own, so everything moves more smoothly. The game itself "
                                                       "doesn't change. It adds 1/60 of a second of input lag, and you may see glitches. Turns the options under Less input lag off.", {"Off", "On"}},
 	{"rumble", 0, slug::kControls, "Controller rumble", "Shakes your controller when you fire and when you get hit.", {"Off", "On"}},
 	{"mode", 0, recomp::layout::kGame, "Mode", "The mode Pick a mission starts in. Easy gives you a Heavy Machine Gun that never runs out, and other weapons come with twice the ammo. Some enemies also attack less. Easy ends after Mission 4, unless you pick Mission 5. When you start the game yourself, you still choose on its own screen.", {"Hard", "Easy"}},
@@ -91,6 +98,7 @@ recomp::MenuConfig mc;
 bool running;
 int run6(int i) {
 	if (!running) return -1;
+	if (slugattack::Timed()) switch (i) { case S_DIFFICULTY: case S_LIVES: case S_TIME: case S_CONTINUE: case S_BLOOD: return set6(i); }	// (a Speedrun: the player's own)
 	switch (i) {
 	case S_DIFFICULTY: case S_LIVES: case S_TIME: case S_START: case S_POINT: case S_FAST: case S_INVINCIBLE: case S_AMMO: case S_BOMBS: case S_INFLIVES: case S_CLOCK: case S_MODE: case S_WHERE: case S_FIRST: case S_ARMOR: case S_BOXES: return 0;	// (the arcade's 4, 3 and 60, Hard; no tools)
 	case S_CONTINUE: case S_BLOOD: return 1;	// (Off, White)
@@ -128,6 +136,7 @@ void configure() {
 	mc.commands.push_back({recomp::layout::kTraining, SLUG_START, SLUG_START_WORDS});
 	mc.commands.push_back({recomp::layout::kGame, "Score attack", "Get the highest score you can on one credit. For one player, from Mission 1, with the arcade's difficulty and 3 lives. "
 			"No continues or cheats. Your best scores are kept. This leaves the game you're in."});
+	mc.commands.push_back({recomp::layout::kGame, SLUG_RUN_TITLE, SLUG_RUN_WORDS});
 	for (auto &c : mc.commands) if (const size_t at = c.description.find("three times"); at != std::string::npos) c.description.replace(at, 11, "twice");	// (this board's pixels are smaller)
 	recomp::layout::Rows rows;
 	rows.actions = {recomp::MenuRow(recomp::MenuRow::Action, M_COIN, recomp::layout::kInsertCoin, "A coin into slot 1."),
@@ -140,14 +149,14 @@ void configure() {
 	slug::Tidy(mc);
 	shade6rows(mc, menu, S_SHADER);
 	shade6refresh(mc, true);
-	menu.Configure(mc);
+	menu.Configure(mc); menu.SetCompact(slug_crt_on());	// (on a CRT large letters and no thin lines)
 }
 int answer(const recomp::Menu::Chosen &c) {
 	using K = recomp::Menu::Chosen::Kind;
 	if (c.kind == K::Command && shade6command(c.id)) return M_NONE;
 	switch (c.kind) {
 	case K::Save: return M_SAVE; case K::Load: return M_LOAD; case K::Quit: return M_QUIT; case K::Reset: return M_RESET; case K::Action: return c.id;
-	case K::Command: return c.id < 2 ? M_BUTTONS + c.id : c.id < 8 ? M_VIDEO + c.id - 2 : c.id == 8 ? M_ADVANCE : c.id == 9 ? M_BEGIN : M_ATTACK;
+	case K::Command: return c.id < 2 ? M_BUTTONS + c.id : c.id < 8 ? M_VIDEO + c.id - 2 : c.id == 8 ? M_ADVANCE : c.id == 9 ? M_BEGIN : c.id == 10 ? M_ATTACK : M_SPEEDRUN;
 	case K::ResetOptions: for (int i = 1; i < S_COUNT; i++) if (run6(i) < 0) set6put(i, set6default(i)); shade6reset(); return M_NONE;
 	default: return menu.IsOpen() ? M_NONE : M_CLOSED;
 	}
@@ -219,6 +228,7 @@ int menu6rest(unsigned held) { again.Step(held); fresh = false; return M_NONE; }
 int menu6mouse(int what, float x, float y) { return answer(menu.Mouse((recomp::MenuMouse)what, x, y)); }
 void menu6ask(bool language) { if (!menu.IsOpen()) menu.Open(); if (language) recomp::SlugAsk(SLUG_LANGUAGE_TITLE, SLUG_LANGUAGE_ASK); else recomp::SlugAsk("CHANGE PLAY AREA?", "Your saves won't carry over to the other play area, and the game will restart. Your place here is kept for when you switch back."); }
 int menu6answer() { return recomp::SlugAnswer(); }
+bool menu6asks() { return recomp::SlugAsking(); }
 int menu6slot() { return menu.Slot(); }
 void menu6note(const char *t, bool saved) { menu.Note(t); if (saved) menu.ForgetSlots(); }
 void menu6pad(bool pad) { recomp::MenuUsesPad(pad); }

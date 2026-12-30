@@ -18,6 +18,10 @@ extern "C" void (*slug_fps60)(int);
 #include <algorithm>
 
 namespace recomp {
+extern int (*MenuLock)(const std::string &page, const std::string &title); // menu.cpp
+}
+
+namespace recomp {
 void MenuUsesPad(bool pad);
 }
 
@@ -86,16 +90,23 @@ void Configure() {
     slug::AddCaptureRows(mc);
     slug::AddTrainingRows(mc);
     recomp::layout::Rows rows;
-    // Vulcan Fix, a row of the training tools, comes after Lives, as in the launcher. The rows from there to it move
-    // one down.
-    for (size_t from = SO_OPERATOR, at = from; at < mc.features.size(); at++) {
-        if (mc.features[at].title != "Vulcan Fix") continue;
+    // A row to another place. The rows from there to it move one down.
+    const auto move = [&mc](const char *title, size_t from) {
+        size_t at = from;
+        while (at < mc.features.size() && mc.features[at].title != title) at++;
+        if (at == mc.features.size()) return;
         std::rotate(mc.features.begin() + from, mc.features.begin() + at, mc.features.begin() + at + 1);
         const auto was = [from, at](size_t i) { return i == from ? at : i > from && i <= at ? i - 1 : i; };
         if (mc.value) mc.value = [f = mc.value, was](size_t i) { return f(was(i)); };
         if (mc.setValue) mc.setValue = [f = mc.setValue, was](size_t i, int v) { f(was(i), v); };
         if (mc.defaultValue) mc.defaultValue = [f = mc.defaultValue, was](size_t i) { return f(was(i)); };
         if (mc.offered) mc.offered = [f = mc.offered, was](size_t i, int choice) { return f(was(i), choice); };
+    };
+    // Vulcan Fix, a row of the training tools, comes after Lives, as in the launcher, and Show credits after Show level.
+    move("Vulcan Fix", SO_OPERATOR);
+    for (size_t i = SO_OPERATOR; i < mc.features.size(); i++) {
+        if (mc.features[i].title != "Show level") continue;
+        move("Show credits", i + 1);
         break;
     }
     using recomp::MenuRow;
@@ -244,7 +255,25 @@ int slug_menu_answer(void) { return recomp::SlugAnswer(); }
 
 void slug_menu_drop(void) { recomp::SlugDrop(); }
 
+int slug_menu_is_open(void) { return menu.IsOpen(); }
+
 int slug_menu_slot(void) { return menu.Slot(); }
+
+const char *slug_menu_slot_line(int slot) {
+    static std::string line;
+    if (!ready) {
+        Configure();
+        ready = true;
+    }
+    menu.ForgetSlots();
+    line = menu.SlotLine(slot);
+    for (char &c : line) c = c >= 'a' && c <= 'z' ? static_cast<char>(c - 32) : c; // The notes have capitals alone
+    return line.c_str();
+}
+
+int slug_menu_state_locked(int load) {
+    return recomp::MenuLock && recomp::MenuLock("", load ? "Load state" : "Save state") == -2;
+}
 
 void slug_menu_note(const char *text) { menu.Note(text); }
 

@@ -51,10 +51,11 @@ configure() {
 	# before our files had their own folder, and the date in the version is a fixed one (SOURCE_DATE_EPOCH, at the top)
 	local M="-fno-file-reproducible -fmacro-prefix-map=$HERE/game=$GAME/src -fmacro-prefix-map=$HERE/engine/include=$SRC/include -fmacro-prefix-map=$HERE/engine=$SRC/src/ui -fmacro-prefix-map=$B=$XX/build/game"
 	[ -z "$HIDE_PATHS" ] || M="-fno-file-reproducible -ffile-prefix-map=$W/= -ffile-prefix-map=$XX/="
-	local F="-march=x86-64-v3 -I$HERE/compat -I$HERE/engine/include $M"
+	# (v2: no AVX. Processors from before 2013 have no AVX2: the game stopped there before it began, 0xC0000142, issue 25)
+	local F="-march=x86-64-v2 -I$HERE/compat -I$HERE/engine/include $M"
 	local L X="-fms-extensions"; L=("-DCMAKE_SHARED_LINKER_FLAGS=-Wl,--export-all-symbols -Wl,@$B/noexport.rsp $B/kernel.def")
 	if [ $SYSTEM = linux ]; then	# (everything is handed on there without lists; compat/ is for llvm-mingw only)
-		L=(); X="-include $HERE/linux/first.h"; F="--gcc-install-dir=$XX_SDK/usr/lib/gcc-14/lib/gcc/x86_64-linux-gnu/14 -march=x86-64-v3 -I$HERE/engine/include $M -ffile-prefix-map=$XX_SDK/=sdk/"; mkdir -p "$XX_RT"
+		L=(); X="-include $HERE/linux/first.h"; F="--gcc-install-dir=$XX_SDK/usr/lib/gcc-14/lib/gcc/x86_64-linux-gnu/14 -march=x86-64-v2 -I$HERE/engine/include $M -ffile-prefix-map=$XX_SDK/=sdk/"; mkdir -p "$XX_RT"
 		cp "$XX_SDK/usr/lib/gcc/x86_64-linux-gnu/10/libgcc_eh.a" "$XX_RT/"; cp "$XX_SDK/lib/x86_64-linux-gnu/libgcc_s.so.1" "$XX_RT/libgcc_s.so"
 		printf '@"%s" "%s" %%*\r\n' "$PYTHON" "$HERE/linux/pkgconfig.py" > "$XX_PKG"
 	fi

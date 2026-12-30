@@ -287,16 +287,16 @@ void BeginNow(int mission, int point) {
     begins = true;
 }
 
-void BeginAttack() {
+void BeginAttack(bool timed) {
     missionAsked = missionPlayed = 0;
-    if (ThisGame().command) ThisGame().command(0);
+    if (ThisGame().command) ThisGame().command(timed);
     begins = true;
 }
 
-bool Command(const char *&title, const char *&description) {
-    if (ThisGame().commands.empty()) return false;
-    title = ThisGame().commands[0].title.c_str();
-    description = ThisGame().commands[0].description.c_str();
+bool Command(size_t i, const char *&title, const char *&description) {
+    if (i >= ThisGame().commands.size()) return false;
+    title = ThisGame().commands[i].title.c_str();
+    description = ThisGame().commands[i].description.c_str();
     return true;
 }
 

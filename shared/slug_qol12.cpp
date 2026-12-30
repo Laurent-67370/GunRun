@@ -2,11 +2,14 @@
  * (slug_qol.h). The choices are the launcher's, in the game's settings.ini beside SLUG_SETTINGS, as the shaders' are.
  */
 #include "slug_qol12.h"
+#include "slug_crt.h"
 #include "slug_env.h"
 #include "slug_capture12.h"
 #include "slug_qol_menu.h"
 #include "slug_qol.h"
 #include "slug_qol_watch.h"
+#include "slug_timer_neo.h"
+#include "training/slug_attack.h"
 #include "slug_sound.h"
 #include "menu.h"
 #include "settings.h"
@@ -69,6 +72,7 @@ struct Options {
 #define X(key, tab, title, words, ...)                                                                                 \
     list.push_back({#key, tab, title, words " Changes right away.", 0, {__VA_ARGS__}});
         SLUG_QOL(X)
+        SLUG_FLASH(X)
 #undef X
         const auto *own = SLUG_ENV("SLUG_FEATURES"), *player = SLUG_ENV("SLUG_SETTINGS");
         path = own && *own      ? std::filesystem::path(own)
@@ -84,13 +88,13 @@ struct Options {
             values = recomp::FeatureValues(ini, list);
         }
         if (values[SLUG_QOL_fps60] && lag_on()) values[SLUG_QOL_fps60] = 0; // Both on in the file: slug_either.h
-        if (slug_fps60) slug_fps60(values[SLUG_QOL_fps60]);
+        if (slug_fps60) slug_fps60(values[SLUG_QOL_fps60] && !slug_crt_on());
     }
 
     void Set(size_t at, int value) {
         if (at == SLUG_QOL_fps60 && value) lag_options_off();
         values[at] = value;
-        if (at == SLUG_QOL_fps60 && slug_fps60) slug_fps60(value);
+        if (at == SLUG_QOL_fps60 && slug_fps60) slug_fps60(value && !slug_crt_on());
         if (!path.empty()) {
             recomp::Ini ini(path);
             ini.load();
@@ -296,6 +300,13 @@ void qol_input(ng_input_t *in) {
         rapid.Step(1, in->p2, NG_A, slugqol::Repeats(Game(), ram, 1, fix), static_cast<uint64_t>(frames)));
 }
 
+extern "C" uint64_t slug_run_frame; /* The board's frames */
+
+/* A frame of a Speedrun (or the same one once more: it has the same number) */
+static void Timed(void) {
+    if (slugattack::Timed()) slugattack::Time(slug_run_frame, slugtimer::LookAt(Game(), bus_wram()), slugtimer::kNeoRate);
+}
+
 static slugqol::Moments momentsBefore; /* As before the frame: it may be run again, slug_lag12.cpp's Early frame */
 
 void qol_before(void) {
@@ -318,6 +329,7 @@ void qol_after(const uint32_t *fb) {
 #ifdef SLUG_TEST
     Ram(frames);
 #endif
+    Timed();
     const int before = begins.frames, mission = begins.Step(Game(), ram);
     if (begins.frames == 10 && before == 9 && Autosaves()) {
         Ready();
@@ -361,6 +373,7 @@ void qol_after(const uint32_t *fb) {
 }
 
 void qol_amend(void) { /* The frame just run was run again with later controls */
+    Timed();
     if (!Value(SLUG_QOL_rumble)) return;
     moments = momentsBefore;
     const bool his = !Watched() && !qol_behind();
@@ -383,11 +396,15 @@ int qol_esc_quits(void) { return SlugEscQuits() || Value(SLUG_QOL_esc_quits) == 
 
 int qol_vsync(void) { return Value(SLUG_QOL_vsync) == 1; }
 
+int qol_calm(void) { return Value(SLUG_QOL_screen_flashes) == 1; }
+
+int qol_no_credits(void) { return Value(SLUG_QOL_show_credits) == 1; }
+
 int qol_mutes(void) { return Value(SLUG_QOL_mute_unfocused) == 1; }
 
 void (*slug_fps60)(int);
 
-int qol_fps60(void) { return slug_fps60 && Value(SLUG_QOL_fps60) == 1; }
+int qol_fps60(void) { return slug_fps60 && !slug_crt_on() && Value(SLUG_QOL_fps60) == 1; }
 
 void qol_fps60_set(int on) {
     if (slug_fps60 && Value(SLUG_QOL_fps60) != on) Mine().Set(SLUG_QOL_fps60, on);

@@ -323,7 +323,7 @@ namespace {
         }
     }
     bool AsksForSlug(const Board &b, int side) {
-        return Playing(b, side) && (Byte(b, side ? 0x10FD9D : 0x10FD97) & 0x80) != 0;
+        return Playing(b, side) && (Byte(b, side ? 0x10FD9C : 0x10FD96) & 0x80) != 0;
     }
     // As 02AE50 has it brought in: from the top of the picture, above the player
     void CallSlug(Board &b, int side) {

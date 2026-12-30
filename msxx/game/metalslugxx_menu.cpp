@@ -31,6 +31,7 @@
 #include "../menu/menu_buttons.h"
 #include "metalslugxx_pads.h"
 #include "metalslugxx_attack.h"
+#include "../attack/slug_attack.h"
 #include "metalslugxx_extras.h"
 #include "metalslugxx_capture.h"
 #include "metalslugxx_rows.h"
@@ -50,7 +51,7 @@ using recomp::MenuRow;
 MenuHost g_host;
 int g_shape_next = kShape169;      // Screen shape for the next start (metalslugxx.ini)
 std::atomic<bool> g_open{false};   // read by the window's thread
-std::atomic<int> g_again{0};       // 1 start again, 2 start again for a Score attack, 3 at the soldier select
+std::atomic<int> g_again{0};       // 1 start again, 2 start again for a Score attack, 3 at the soldier select, 4 for a Speedrun
 bool g_box = false;                // the box at the end of a Score attack instead of the menu
 std::map<std::string, std::string> g_kept;  // options.txt, with lines that are not ours
 
@@ -182,6 +183,7 @@ void Configure(bool opening = true) {
       {"Controls", "Reset buttons", "Puts every key and gamepad button back to the default, for both players. Press it twice."},
       {"Training", "Frame advance", "Pauses the game. Press O for the next picture, or P to play on."},
       {"Training", "Start there", "Starts a new game right now, at the place picked in Mission and Start from, after the soldier select. You'll leave the game you're in."}};
+  c.commands.insert(c.commands.begin() + 5, {"Game", SLUG_RUN_TITLE, SLUG_RUN_WORDS});  // (below Score attack)
   c.value = [](size_t i) { return Now(i); };
   c.setValue = [](size_t i, int v) { Set(i, v); };
   c.defaultValue = [](size_t) { return 0; };
@@ -191,7 +193,8 @@ void Configure(bool opening = true) {
   // The rows' order on a page, by name; those not named come after them, and Reset all is last, below a line
   for (recomp::MenuPage& p : c.pages) {
     p.resetLast = true;
-    if (p.name == "Training") p.order = {"Mission", "Start from", "Start there", "Frame advance", "Fast forward", "Input display", "Hit boxes"};
+    if (p.name == "Training") p.order = {"Mission", "Start from", "Start there", "Frame advance", "Fast forward",
+                                         "Fast forward speed", "Sound while fast forwarding", "Input display", "Hit boxes"};
   }
   c.pages.push_back({"Video", "", "", true});
   c.pages.back().order = {CaptureRecording() ? "Stop the video" : "Record video", "Take a screenshot", "Instant replay", "Save the replay", "Open the folder"};
@@ -347,7 +350,7 @@ bool MenuStep() {
       if (at && !answer) answer = AttackButtons(1u << (at - "udlrc")), AttackButtons(0);
     }
     if (answer) {
-      g_again = answer == 1 ? 2 : 1;
+      g_again = answer != 1 ? 1 : AttackTimed() ? 4 : 2;
       REXLOG_INFO("score attack: {}", answer == 1 ? "play again" : "back to the title");
       g_host.close();
     }
@@ -387,8 +390,8 @@ bool MenuStep() {
     case recomp::Menu::Chosen::Quit: g_host.close(); break;
     case recomp::Menu::Chosen::Command:
       if (ShadeCommand(chosen.id)) break;
-      if (chosen.id == 5) { SetupButtons(); Paint(); return true; }
-      if (chosen.id == 6) {
+      if (chosen.id == 6) { SetupButtons(); Paint(); return true; }
+      if (chosen.id == 7) {
         static Clock::time_point asked{};
         if (Clock::now() - asked > std::chrono::seconds(5)) {
           asked = Clock::now();
@@ -402,12 +405,13 @@ bool MenuStep() {
         Paint();
         return true;
       }
-      if (chosen.id == 7) StartAdvance();
-      if (chosen.id == 8) g_again = 3, g_host.close();
+      if (chosen.id == 8) StartAdvance();
+      if (chosen.id == 9) g_again = 3, g_host.close();
       if (chosen.id == 0) CaptureVideo();
       if (chosen.id == 1) CaptureLast();
       if (chosen.id == 2) CaptureShot();
       if (chosen.id == 4) g_again = 2, g_host.close();
+      if (chosen.id == 5) g_again = 4, g_host.close();
       if (chosen.id == 3) CaptureFolder(); else g_menu.Close();
       break;
     case recomp::Menu::Chosen::Reset: g_again = 1; g_host.close(); break;
@@ -463,6 +467,7 @@ bool MenuShot(const std::string& file) {
 void LoadOptions() {
   if (const char* begin = std::getenv("MSXX_BEGIN"); begin && *begin == '1') rex::cvar::SetFlagByName("to_select", "true");
   if (const char* attack = std::getenv("MSXX_ATTACK")) rex::cvar::SetFlagByName("score_attack", attack);
+  if (const char* run = std::getenv("MSXX_SPEEDRUN")) rex::cvar::SetFlagByName("speedrun", run);
   g_kept = ReadOptionsFile("options.txt");
   if (const auto fill = g_kept.find("present_letterbox"); fill != g_kept.end() && fill->second == "false") g_kept.erase("present_integer_lines");  // never both
   ReadPads(g_kept);
@@ -483,10 +488,11 @@ void LoadOptions() {
 void StartAgain() {
   if (!g_again) return;
   if (const char* file = std::getenv("MSXX_AGAIN_FILE"); file && *file) {
-    std::ofstream(file, std::ios::trunc) << (g_again == 2 ? "attack\n" : g_again == 3 ? "begin\n" : "again\n");
+    std::ofstream(file, std::ios::trunc) << (g_again == 2 ? "attack\n" : g_again == 4 ? "speedrun\n" : g_again == 3 ? "begin\n" : "again\n");
     return;
   }
   SetEnvironmentVariableA("MSXX_BEGIN", g_again == 3 ? "1" : "0");
+  SetEnvironmentVariableA("MSXX_SPEEDRUN", g_again == 4 ? "true" : "false");
   SetEnvironmentVariableA("MSXX_ATTACK", g_again == 2 ? "true" : "false");  // goes before the command line's
   SetEnvironmentVariableA("MSXX_WAIT", std::to_string(GetCurrentProcessId()).c_str());
   STARTUPINFOW start{sizeof start};

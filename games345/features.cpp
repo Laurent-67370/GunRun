@@ -8,6 +8,7 @@
 #include "../shared/slug_lag.h"
 #include "game.h"
 #include "../shared/slug_capture_words.h"
+#include "../shared/slug_fast_sound.h"
 
 #include <cctype>
 #include <cstdio>
@@ -155,6 +156,8 @@ namespace {
              "Hold the fast forward button (Tab, a gamepad's right trigger) and the game runs several times as fast, without "
              "its sound: for getting through to the part you want to practise.",
              0, {}},
+            {"fast_forward_speed", kTrainingPage, SLUG_FAST_SPEED, SLUG_FAST_SPEED_WORDS, 0, {"6x", "2x", "3x", "4x", "8x"}},
+            {"fast_forward_sound", kTrainingPage, SLUG_FAST_SOUND_BACK, SLUG_FAST_SOUND_BACK_WORDS, 0, {}},
             {"input_display", kTrainingPage, "Input display",
              "The stick and the buttons as the game reads them, drawn in the corner of the picture.", 0, {}},
             // (1 was On when this was on or off: a file's 1 is On still)
@@ -355,6 +358,7 @@ const std::vector<recomp::FeatureInfo> &AllFeatures() {
     if (kHas60 || std::string(#key) != "fps60")                                                                        \
         list.push_back({#key, tab, title, words " Changes right away.", 0, {__VA_ARGS__}});
             SLUG_QOL(X)
+            SLUG_FLASH(X)
 #undef X
         }
         if (!ThisGame().readouts.empty()) {

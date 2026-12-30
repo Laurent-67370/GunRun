@@ -25,6 +25,7 @@
 #include <string.h>
 #include "font8x8_basic.h"
 #include "../shared/slug_winsize.h"
+#include "../shared/slug_crt.h"
 
 static SDL_Window *s_win;
 static SDL_Renderer *s_ren;
@@ -37,6 +38,7 @@ static int s_reset;
 #include "slug_training.h"
 void lag_lost(void);
 static int slug_key_taken(SDL_Scancode k);
+static int slug_key_bound(SDL_Scancode k);
 static void slug_blit(const uint32_t *px, int w, int h, SDL_Rect dst, int blend);
 static int s_overlay;
 static int t_chord(void);
@@ -157,7 +159,8 @@ static void window_pixels(int *w, int *h) {
 
 // A picture laid over the renderer's, stretched to `at`.
 static void lay(
-    SDL_Texture **tex, int *tw, int *th, const uint32_t *px, int w, int h, int changed, const SDL_Rect *at) {
+    SDL_Texture **tex, int *tw, int *th, const uint32_t *px, int w, int h, int changed, const SDL_Rect *at, int from,
+    int to) { /* from, to: the rows that changed */
     if (!px) return;
     if (!*tex || *tw != w || *th != h) {
         if (*tex) SDL_DestroyTexture(*tex);
@@ -166,20 +169,47 @@ static void lay(
         SDL_SetTextureBlendMode(*tex, SDL_BLENDMODE_BLEND);
         *tw = w;
         *th = h;
-        changed = 1;
+        changed = 1, from = 0, to = h;
     }
-    if (changed) SDL_UpdateTexture(*tex, NULL, px, w * 4);
+    const SDL_Rect rows = {0, from, w, to - from};
+    if (changed && to > from) SDL_UpdateTexture(*tex, &rows, px + (size_t)from * w, w * 4);
     SDL_RenderCopy(s_ren, *tex, NULL, at);
 }
+
+// A window that is full screen on the CRT, or for tests as large as it
+static SDL_Window *crt_window(const char *title) {
+    int x, y, w, h;
+    slug_crt_screen(&x, &y, &w, &h);
+#ifdef SLUG_TEST
+    return SDL_CreateWindow(title, SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED, w, h, 0);
+#endif
+    return SDL_CreateWindow(title, x, y, w, h, SDL_WINDOW_FULLSCREEN_DESKTOP);
+}
+#ifdef SLUG_TEST // SLUG_CRT_SHOT=N:FILE.bmp: the window as it is at the Nth picture
+static void crt_shot(void) {
+    static int count;
+    const char *shot = getenv("SLUG_CRT_SHOT"), *file = shot ? strchr(shot, ':') : NULL;
+    if (!file || ++count != atoi(shot)) return;
+    int w, h;
+    SDL_GetRendererOutputSize(s_ren, &w, &h);
+    SDL_Surface *s = SDL_CreateRGBSurfaceWithFormat(0, w, h, 32, SDL_PIXELFORMAT_ARGB8888);
+    SDL_RenderReadPixels(s_ren, NULL, SDL_PIXELFORMAT_ARGB8888, s->pixels, s->pitch);
+    SDL_SaveBMP(s, file + 1);
+    SDL_FreeSurface(s);
+}
+#else
+#define crt_shot() ((void)0)
+#endif
+static int s_crt_pace; // The CRT sets the pace: present() waits for its refresh
 
 // Draws the FPS counter and the border over the game's picture when there is no shader. With one, slug_shade.cpp does
 // it.
 static void display_draw(const SDL_Rect *at, int ow, int oh, int menu) {
     int w = 0, h = 0, changed = 0;
     const uint32_t *px = menu ? NULL : display_words(display_width(), &w, &h, &changed);
-    lay(&s_words_tex, &s_words_w, &s_words_h, px, w, h, changed, at);
+    lay(&s_words_tex, &s_words_w, &s_words_h, px, w, h, changed, at, display_from, display_to);
     px = display_layer(at, ow, oh, menu, &changed);
-    lay(&s_layer_tex, &s_layer_w, &s_layer_h, px, ow, oh, changed, NULL);
+    lay(&s_layer_tex, &s_layer_w, &s_layer_h, px, ow, oh, changed, NULL, 0, oh);
 }
 
 // Writes to the log what draws the picture.
@@ -338,7 +368,7 @@ int window_open(const char *title, int scale) {
             SDL_CreateTexture(s_ren, SDL_PIXELFORMAT_ARGB8888, SDL_TEXTUREACCESS_STREAMING,
                               ng_screen_w, NG_SCREEN_H);
     if (!s_gl && !s_tex) return -1;
-    SDL_SetWindowFullscreen(s_win, s_set.fullscreen ? SDL_WINDOW_FULLSCREEN_DESKTOP : 0);
+    if (!slug_crt_on()) SDL_SetWindowFullscreen(s_win, s_set.fullscreen ? SDL_WINDOW_FULLSCREEN_DESKTOP : 0);
     s_next_tick = SDL_GetPerformanceCounter();
     /* Sound at the YM2610's own rate; SDL converts it for the device. A
      * missing audio device leaves the game silent, not stopped. */
@@ -480,7 +510,7 @@ static int key_plays(SDL_Scancode k) {
     for (int p = 0; p < 2; p++)
         for (int i = 0; i < NKEYS; i++)
             if (i != K_SELECT && s_set.keys[p][i] == k) return 1;
-    return 0;
+    return slug_key_bound(k);
 }
 static void read_pad(SDL_GameController *c, uint8_t *pad, uint8_t *start, uint8_t *select) {
     const int dead = 16384;
@@ -520,12 +550,14 @@ static void read_pad(SDL_GameController *c, uint8_t *pad, uint8_t *start, uint8_
 static int qol_away(void);
 int qol_mutes(void);
 void qol_sound(int16_t *samples, size_t frames, unsigned rate);
+long window_audio_waiting(void) { return s_audio ? (long)(SDL_GetQueuedAudioSize(s_audio) / 4) : -1; }
+
 void window_audio(const int16_t *samples, size_t frames) {
     if (!s_audio) return;
     const Uint32 bytes_per_ms = NG_AUDIO_RATE * 4 / 1000;
     Uint32 queued = SDL_GetQueuedAudioSize(s_audio);
     if (queued > 120 * bytes_per_ms) return;
-    if (queued < 30 * bytes_per_ms) {
+    if (queued < 30 * bytes_per_ms && !slug_train_loud()) {
         static const int16_t silence[2 * 2048];   /* 37 ms */
         SDL_QueueAudio(s_audio, silence, (Uint32)(30 * bytes_per_ms - queued) & ~3u);
     }
@@ -606,7 +638,7 @@ static void follow_vsync(void) {
         fast_enough = SDL_GetCurrentDisplayMode(SDL_GetWindowDisplayIndex(s_win), &mode) || !mode.refresh_rate ||
             mode.refresh_rate >= 59;
     }
-    const int on = qol_vsync() && fast_enough && !slug_train_fast();
+    const int on = (slug_crt_on() ? s_crt_pace : qol_vsync() && fast_enough) && !slug_train_fast();
     if (s_gl) {
         shade_vsync(on);
         seen = NULL;
@@ -667,6 +699,7 @@ static void present(const uint32_t *fb) {
             SDL_RenderSetClipRect(s_ren, NULL);
         }
     }
+    crt_shot();
     SDL_RenderPresent(s_ren);
 }
 
@@ -1309,6 +1342,12 @@ static void menu_show(const uint32_t *game) {
     const uint32_t *part = display_crop(game, &sw);
     window_pixels(&ow, &oh);
     if (ow < 1 || oh < 1) return;
+    SDL_Rect crt; // On a CRT the menu has the game's own pixels.
+    if (slug_crt_on()) {
+        slug_crt_place(ow, oh, NG_SCREEN_H, &crt.x, &crt.y, &crt.w, &crt.h);
+        ow = 320;
+        oh = NG_SCREEN_H;
+    }
     if ((!s_gl && !s_menu_tex) || ow != s_menu_w || oh != s_menu_h) {
         if (s_menu_tex) SDL_DestroyTexture(s_menu_tex);
         s_menu_tex =
@@ -1354,7 +1393,9 @@ static void menu_show(const uint32_t *game) {
         return;
     }
     SDL_UpdateTexture(s_menu_tex, NULL, s_menu_px, ow * 4);
-    SDL_RenderCopy(s_ren, s_menu_tex, NULL, NULL);
+    if (slug_crt_on()) SDL_RenderClear(s_ren);
+    SDL_RenderCopy(s_ren, s_menu_tex, NULL, slug_crt_on() ? &crt : NULL);
+    crt_shot();
     SDL_RenderPresent(s_ren);
 }
 
@@ -1414,6 +1455,7 @@ static int menu(const uint32_t *game) {
         SDL_ClearQueuedAudio(s_audio);
     }
     slug_menu_open(ng_slot_get());
+    if (slug_crt_asks()) slug_crt_ask();
     // What opened it is usually still down.
     {
         int pad = 0;
@@ -1562,6 +1604,7 @@ static int menu(const uint32_t *game) {
             }
         } else if (s_now[0] != first_shape)
             again = !open || SDL_GetTicks() - shape_when > 700;
+        if (slug_crt_restart(open && slug_menu_is_open())) again = 1; // CRT output was changed
         if (again || !open) break;
         if (redraw || SDL_GetTicks() - shown > 60) {
             menu_show(game);
@@ -1652,6 +1695,31 @@ static int qol_wait(const uint32_t *fb) {
         SDL_ClearQueuedAudio(s_audio);
         SDL_PauseAudioDevice(s_audio, 0);
     }
+    s_next_tick = SDL_GetPerformanceCounter();
+    return 1;
+}
+
+// The same on a CRT, but the desktop gets its own mode back meanwhile, whatever Pause when you switch away says.
+static int crt_wait(const uint32_t *fb) {
+    SDL_MinimizeWindow(s_win);
+    slug_crt_away();
+    if (!qol_wait(NULL)) return 0;
+    if (!slug_crt_back()) { // No CRT any more: started again, slug-go says why and shows the normal picture
+        now_write();
+        settings_save();
+        ng_save_here();
+        s_restart = 1;
+        return 0;
+    }
+    SDL_RestoreWindow(s_win);
+#ifndef SLUG_TEST
+    int x, y, w, h;
+    slug_crt_screen(&x, &y, &w, &h);
+    SDL_SetWindowFullscreen(s_win, 0);
+    SDL_SetWindowPosition(s_win, x, y);
+    SDL_SetWindowFullscreen(s_win, SDL_WINDOW_FULLSCREEN_DESKTOP);
+#endif
+    if (fb) present(fb);
     s_next_tick = SDL_GetPerformanceCounter();
     return 1;
 }
@@ -1786,13 +1854,42 @@ static int menu_pointer(const uint32_t *game) {
     pointer_show(1);
     const int on = menu(game);
     s_pointer_when = SDL_GetTicks();
+    s_state_held = 31;
+    s_off_held = 3;
     return on;
+}
+
+// ---- Save states without the menu, as in 3, 4 and 5: the same slot as the menu's, and a word on what was done ----
+const char *slug_attack_not_here(void);
+static void state_do(unsigned press) {
+    char words[64];
+    const int slot = ng_slot_get(), load = !(press & 1);
+    if (press & 3) {
+        if (slug_menu_state_locked(load)) {
+            slug_train_say(slug_attack_not_here());
+            return;
+        }
+        const int done = (load ? ng_state_load() : ng_state_save()) == 0;
+        if (load && done) {
+            lag_lost();
+            if (s_audio) SDL_ClearQueuedAudio(s_audio);
+            s_next_tick = SDL_GetPerformanceCounter();
+        }
+        snprintf(words, sizeof words,
+            load ? done ? "STATE LOADED  SLOT %d" : "NO STATE IN SLOT %d" : done ? "STATE SAVED  SLOT %d" : "STATE NOT SAVED",
+            slot);
+        slug_train_say(words);
+    } else {
+        ng_slot_set(slot + (press & 8 ? 1 : -1));
+        slug_train_say(slug_menu_slot_line(ng_slot_get()));
+    }
 }
 
 bool window_frame(const uint32_t *fb, ng_input_t *in) {
     static uint32_t last[NG_MAX_SCREEN_W * NG_SCREEN_H];
     if (fb) memcpy(last, fb, sizeof(uint32_t) * (size_t)ng_screen_w * NG_SCREEN_H);
     s_cap_last = last;
+    unsigned state = 0;
     SDL_Event e;
     while (SDL_PollEvent(&e)) {
         lag_heard(&e);
@@ -1801,6 +1898,7 @@ bool window_frame(const uint32_t *fb, ng_input_t *in) {
         if (e.type == SDL_CONTROLLERDEVICEADDED) pad_added(e.cdevice.which);
         if (e.type == SDL_CONTROLLERDEVICEREMOVED) pad_removed(e.cdevice.which);
         capture_event(&e, last);
+        state |= slug_state_key(&e);
         const SDL_Scancode key = e.type == SDL_KEYDOWN && !e.key.repeat ? e.key.keysym.scancode : SDL_SCANCODE_UNKNOWN;
         if (key == SDL_SCANCODE_ESCAPE && qol_esc_quits()) return false;
         if (key == SDL_SCANCODE_ESCAPE || key == SDL_SCANCODE_F1 ||
@@ -1809,8 +1907,28 @@ bool window_frame(const uint32_t *fb, ng_input_t *in) {
                     0 /* Start and Select together, as in every game */)))
             if (!menu_pointer(last)) return false;
     }
+    state |= slug_state_pads();
+    if (state & 16) return false; // Quit to launcher
+    if (state) state_do(state);
+#ifdef SLUG_TEST // SLUG_CRT_ESC=N: Esc is pressed at the Nth frame
+    static int esc;
+    if (getenv("SLUG_CRT_ESC") && ++esc == atoi(getenv("SLUG_CRT_ESC"))) {
+        SDL_Event press = {.type = SDL_KEYDOWN};
+        press.key.keysym.scancode = SDL_SCANCODE_ESCAPE;
+        SDL_PushEvent(&press);
+    }
+#endif
     pointer_frame();
-    if (qol_away() && qol_pauses() && !qol_wait(last)) return false;
+    if (qol_away() && slug_crt_on()) {
+        if (!crt_wait(last)) return false;
+    } else if (qol_away() && qol_pauses() && !qol_wait(last))
+        return false;
+    // The CRT's picture is there for the first time, or it couldn't be made: the menu asks or says so.
+    static int seen;
+    if (seen < 10)
+        seen++;
+    else if (slug_crt_asks() && !menu_pointer(last))
+        return false;
     s_read_was = s_read_at;
     // Otherwise after the wait, which is up to a frame later.
     if (!lag_on()) {
@@ -1827,8 +1945,15 @@ bool window_frame(const uint32_t *fb, ng_input_t *in) {
     if (t_chord() && !menu_pointer(last)) return false;
     /* Pace to the MVS refresh rate, 59.1856 Hz. */
     uint64_t freq = SDL_GetPerformanceFrequency();
-    s_next_tick += (uint64_t)((double)freq / 59.185606 / (slug_train_fast() ? 6 : 1));
+    s_next_tick += (uint64_t)((double)freq / 59.185606 / (slug_train_fast() ? slug_train_fast() : 1));
     uint64_t now = SDL_GetPerformanceCounter();
+    if (s_crt_pace && !slug_train_fast()) {
+        // present() has waited for the CRT's refresh. A frame still never comes sooner than nearly a refresh after the
+        // last, in case it didn't.
+        static uint64_t shown;
+        s_next_tick = shown + (uint64_t)((double)freq / 59.185606 * 0.97);
+        shown = now;
+    }
     if (now < s_next_tick && lag_watch() && !slug_train_fast())
         lag_wait(freq);
     else if (now < s_next_tick)
@@ -1897,7 +2022,7 @@ int deck_select(int *speed, int *view, int *aspect) {
     if (setup && shade_start(DECK_TITLE, full)) return 1;
     int wide = 1280, high = 800;
     slug_winsize_read(&wide, &high);
-    s_win = SDL_CreateWindow(DECK_TITLE, SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED, wide, high,
+    s_win = slug_crt_on() ? crt_window(DECK_TITLE) : SDL_CreateWindow(DECK_TITLE, SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED, wide, high,
         full ? SDL_WINDOW_FULLSCREEN_DESKTOP : SDL_WINDOW_RESIZABLE);
     if (!s_win) return -1;
     s_ren = SDL_CreateRenderer(s_win, -1, SDL_RENDERER_ACCELERATED);
@@ -1906,6 +2031,7 @@ int deck_select(int *speed, int *view, int *aspect) {
 #ifdef __linux__
     screen_say(s_ren);
 #endif
+    if (slug_crt_on()) s_crt_pace = !SDL_RenderSetVSync(s_ren, 1);
     if (setup) return 1;
     ng_screen_w = 360;
     s_tex = SDL_CreateTexture(s_ren, SDL_PIXELFORMAT_ARGB8888, SDL_TEXTUREACCESS_STREAMING, 360, NG_SCREEN_H);

@@ -8,6 +8,9 @@
 void buttons6read(const std::string &settings);	// nothing said there: the usual ones
 void buttons6now(const std::vector<SDL_Gamepad *> &pads, const bool *keys, unsigned out[2]);	// up 1, down 2, left 4, right 8, b1..b5 16.., start 512, coin 1024
 unsigned buttons6tools(const std::vector<SDL_Gamepad *> &pads, const bool *keys);	// back to the point 1, set it 2, replay 4, fast forward 8 (after buttons6now)
+bool buttons6fast(const std::vector<SDL_Gamepad *> &pads, const bool *keys);	// Fast forward's key, or the gamepad button the player chose for it (not the usual one)
+unsigned buttons6states(const std::vector<SDL_Gamepad *> &pads, const bool *keys);	// Save state 1, Load state 2, the slot before 4, after 8, Quit to launcher 16 (after buttons6now)
+bool buttons6bound(SDL_Scancode key);	// one of the player's for anything at all: then it is no fixed one
 bool buttons6uses(SDL_Scancode key);	// one of the player's: then it is no shortcut
 void buttons6setup();	// the panel
 bool buttons6open();

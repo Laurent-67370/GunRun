@@ -29,6 +29,8 @@ const recomp::BindAction TOOL[T] = {
 	{"point_replay", "Replay", {SDL_SCANCODE_RIGHTBRACKET, SDL_SCANCODE_UNKNOWN}, {{SDL_GAMEPAD_BUTTON_RIGHT_STICK, -1}, {}}},
 	{"fast_forward", "Fast forward", {SDL_SCANCODE_TAB, SDL_SCANCODE_UNKNOWN}, {{-1, SDL_GAMEPAD_AXIS_RIGHT_TRIGGER}, {}}}};
 const recomp::BindTable TOOLS = {TOOL, T, 2}; recomp::Bindings tools = recomp::DefaultBindings(TOOLS);
+const recomp::BindAction STATEROWS[] = {recomp::kStateActions[0], recomp::kStateActions[1], recomp::kStateActions[2], recomp::kStateActions[3], recomp::kQuitAction};
+const recomp::BindTable STATES = {STATEROWS, 5, 2}; recomp::Bindings states = recomp::DefaultBindings(STATES);
 recomp::Bindings now = recomp::DefaultBindings(TABLE); recomp::PadChoices choices; std::string file;
 SDL_Gamepad *seat[recomp::kBindMaxPlayers]; recomp::sdl::ButtonSetup setup; Uint64 asked;
 
@@ -52,6 +54,7 @@ void write(const std::vector<Line> &set) {
 	std::remove(file.c_str()); std::rename(part.c_str(), file.c_str());
 }
 bool moves(int p, recomp::PadInput i) { for (int a = 0; a < N; a++) if (now.pad[p][a] == i) return true; return false; }
+bool keeps(int p, recomp::PadInput i) { for (int a = 0; a < STATES.count; a++) if (states.pad[p][a] == i) return true; return false; }
 // The file is every game's: a tool on a button that 6 plays with takes 6's own instead, if that one is free
 void spare() { for (int p = 0; p < 2; p++) for (int t = 0; t < T; t++) if (const auto own = TOOL[t].pad[0]; moves(p, tools.pad[p][t]) && !moves(p, own)) tools.pad[p][t] = own; }
 void put(std::vector<Line> &set, int p, int a, bool pad) { set.emplace_back(recomp::BindingSection(pad, p), ACTIONS[a].name, pad ? recomp::PadText(now.pad[p][a]) : recomp::KeyText(now.key[p][a])); }
@@ -59,7 +62,7 @@ void put(std::vector<Line> &set, int p, int a, bool pad) { set.emplace_back(reco
 
 void buttons6read(const std::string &settings) {
 	file = settings; if (file.empty()) return;
-	now = recomp::LoadBindings(file, TABLE); tools = recomp::LoadBindings(file, TOOLS); choices = recomp::LoadPadChoices(file); spare();
+	now = recomp::LoadBindings(file, TABLE); tools = recomp::LoadBindings(file, TOOLS); states = recomp::LoadBindings(file, STATES); choices = recomp::LoadPadChoices(file); spare();
 }
 void buttons6rumble(int p, int v) { if (seat[p]) SDL_RumbleGamepad(seat[p], (Uint16)v, (Uint16)v, 100); }	// (100 ms: ends by itself if the program stands still)
 void buttons6now(const std::vector<SDL_Gamepad *> &pads, const bool *keys, unsigned out[2]) {
@@ -71,7 +74,7 @@ void buttons6now(const std::vector<SDL_Gamepad *> &pads, const bool *keys, unsig
 			const SDL_Scancode k = now.key[p][a]; const recomp::PadInput i = now.pad[p][a];
 			if ((k != SDL_SCANCODE_UNKNOWN && keys[k]) || (g && ((i.button >= 0 && SDL_GetGamepadButton(g, (SDL_GamepadButton)i.button)) || (i.axis >= 0 && SDL_GetGamepadAxis(g, (SDL_GamepadAxis)i.axis) > recomp::kTriggerPressed)))) b |= 1u << a;
 		}
-		if (const recomp::PadInput y{SDL_GAMEPAD_BUTTON_NORTH, -1}; g && !moves(p, y) && SDL_GetGamepadButton(g, SDL_GAMEPAD_BUTTON_NORTH)) b |= 1u << 7;	// (Y changes the weapon too, as it used to, while nothing else is on it)
+		if (const recomp::PadInput y{SDL_GAMEPAD_BUTTON_NORTH, -1}; g && !moves(p, y) && !keeps(p, y) && SDL_GetGamepadButton(g, SDL_GAMEPAD_BUTTON_NORTH)) b |= 1u << 7;	// (Y changes the weapon too, as it used to, while nothing else is on it)
 		if (g) { const int x = SDL_GetGamepadAxis(g, SDL_GAMEPAD_AXIS_LEFTX), y = SDL_GetGamepadAxis(g, SDL_GAMEPAD_AXIS_LEFTY); b |= (x < -16000 ? 4 : 0) | (x > 16000 ? 8 : 0) | (y < -16000 ? 1 : 0) | (y > 16000 ? 2 : 0); }
 		out[p] = b;
 	}
@@ -85,6 +88,23 @@ unsigned buttons6tools(const std::vector<SDL_Gamepad *> &pads, const bool *keys)
 		if ((i.button >= 0 && SDL_GetGamepadButton(g, (SDL_GamepadButton)i.button)) || (i.axis >= 0 && SDL_GetGamepadAxis(g, (SDL_GamepadAxis)i.axis) > recomp::kTriggerPressed)) b |= 1u << t;
 	}
 	return b;
+}
+bool buttons6fast(const std::vector<SDL_Gamepad *> &pads, const bool *keys) {
+	const recomp::Bindings all = tools; for (int p = 0; p < 2; p++) if (tools.pad[p][3] == TOOL[3].pad[p]) tools.pad[p][3] = {};
+	const unsigned b = buttons6tools(pads, keys); tools = all; return b & 8;
+}
+unsigned buttons6states(const std::vector<SDL_Gamepad *> &pads, const bool *keys) {	// (as with the tools)
+	unsigned b = 0;
+	for (int p = 0; p < 2; p++) for (int t = 0; t < STATES.count; t++) {
+		const SDL_Scancode k = states.key[p][t]; const recomp::PadInput i = states.pad[p][t]; SDL_Gamepad *g = seat[p];
+		if (k != SDL_SCANCODE_UNKNOWN && keys[k] && !buttons6uses(k)) b |= 1u << t;
+		if (g && !moves(p, i) && ((i.button >= 0 && SDL_GetGamepadButton(g, (SDL_GamepadButton)i.button)) || (i.axis >= 0 && SDL_GetGamepadAxis(g, (SDL_GamepadAxis)i.axis) > recomp::kTriggerPressed))) b |= 1u << t;
+	}
+	return b;
+}
+bool buttons6bound(SDL_Scancode key) {
+	for (int p = 0; p < 2; p++) { for (int t = 0; t < T; t++) if (tools.key[p][t] == key) return true; for (int t = 0; t < STATES.count; t++) if (states.key[p][t] == key) return true; }
+	return buttons6uses(key);
 }
 bool buttons6uses(SDL_Scancode key) { for (auto &p : {now.key[0], now.key[1]}) for (int a = 0; a < N; a++) if (p[a] == key) return true; return false; }
 void buttons6setup() {

@@ -414,6 +414,8 @@ struct Scenes : margin::NoScenes {
         if (stretches(pick.l.base)) return road(pick);
         if (pick.l.base == kShaft) return shaft(pick);
         if (pick.l.base == kRooms) return room(pick);
+        if (pick.l.base == ends::kHall) return ends::pastHall(pick);
+        if (pick.l.base == ends::kMachine) return ends::pastMachine(pick);
         return wraps(pick.l.base) ? (pick.c >= pick.l.w || pick.l.base == kCredits ? round(pick) : margin::kPass)
             : pick.l.tail && pick.c >= pick.l.w ? ends::past(pick, true)
                                                 : margin::kPass;

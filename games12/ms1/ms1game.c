@@ -394,6 +394,40 @@ static void ground_goes_on(void) {
         memcpy(ring + 128 * ((last + d) & 31), ring + 128 * (last & 31), 128);
 }
 
+// Mission 3, the climb: a ledge (level x 736 to 800) whose end the cartridge's limit keeps out of reach. The floor below it
+// (level height 1200) is under the picture once the camera is up here, so nobody walks off that end. The next ledge up
+// (1104, from level x 768) goes on to the right: free from there.
+static int ledge_ends(void) {
+    const int top = (int16_t)bus_peek16(0x106f74) + 16 * bus_peek16(0x106f90) + 1; // Level height = top - the screen's
+    int on = 0;
+    if (bus_peek16(0x106f7a) != 9 || bus_peek16(0x106f7c) != 0x2d94 || top - 1200 >= 256) return 0;
+    for (int side = 0; side < 2; side++) {
+        const uint32_t soldier = side ? 0x1004e0 : 0x100440;
+        if ((bus_peek16(0x10fdb6) >> (side ? 0 : 8) & 255) != 1) continue;
+        const int x = (int16_t)bus_peek16(soldier + 0x22), height = top - (int16_t)bus_peek16(soldier + 0x24);
+        const int ledge = x >= 224 && x <= 288 && height > 1104 && height <= 1152;
+        if (!ledge && x >= 276) return 0; // The limit is one for both: it must not hold him
+        on |= ledge;
+    }
+    return on;
+}
+
+// Mission 3, the ruined house: the street runs in under a ledge, and the rubble that leads up to it only comes after the
+// fight. Until then the way ends before the ledge (28098, a step of 4 past it), but never before the cartridge's end.
+static void way_ends(void) {
+    const int cam = bus_peek16(0x106f70) + 16 * bus_peek16(0x106f8e);
+    const int y = bus_peek16(0x106f74) + 16 * bus_peek16(0x106f90) - 312; // Of the rubble in column 200
+    int most = 305 + left_margin;
+    if (bus_peek16(0x106f7a) == 9 && bus_peek16(0x106f7c) == 0x2f16 &&
+        !bus_wram()[0x6fe8 + ((1600 & 0x1f0) << 3) + ((y & 0x1f8) >> 2)]) {
+        const int stop = 1584 - cam;
+        if (stop < most) most = stop < 279 ? 279 : stop;
+    }
+    if (most > 284 && cam == 512 && ledge_ends()) most = 284;
+    live_rom[0x28098] = (uint8_t)(most >> 8);
+    live_rom[0x28099] = (uint8_t)most;
+}
+
 // Fill only the unused negative columns of the opening collision ring (43f02). Other maps can legitimately start over
 // empty space. The snowfield already starts inside its collision map.
 static void entrance_floor(void) {
@@ -402,7 +436,7 @@ static void entrance_floor(void) {
     camera_still = cam == last ? camera_still + 1 : 0;
     last = cam;
     demo_or_game();
-    if (left_margin) ground_arrives(), ground_goes_on();
+    if (left_margin) ground_arrives(), ground_goes_on(), way_ends();
     if (!left_margin || bus_peek16(0x106f7a) != 9 || !(bus_peek16(0x106f78) & 0x100)) return;
     switch (bus_peek16(0x106f7c)) {
     case 0x1940:

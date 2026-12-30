@@ -656,7 +656,13 @@ void App::big_picture_frame() {
     if (games.empty()) {
         const std::string none = Tr("No games are set up yet. Press Esc to choose their files in the launcher.");
         const ImVec2 size = text_extent(none, Font::Semibold, unit * 0.03f, W * 0.8f);
-        wrapped_at(origin + ImVec2((W - size.x) / 2, (H - size.y) / 2), none, Font::Semibold, unit * 0.03f, kInk, W * 0.8f);
+        const std::string words = rom_words(true);  // (why, if ROMs were found that can't be used)
+        const ImVec2 more = words.empty() ? ImVec2(0, 0) : text_extent(words, Font::Regular, unit * 0.024f, W * 0.8f);
+        const float gap = words.empty() ? 0.0f : unit * 0.04f, top = (H - size.y - gap - more.y) / 2;
+        wrapped_at(origin + ImVec2((W - size.x) / 2, top), none, Font::Semibold, unit * 0.03f, kInk, W * 0.8f);
+        if (!words.empty()) {
+            wrapped_at(origin + ImVec2((W - more.x) / 2, top + size.y + gap), words, Font::Regular, unit * 0.024f, kSoft, W * 0.8f);
+        }
         ImGui::End();
         return;
     }
@@ -943,6 +949,16 @@ void App::big_picture_frame() {
         hint("A", "Play", true);
         hint("Y", "Shortcuts", false);
         hint("Esc", "Launcher", false);
+        int unplayable = 0;
+        if (rom_words(true, &unplayable); unplayable > 0) {
+            // (ROMs were found that can't be used: the launcher says why)
+            const std::string more = unplayable == 1 ? std::string(Tr("1 game can't be played yet. See Global settings."))
+                                                     : recomp::i18n::TrFormat("{} games can't be played yet. See Global settings.", {std::to_string(unplayable)});
+            const float x = origin.x + W - (left - origin.x) - text_extent(more, Font::Regular, size).x;
+            if (x > hx) {
+                text_at(ImVec2(x, hy), more, Font::Regular, size, kSoft);
+            }
+        }
     }
     slug_menu();
     if (menu_open_) {

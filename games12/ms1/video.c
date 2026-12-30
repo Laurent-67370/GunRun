@@ -22,6 +22,8 @@
 #include <string.h>
 #include <stdio.h>
 #include "pre60.inc"
+#include "../../shared/slug_flash.h"
+#include "../../shared/slug_credit.h"
 
 static uint16_t s_palram[2][0x1000];
 static uint32_t s_pens[2][0x1000];
@@ -86,6 +88,27 @@ void pal_write(uint32_t addr, uint16_t v) {
 
 void pal_select_bank(int bank) { s_pal_bank = bank & 1; }
 
+/* Screen flashes Off: before a picture's first line the colours it is drawn with (slug_flash.h) */
+extern int qol_calm(void); /* slug_qol12.cpp's */
+extern int qol_no_credits(void);
+static slug_flash s_flash;
+static int s_flash_bank = -1; /* This bank's s_pens are not the game's own now */
+
+static void flash_pens(void) {
+    if (s_flash_bank >= 0) {
+        for (int i = 0; i < 0x1000; i++) s_pens[s_flash_bank][i] = color_to_argb(s_palram[s_flash_bank][i]);
+        s_flash_bank = -1;
+    }
+    if (!qol_calm()) {
+        s_flash.age = 0;
+        return;
+    }
+    const uint16_t *pens = slug_flash_step(&s_flash, s_palram[s_pal_bank], s_palram[!s_pal_bank]);
+    if (!pens) return;
+    s_flash_bank = s_pal_bank;
+    for (int i = 0; i < 0x1000; i++) s_pens[s_flash_bank][i] = color_to_argb(pens[i]);
+}
+
 int pal_state_save(FILE *f) {
     int32_t misc[2];
     misc[0] = s_pal_bank | (s_shadow<<1);
@@ -97,6 +120,7 @@ int pal_state_save(FILE *f) {
 int pal_state_load(FILE *f) {
     int32_t misc[2];
     sides_clear();
+    s_flash.age = 0;
     if (fread(s_palram, sizeof(s_palram), 1, f) != 1) return -1;
     if (fread(misc, sizeof(misc), 1, f) != 1) return -1;
     for (int bank = 0; bank < 2; bank++)
@@ -2039,7 +2063,15 @@ static void draw_fix(int scanline, uint32_t *row) {
     /* Games blank columns 0 and 39, which CRTs hid in the overscan; with
      * margins they would be bars down the middle of the picture. */
     int first = ng_screen_w > NG_SCREEN_W ? 1 : 0, last = ng_screen_w > NG_SCREEN_W ? 39 : 40;
+    uint64_t credits = 0;
+    if (qol_no_credits()) {
+        uint16_t cells[40];
+        for (int col = 0; col < 40; col++)
+            cells[col] = lspc_fix_at((col << 5) + (scanline >> 3), fix_line.start + (9 + 8 * col) * 2 * ng_cpu_factor);
+        credits = slug_credit_cells(cells);
+    }
     for (int col = first; col < last; col++) {
+        if (credits >> col & 1) continue; // Show credits Off
         for (int half = 0; half < 2; ++half) {
             int64_t fetch = fix_line.start + (9 + 8 * col + 4 * half) * 2 * ng_cpu_factor;
             uint16_t e = lspc_fix_at((col << 5) + (scanline >> 3), fetch);
@@ -2107,7 +2139,10 @@ static void tutorial_border(int line, uint32_t *row, uint32_t backdrop) {
 
 #include "../../shared/extended/menu.h"
 void video_render_line(int line, uint32_t *row) {
-    if (!line) start60();
+    if (!line) {
+        flash_pens();
+        start60();
+    }
     mark60(line, 0);
     int scanline = line + NG_FIRST_VISIBLE;
     uint32_t backdrop = s_pens[s_pal_bank][0xFFF];

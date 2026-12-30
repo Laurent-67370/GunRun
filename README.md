@@ -251,8 +251,8 @@ The versions for other systems, like PSP and Steam, don't work. GunRun can't ope
 
 </details>
 
-If you have both versions of 2, you choose in the launcher. We recommend Turbo. Leona in XX is a separate add-on: use Add
-in XX's Game settings, under Game file.
+If you have both versions of 2, you choose in the launcher. We recommend Turbo. Leona in XX is a separate add-on: put your
+own copy in the `roms` folder and GunRun adds it when you start XX, or choose it in XX's Game settings, under Game file.
 
 ## Status
 
@@ -263,13 +263,13 @@ in XX's Game settings, under Game file.
 | Metal Slug XX | Working |
 | Widescreen, 16:9 and 16:10 | Working in every game. You may still see small faults at the sides |
 | Walking and shooting across the whole wide picture | Working in every game |
-| 60fps | Working in every game, experimental: short stretches can still run without the extra pictures |
+| 60fps | Working in every game. Short stretches can still run without the extra pictures |
 | HDR | Working, tested on the Steam Deck OLED |
 | Shaders and borders | Working in every game |
 | Save states | Working in 1 to 6. XX has its own save |
 | Windows 10 and 11 | Tested the most |
 | Linux, x86-64 | New, with much less testing than Windows |
-| Mac | Planned, no date yet |
+| Mac | In the works |
 | Online play | Planned for 1.1, see the [Roadmap](#roadmap) |
 
 Please report anything that looks or plays wrong in [Issues](../../issues). Say which game and mission it was, and add the
@@ -286,20 +286,21 @@ level's own scenery, taken from your copy of the game. Where a game never had an
 
 - **Screen shape:** 16:9, 16:10 or the original 4:3. In 4:3 the Neo Geo games can also show the full 320x224 (Overscan).
 - **Play area, Full width:** you walk and shoot across the whole wide picture. Enemies still come at the moment and place
-  they did in the arcade, so they can pop in at the sides.
+  they did in the arcade, so they can pop in at the sides ([why](#common-questions)).
 - **Play area, Original:** the same wide picture, but you can only go as far as in the arcade.
 - **Demos** play exactly as they were recorded.
 
 ## What else it adds
 
-- **60fps (experimental):** an extra picture between every two of the game's own, so everything moves more smoothly. The
+- **60fps:** an extra picture between every two of the game's own, so everything moves more smoothly. The
   game itself plays the same.
 - **Speed, 1 to 5 and X:** Optimized gets rid of most of the original slowdown. Arcade keeps it.
 - **Less input lag:** several options, with a readout that shows what they do.
 - **Pick a mission:** start any mission, at its beginning or at a later part such as "Part 2: Market". In 1 to 6 you can
   also start right at the boss.
 - **Score attack** with a score table for each game.
-- **Training:** practice point, rewind (1 to 5 and X), fast forward, input display and hit boxes.
+- **Speedrun:** a whole game against the clock, from landing in Mission 1 to the last hit on the last boss.
+- **Training:** practice point, rewind (1 to 5 and X), fast forward at the speed you choose, input display and hit boxes.
 - **Cheats:** first weapon, infinite ammo, grenades, lives, time and vehicle armor, invincibility, and calling in a Slug
   (not in 6). All off unless you turn them on.
 - **Capture:** screenshots, videos, and the last 30 seconds as a video.
@@ -314,8 +315,8 @@ Not every game has every option. The launcher says which games a setting is for.
 
 | System | What to get |
 | --- | --- |
-| Windows 10 or 11, 64 bit | `GunRun-v1.0.3-Windows-x64.zip` |
-| Linux, x86-64 | `GunRun-v1.0.3-Linux-x64.tar.gz` |
+| Windows 10 or 11, 64 bit | `GunRun-v1.0.4-Windows-x64.zip` |
+| Linux, x86-64 | `GunRun-v1.0.4-Linux-x64.tar.gz` |
 
 **Windows:** unpack it anywhere except Program Files, and start `GunRun.exe`. The programs aren't signed. If Windows warns
 you, choose More info, then Run anyway.
@@ -332,13 +333,13 @@ start each game by itself. Settings and saves then go into the folder it chooses
 | | Minimum, 1 to 6 | Minimum, XX | Recommended, all games with 60fps on |
 | --- | --- | --- | --- |
 | System | Windows 10 or Linux, 64 bit | the same | Windows 11 or a recent Linux, 64 bit |
-| Processor | 64 bit, 2 cores | 4 cores with AVX2 (Intel Core from 2013, AMD Ryzen) | Core i5-10400, Ryzen 5 3600 or better |
+| Processor | 64 bit, 2 cores | 4 cores (Intel Core or AMD, from about 2009) | Core i5-10400, Ryzen 5 3600 or better |
 | Graphics | OpenGL 3.3 | Direct3D 12 on Windows, Vulkan on Linux | GeForce GTX 1650, Radeon RX 570 or better |
 | Memory | 4 GB | 8 GB | 8 GB |
 | Free space | 1 GB, plus your ROMs | the same | the same |
 
 - **Tested on:** a Core i5-11400F with a GeForce RTX 3060 Ti at 1920x1080, and a Steam Deck OLED.
-- **The rest is an estimate.** We don't have weaker computers to try. Without AVX2, XX won't start.
+- **The rest is an estimate.** We don't have weaker computers to try. XX doesn't need AVX2 anymore.
 - **Heavy shaders** such as crt-royale, and 4K screens, need a stronger graphics card.
 - **If a game isn't smooth,** turn off 60fps first, then the shader.
 
@@ -392,9 +393,10 @@ Change them on the launcher's Controllers page or in a game's menu.
 | <kbd>Esc</kbd> or <kbd>F1</kbd>, or the gamepad's Guide button | The menu |
 | <kbd>F11</kbd> or <kbd>Alt</kbd>+<kbd>Enter</kbd> | Full screen. As a window, drag it to the size you like: each game remembers it |
 | <kbd>F12</kbd> | A screenshot |
-| <kbd>F5</kbd> / <kbd>F9</kbd> (3 to 6) | Save state / load state. In 1, 2 and X, use the menu |
+| <kbd>F5</kbd> / <kbd>F9</kbd> (1 to 6 and X) | Save state / load state |
+| <kbd>F6</kbd> / <kbd>F7</kbd> (1 to 6 and X) | Save slot before / after |
 | <kbd>Tab</kbd> (held, with Fast forward on) | Fast forward |
-| <kbd>R</kbd> (held, with Rewind on) | Rewind |
+| <kbd>R</kbd> (held, 1 to 5 and X) | Rewind. Turn it on under Training first |
 
 ## Menu
 
@@ -477,10 +479,12 @@ The game never sees that picture. Its logic, timing and difficulty stay as they 
 
 **Next updates**
 
-- **A speedrun timer** ([requested here](../../issues/5)) that starts and stops with the game. We're working on this one now.
+- **Mac version**, for Apple silicon first, then Intel.
 - **A boss health bar**, which is off unless you turn it on.
 - **Boss Rush**
 - **Pictures of the starting places** in Pick a mission, so you see where you'll begin.
+- **CRT output and better 4:3 support for Metal Slug XX:** on a 4:3 screen, the missions will fill it. The menus were made
+  for widescreen, so they'll still be shown whole, with black bars above and below.
 
 **Planned for 1.1**
 
@@ -492,13 +496,10 @@ The game never sees that picture. Its logic, timing and difficulty stay as they 
 
 **Planned, no date yet**
 
-- **Mac version**, for Apple silicon first, then Intel
 - **Linux on ARM and Android**
-- **CRT output:** for real CRT screens, at the games' own resolution and refresh rate, the way Switchres does it in
-  GroovyMAME.
-- **Better 4:3 support for Metal Slug XX:** on a 4:3 screen, the missions will fill it. The menus were made for
-  widescreen, so they'll still be shown whole, with black bars above and below.
-- **90 and 120fps**, once 60fps is no longer experimental.
+- **Your own soundtrack** ([requested here](../../issues/32)): play your own music files in place of a game's music, for
+  example the arranged version from the Neo Geo CD.
+- **90 and 120fps**
 - **A low-latency option for 60fps:** we'll explore predicting the extra frames instead of waiting for the game's next
   one. That would cut the added delay, but a guessed frame can be slightly off when something turns or stops.
 - **Less slowdown through optimized game code:** we'll look into rewriting the slow parts of the games, as another way to
@@ -548,8 +549,14 @@ take the whole GunRun folder with you.
 
 **Can I play it like the original?** Yes. Set the screen shape to 4:3 and the speed to Arcade.
 
-**Why do some enemies pop in at the sides?** They appear exactly when they do in the arcade, and the wide picture lets you see
-it happen. Drawing them earlier would show you enemies you can't hit yet.
+**Why do some things pop in at the sides in Full width?** The games were made for a 4:3 screen. They create enemies, prisoners,
+items and anything else you can shoot just outside that picture, where you couldn't see it happen. The wide picture shows
+that spot, so there you can see them appear. We leave this as it is on purpose:
+
+- Creating them earlier changes how the game plays. When we tried it, Metal Slug 1 got stuck.
+- Drawing them earlier would show you things you can't hit yet.
+
+Scenery that you can't shoot and that doesn't set anything off is drawn all the way to the edges.
 
 **Why not wait for the Metal Slug Ultimate Collection?** We're looking forward to it too, and if you like these games, it's
 worth buying. [SNK has announced it for 2027](https://www.snk-corp.co.jp/us/games/metalslug_ultimate_collection/), with quick
@@ -557,7 +564,7 @@ save, rewind and online rankings among other things. What we haven't seen announ
 60fps, HDR and options for less input lag. Once it's out, we'd like to bring as much of that to the collection as we can, if
 it turns out to be possible.
 
-**Why is 60fps off?** It's still experimental and adds about 17 ms of delay. Turn it on under Display and see if you like it.
+**Why is 60fps off?** It adds about 17 ms of delay. Turn it on under Display and see if you like it.
 
 ## Building it
 

@@ -82,6 +82,7 @@ static int slugReplace(const char *from, const char *to) { return std::rename(fr
 #include "slug_border.h"
 #include "../shared/slug_qol.h"
 #include "../shared/slug_winsize.h"
+#include "../shared/slug_crt.h"
 #include "../shared/slug_lag.h"
 
 namespace ms3edge { // slug_margin_keep.inc
@@ -92,8 +93,11 @@ void slugDump(const char *file);
 } // namespace ms3edge
 
 #include "../shared/slug_qol_watch.h"
+#include "../shared/slug_timer_neo.h"
 #include <thread>
 #include "../shared/slug_tabs.h"
+#include "slug_calm.h"
+#include "../shared/slug_credit.h"
 #include "sound_filter.h"
 #include "../shared/slug_sound.h"
 #include "soundtrack.h"
@@ -110,6 +114,7 @@ void slugDump(const char *file);
 #include "../recomp-common/slug_popup.h"
 #include "slug_attack.h"
 #include "../shared/slug_training_list.h"
+#include "../shared/slug_fast_sound.h"
 
 namespace neogecomp::runngun {
 void NoAttack(Board &b);
@@ -179,7 +184,6 @@ using port::Hw;
 // Online page's; the autofire is the Controllers page's too, and kept in the menu)
 constexpr const char *kInLauncher[] = {
     "renderer",                                                                          // how the picture is drawn
-    "crt_output", "crt_display",                                                         // the arcade monitor's mode
     "online_ping", "online_delay", "online_hide_names", "online_hide_streak",            // how a match shows
     "online_first_to",                                                                   // set before hosting (under Host)
     "screen", "menu_orientation", "scanline_direction",                                  // how the monitor stands
@@ -206,7 +210,7 @@ bool InSlugMenu(const std::string &name, const std::string &category) {
         SLUG_OPERATOR(X)
 #undef X
 #define X(key, ...) #key,
-            SLUG_QOL(X) SLUG_LAG(X)
+            SLUG_QOL(X) SLUG_LAG(X) SLUG_FLASH(X)
 #undef X
     };
     return category == "Cheats" || category == "Hit boxes" || category == kTrainingPage ||
@@ -230,13 +234,14 @@ const char *const kOnlineTrainingRows[] = {"training_clock", "training_health", 
 // The order a page's rows come in: those most often changed first (the rest after them, as the game lists them)
 int MenuRank(const std::string &name) {
     if (std::getenv("SLUG_NOW")) { // Our launcher's settings, in the order 1, 2 and X have them
+        if (name == "show_credits") return MenuRank("show_level"); // Right after it: the sort keeps the list's order
         static const char *const kSlug[] = {"slug_preset", "shape", "area", "picture", "fullscreen", "volume",
             "system_mode", "speed", "difficulty", "lives", "vulcan_fix",
 #define X(key, ...) #key,
             SLUG_OPERATOR(X)
 #undef X
 #define X(key, ...) #key,
-                SLUG_QOL(X) SLUG_LAG(X)
+                SLUG_QOL(X) SLUG_LAG(X) SLUG_FLASH(X)
 #undef X
         };
         for (size_t i = 0; i < std::size(kSlug); i++) {
@@ -255,7 +260,9 @@ int MenuRank(const std::string &name) {
         "training_frame_data", "training_frame_meter", "hit_boxes",                                  // Training: the fighting
         "dummy_does", "dummy_coin_keys", "dummy_slot", "dummy_record_start", "dummy_replay_start", "dummy_guard", "dummy_reversal",
         "dummy_reversal_random",
-        "practice_point", "rewind", "rewind_countdown", "fast_forward", "readouts",    //   page; then every game's
+        "practice_point", "rewind", "rewind_countdown", "fast_forward",
+        "fast_forward_speed", "fast_forward_sound",
+        "readouts",    //   page; then every game's
     };
     const std::string ranked = name.rfind("gadget_", 0) == 0 ? "gadgets" : name;
     for (size_t i = 0; i < std::size(kOrder); i++) {
@@ -271,20 +278,12 @@ int MenuRank(const std::string &name) {
 // rate: the Neo Geo's 320 x 224 at 59.19 Hz
 const recomp::sdl::ArcadeBoard kArcadeBoard{Hw::kWidth, Hw::kHeight, 1e9 / static_cast<double>(Hw::kFrameTime.count())};
 
-// The Arcade monitor page, the game program's own features (runtime/game.h: AddProgramFeatures), as cps2recomp has
-// it: two, set on the launcher (kFeatureLauncherOnly) so that a mode the monitor may not take is never chosen in the menu
-// while playing. CRT output (off, a TV or an arcade monitor) and CRT screen (Auto finds the CRT by its desktop); the rest
-// follows: full screen on that screen, a super resolution of the game's own lines at its exact rate made by Switchres on
-// Windows (nothing to install; else a mode the system lists, else the desktop's own), the frames synced to the screen with
-// the frame delay, the menu compact. The board's numbers are each game's own (kArcadeBoard)
+// The game program's own features (runtime/game.h: AddProgramFeatures). CRT output is not among them: the screen is
+// switched before the game starts, and its rows are in every game's menu (shared/slug_crt.h). On one, the game is full
+// screen there, its frames synced to the screen with the frame delay, and the menu compact
 std::vector<recomp::FeatureInfo> ArcadeFeatures() {
     using namespace recomp::sdl;
-    static const std::string output = CrtOutputDescription(kArcadeBoard);
     std::vector<recomp::FeatureInfo> list;
-    list.push_back({"crt_output", "Arcade monitor", "CRT output", output.c_str(), kFeatureLauncherOnly,
-                    std::vector<std::string>(std::begin(kCrtOutputNames), std::end(kCrtOutputNames))});
-    list.push_back({"crt_display", "Arcade monitor", "CRT screen", kCrtScreenDescription, kFeatureLauncherOnly,
-                    std::vector<std::string>(std::begin(kCrtScreenNames), std::end(kCrtScreenNames))});
 #ifndef __ANDROID__
     // (the Display page's Full screen as: recomp-common/borderless.h; set on the launcher (kInLauncher), not on a phone)
     static const std::string borderless = BorderlessDescription("F11 and Alt+Enter", true);
@@ -593,9 +592,13 @@ struct Controls {
         ReadBoard();
         // Score attack: one player and one credit; and while its box is open the game gets nothing
         const slugattack::Hold hold = slugattack::Held();
+        slugattack::Second((board->system & kSysStart2) != 0);
         if (hold.others) {
             board->inputs[1] = 0;
-            board->system &= ~(kSysCoin1 | kSysCoin2 | kSysStart2 | kSysTest | NeoGeo::kSelect2);
+            board->system &= ~(kSysStart2 | kSysTest | NeoGeo::kSelect2);
+        }
+        if (hold.coins) {
+            board->system &= ~(kSysCoin1 | kSysCoin2);
         }
         if (hold.start) {
             board->system &= ~kSysStart1;
@@ -1343,19 +1346,11 @@ int main(int argc, char **argv) {
     }
     fflush(stdout);
 
-    // The Arcade monitor page's two choices and what follows from them (none on a phone: all off)
+    // On a CRT, and what follows from it
     auto arcadeChoices = [&]() {
-        auto value = [&](const char *name) {
-            const size_t at = FeatureIndex(name);
-            return at < features.size() ? features[at] : 0;
-        };
         recomp::sdl::ArcadeChoices choices;
-        const int output = std::clamp(value("crt_output"), 0, 2);
-        choices.mode = recomp::sdl::CrtMode(output);
-        choices.screen = recomp::sdl::CrtScreen(value("crt_display"), output);
-        choices.switchres = recomp::sdl::SwitchresBuilt() && output != 0;
-        choices.monitor = recomp::sdl::CrtMonitorPreset(output);
-        choices.boardPace = false; // (synced to the screen in an arcade mode: at the board's rate where Switchres made it)
+        choices.mode = recomp::sdl::CrtMode(slug_crt_on());
+        choices.boardPace = false; // (synced to the screen: it has the board's rate)
         return choices;
     };
     // The arcade monitor (recomp-common/arcade_screen.h): the window's full screen in the board's mode, the frames
@@ -1375,8 +1370,9 @@ int main(int argc, char **argv) {
     };
     // Full screen (`full`) or a window again, either way as chosen now; the arcade mode given or taken back with it
     auto goFullScreen = [&](SDL_Window *w, bool full) {
+        full = full || slug_crt_on(); // (a CRT has no room for a window)
         borderless.Go(w, full, borderlessChosen(), recomp::sdl::BorderlessWindow::DisplayOf(w), [&](SDL_Window *at, bool entering) {
-            if (entering || recomp::sdl::SwitchresActive()) {
+            if (entering) {
                 arcade.SetFullscreen(at, arcadeChoices(), entering); // (a window again: the desktop's own mode back)
             }
         });
@@ -1635,6 +1631,9 @@ int main(int argc, char **argv) {
         // (a borderless window: made a window, then made to cover the screen)
         const recomp::sdl::ArcadeChoices choices = arcadeChoices();
         full = full || choices.mode != recomp::sdl::ArcadeMode::Off;
+        if (slug_crt_on() && getenv("NEOGECOMP_HIDDEN_WINDOW")) {
+            full = false; // (a check's: the window as large as the CRT would be)
+        }
         const bool covered = full && borderlessChosen();
         const bool fullNow = full && choices.mode == recomp::sdl::ArcadeMode::Off && !covered;
         SDL_SetNumberProperty(properties, SDL_PROP_WINDOW_CREATE_FLAGS_NUMBER,
@@ -1673,7 +1672,7 @@ int main(int argc, char **argv) {
     features[shaderAt] = shaders.Value();
     // HDR: the same way into the window, with or without a shader, but through a plain window: slug_hdr_menu.h
     shaders.hdr.possible = canShade;
-    auto shadeOrHdr = [&]() { return canShade && (shaders.hdr.Use() || shaders.Wanted()); };
+    auto shadeOrHdr = [&]() { return canShade && !slug_crt_on() && (shaders.hdr.Use() || shaders.Wanted()); };
     bool shadeWanted = shadeOrHdr();
     // The picture as the window is to show it: the Screen feature's turn. With an arcade monitor's resolution chosen,
     // never stood up: the picture as the board sends it, its lines the monitor's, for a monitor on its side as the
@@ -1772,11 +1771,11 @@ int main(int argc, char **argv) {
 #ifdef __ANDROID__
     fullscreen = true; // (a phone: its one screen, all of it, the system's bars hidden)
 #endif
-    // (on the CRT screen: the one found by its desktop, or another than the main one chosen)
+    // (on the CRT)
     int startX = SDL_WINDOWPOS_UNDEFINED, startY = SDL_WINDOWPOS_UNDEFINED;
 #ifndef __ANDROID__
-    if (const int screen = arcadeChoices().screen; screen != 0) { // (Auto, kAutoScreen, is -1)
-        startX = startY = static_cast<int>(SDL_WINDOWPOS_CENTERED_DISPLAY(recomp::sdl::ChosenDisplay(screen)));
+    if (slug_crt_on()) {
+        slug_crt_screen(&startX, &startY, &startW, &startH);
     }
 #endif
     SDL_Window *window = makeWindow(shadeWanted && shaders.GlWindow(), startX, startY, startW, startH, fullscreen);
@@ -2119,13 +2118,13 @@ int main(int argc, char **argv) {
         {
             const size_t shapeRow = FeatureIndex("shape"), integerRow = FeatureIndex("integer_scale");
             const bool fits = (shapeRow >= features.size() || features[shapeRow] == 2 || neogecomp::Border::Beside(pictureAt.x, ow)) &&
-                (integerRow >= features.size() || !features[integerRow]);
+                (integerRow >= features.size() || !features[integerRow]) && !slug_crt_on();
             if (fits != border.fits) { // A border only then: slug_border.h
                 border.fits = fits;
                 shaders.stale = true;
             }
         }
-        if (border.Frame(pictureAt.x, pictureAt.y, pictureAt.w, pictureAt.h, ow, oh, borderCut)) {
+        if (!slug_crt_on() && border.Frame(pictureAt.x, pictureAt.y, pictureAt.w, pictureAt.h, ow, oh, borderCut)) {
             layerStale = true;
         }
         if (touchChanged || layerStale) {
@@ -2417,6 +2416,41 @@ int main(int argc, char **argv) {
     } audioSeen;
     int audioSteady = 0; // (frames in a row whose sound was handed over: an empty queue after many is a gap heard)
     openAudio();
+    // Sound in fast forward and rewind (shared/slug_fast_sound.h)
+    slugsound::FastSound fastSound;
+    auto fastSoundOn = [&]() {
+        static const size_t at = FeatureIndex("fast_forward_sound");
+        return at < features.size() && features[at] != 0 && !slugattack::On();
+    };
+    auto fastTimes = [&]() {
+        static const size_t at = FeatureIndex("fast_forward_speed");
+        constexpr int kTimes[] = {6, 2, 3, 4, 8};
+        return kTimes[at < features.size() ? features[at] % std::size(kTimes) : 0];
+    };
+    // A pass of the loop. True: what is heard in it was handed over here
+    auto playFast = [&](slugsound::Now now, bool keep, bool audible) {
+        static_assert(Hw::kSoundChannels == 2);
+        const bool on = fastSoundOn();
+        if (!on && !fastSound.Used()) {
+            return false;
+        }
+        const bool mine = on && (now == slugsound::Now::Fast || now == slugsound::Now::Back || fastSound.Busy());
+        const uint32_t rate = hw.SampleRate();
+        const size_t made = hw.Sound().size() / 2;
+        soundPlayed.assign(hw.Sound().begin(), hw.Sound().end());
+        soundPlayed.resize(std::max<size_t>(made, 8192) * 2);
+        const double level = std::max(0.028, 0.012 + 2.0 * audioFrames / 48000) + 0.017; // the usual, and a frame
+        const size_t count = fastSound.Step(on, now, made != 0, board->frame, keep, soundPlayed.data(), made,
+            soundPlayed.size() / 2, rate, audio ? SDL_GetAudioStreamQueued(audio) / 4 : -1,
+            static_cast<size_t>(level * rate), fastTimes());
+        soundPlayed.resize(count * 2);
+        if (mine && audio && audible && count) {
+            SDL_SetAudioStreamFrequencyRatio(audio, 1.0f);
+            soundFilter.Apply(soundPlayed.data(), soundPlayed.size(), features[soundFilterAt], rate, Hw::kSoundChannels);
+            SDL_PutAudioStreamData(audio, soundPlayed.data(), static_cast<int>(soundPlayed.size() * 2));
+        }
+        return mine;
+    };
 
     // ---- The training tools: the practice point and rewind (the board's own way of keeping a moment) ----
     hw.MakeTools();
@@ -2583,7 +2617,7 @@ int main(int argc, char **argv) {
         const size_t slotAt = FeatureIndex("replay_slot"); // The Replay slots page's own: 0 is the first
         int slot = 1 + (slotAt < features.size() ? features[slotAt] : 0);
         if (slug_attack_on()) { // neither recorded nor played there: none can write a score
-            say(SLUG_CAP_ATTACK);
+            say(slugattack::NotHere());
             return;
         }
         if (wanted == 1 && !replayRun.recording &&
@@ -2726,6 +2760,7 @@ int main(int argc, char **argv) {
             return false;
         }
         slugattack::Drop();
+        slugcalm::Drop();
         neogecomp::runngun::NoAttack(*board);
         slugPicking = neogecomp::runngun::Picking(*board); // A save made at the soldier select of a mission begun
         slugMission = slugPicking ? static_cast<int>(board->featureWords[61]) : 0;
@@ -2822,12 +2857,6 @@ int main(int argc, char **argv) {
     const recomp::MenuCommand videoFolderRow{recomp::layout::kVideo, "Show videos folder",
                                              "Opens videos beside your saves, where Record video and Save replay write, in your file "
                                              "manager."};
-    // (the Arcade monitor page's: recomp-common's crt_picture.h, where Switchres made the mode; not on a phone)
-    const recomp::MenuCommand crtRow{"Arcade monitor", "CRT picture",
-                                     "The picture's size and place on the CRT, set on the CRT itself: a test grid in place of the "
-                                     "game, the d-pad or the arrows moving it, the shoulders or Q and E making it narrower or wider "
-                                     "(the mode's own timings, never scaled). Kept for every game on this computer. Only with the "
-                                     "CRT output on, on Windows."};
     // (Set up buttons: recomp-common's button_panel.h, drawn over the menu, which stays open; the panel is laid out as an AES
     // control panel's: the stick, then A B C D in one row)
     const recomp::MenuCommand buttonSetupRow{std::getenv("SLUG_NOW") ? "Controls" : "Game", "Set up buttons",
@@ -2934,10 +2963,6 @@ int main(int argc, char **argv) {
             menuConfig.commands.push_back(exportRow);
             menuConfig.commands.push_back(picturesFolderRow);
         }
-#ifndef __ANDROID__
-        crtCommand = static_cast<int>(menuConfig.commands.size());
-        menuConfig.commands.push_back(crtRow);
-#endif
         buttonSetupCommand = static_cast<int>(menuConfig.commands.size());
         menuConfig.commands.push_back(buttonSetupRow);
         menuConfig.commands.push_back(buttonResetRow);
@@ -3414,7 +3439,7 @@ int main(int argc, char **argv) {
     auto lagLine = [&](int ahead, bool autoAhead) {
         (void)autoAhead;
         static const size_t sixtyAt = FeatureIndex(std::string("fps60")); // 60fps shows every picture one later
-        const int later = lag.game && sixtyAt < features.size() && features[sixtyAt] && !slug::lagOptionOn;
+        const int later = lag.game && sixtyAt < features.size() && features[sixtyAt] && !slug_crt_on() && !slug::lagOptionOn;
         return slug::LagWords(lag.game + later, ahead, lag.presses ? lag.portMs : -1);
     };
 
@@ -3535,7 +3560,9 @@ int main(int argc, char **argv) {
             return words;
         };
         const int slot = menu.Slot();
-        if (press & recomp::kStateSave) {
+        if (slugattack::Timed() && press & (recomp::kStateSave | recomp::kStateLoad)) {
+            say(slugattack::NotHere());
+        } else if (press & recomp::kStateSave) {
             const bool saved = saveState(slot);
             menu.ForgetSlots();
             say(saved ? "STATE SAVED  SLOT " + std::to_string(slot) : "STATE NOT SAVED");
@@ -4209,8 +4236,10 @@ int main(int argc, char **argv) {
     };
     bool resetWanted = false, beginWanted = slugMission > 0, slugFirst = beginWanted, paused = false,
          matchRetryHeld = false;
-    int gameCommandWanted = slugattack::Asked() && ThisGame().command ? 0 : -1;
+    // 0: Score attack, 1: Speedrun
+    int gameCommandWanted = slugattack::Asked() && ThisGame().command ? slugattack::AskedTimed() : -1;
     uint32_t attackHeld = 0;
+    uint32_t toolsOffHeld = ~0u; // Rewind's and Fast forward's buttons while those are off
     bool commandOnMvs = false; // (the board made for the command begun is an MVS whatever the System mode: Game::commandOnMvs)
     // Stopped (P, the Training mode page's Frame advance): `steps` frames still to go on by one at a time (O; Tab or a
     // gamepad's right trigger, fast forward's controls, held: frame after frame after a moment); the picture shown
@@ -4224,7 +4253,7 @@ int main(int argc, char **argv) {
     bool menuWasOpen = false;
     auto stop = [&](bool on) {
         if (on && slugattack::On()) {
-            say("NOT IN SCORE ATTACK");
+            say(slugattack::NotHere());
             return;
         }
         paused = on;
@@ -4327,7 +4356,7 @@ int main(int argc, char **argv) {
             } else if (picturesCommand >= 0 && chosen.id == picturesCommand + 1) {
                 showFolder(picturesFolder());
             } else if (crtCommand >= 0 && chosen.id == crtCommand) {
-                if (recomp::sdl::SwitchresActive()) {
+                if (false) { // (its size and place are not offered yet)
                     crtPictureAsked = true;
                 } else {
                     menu.Note("Only with the CRT output on, in full screen on the CRT, on Windows.");
@@ -4447,6 +4476,7 @@ int main(int argc, char **argv) {
             hw.CarryOver(*fresh);
             Hw::StartCpu(*fresh);
             fps60::lost();
+            slugcalm::Drop();
             board = std::move(fresh);
             {
                 SettingsStore store = hw.Store(); // (the Board page's settings, as they are chosen now)
@@ -4478,6 +4508,9 @@ int main(int argc, char **argv) {
             // Our launcher's settings: how it looks and sounds is the player's own; what the machine is set to is a
             // run's facts, slug_run_facts.h. Of them only these change the game as it plays
             const std::string &name = AllFeatures()[i].name;
+            if (name == "fast_forward_speed" || name == "fast_forward_sound") {
+                return false;
+            }
             if (name == "capture_keep" || name == "replay_slot" || name == "difficulty" || name == "lives" ||
                 name == "resume_countdown" || (InSlugMenu(name, "") && name != "vulcan_fix" && name != "speed")) {
                 return false;
@@ -6137,7 +6170,9 @@ int main(int argc, char **argv) {
                  volumeAt = FeatureIndex("volume"), slugSystemAt = FeatureIndex("system_mode"),
                  slugLangAt = FeatureIndex("game_language"), slugFullAt = FeatureIndex("fullscreen");
     const bool slugMenu = shapeAt < features.size();
-    const size_t fps60At = FeatureIndex("fps60"); // 60fps (experimental)
+    const size_t fps60At = FeatureIndex("fps60"); // 60fps
+    const size_t calmAt = FeatureIndex("screen_flashes"); // Screen flashes
+    const size_t creditsAt = FeatureIndex("show_credits"); // Show credits
     const bool has60 = slugMenu && fps60At < features.size();
     int presetUndo60 = 0;
     if (const char *e = std::getenv("SLUG_FPS60"); e && *e == '1') {
@@ -6275,6 +6310,7 @@ int main(int argc, char **argv) {
     slugqol::MissionBegins qolBegins;
     slugqol::Moments qolMoments;
     uint64_t qolFrame = 0;
+    uint64_t runFrame = ~0ull; // The last one the clock of a Speedrun counted
     const auto qolSave = [&](int mission) {
         qolWriter.Wait();
         std::vector<uint8_t> data;
@@ -6333,8 +6369,10 @@ int main(int argc, char **argv) {
             }
             presetSeen = features[presetAt] = presetNow();
             if (has60) {
-                fps60::set(features[fps60At] == 1);
+                fps60::set(features[fps60At] == 1 && !slug_crt_on());
             }
+            slugcalm::off = calmAt < features.size() && features[calmAt] == 1;
+            slug_no_credits = creditsAt < features.size() && features[creditsAt] == 1;
             if (features[slugSpeedAt] != slugSpeed) {
                 slugSpeed = features[slugSpeedAt];
                 board->SetCpuSpeed(slugSpeed ? 1 : 2);
@@ -6346,7 +6384,8 @@ int main(int argc, char **argv) {
                 }
             }
             // Full screen: the window's own state, F11 and Alt+Enter too
-            if (slugFullSeen >= 0 && features[slugFullAt] != slugFullSeen) {
+            if (slug_crt_on()) { // Always, and the player's own choice stays as it is
+            } else if (slugFullSeen >= 0 && features[slugFullAt] != slugFullSeen) {
                 goFullScreen(window, features[slugFullAt] != 0);
                 slugFullSeen = features[slugFullAt];
                 slugFullWhen = SDL_GetTicks();
@@ -6395,9 +6434,15 @@ int main(int argc, char **argv) {
             } else if (features[shapeAt] != shapeFirst) {
                 again = !menu.IsOpen() || SDL_GetTicks() - shapeWhen > 700;
             }
+            // CRT output: slug_crt.h
+            if (!booting && !menu.IsOpen() && !recomp::SlugAsking() && board->frame > 10 && slug_crt_asks()) {
+                openMenu();
+                slug_crt_ask();
+            }
+            again = slug_crt_restart(menu.IsOpen()) || again;
             if (again) {
                 // As it is now: the go-between starts the next one so
-                slugKeep({{slugFullAt, isFullScreen(window) ? 1 : 0}});
+                if (!slug_crt_on()) slugKeep({{slugFullAt, isFullScreen(window) ? 1 : 0}});
                 saveState(0);
                 slugExit = 77;
                 break;
@@ -6569,7 +6614,7 @@ int main(int argc, char **argv) {
             } else if (e.type == SDL_EVENT_KEY_DOWN && (e.key.scancode == SDL_SCANCODE_MINUS || e.key.scancode == SDL_SCANCODE_EQUALS)) {
                 // (slower, faster: the menu's Speed row's speeds)
                 if (slugattack::On()) {
-                    say("NOT IN SCORE ATTACK");
+                    say(slugattack::NotHere());
                     continue;
                 }
                 const int now = menu.Speed() < 0 ? recomp::layout::kFull : menu.Speed();
@@ -6783,14 +6828,14 @@ int main(int argc, char **argv) {
         if (replayRun.playing && !netOn && (beginWanted || gameCommandWanted >= 0 || resetWanted)) {
             replayStop(false); // (the new board is made from the player's, with their EEPROM, flash and features, not the replay's)
         }
-        if (const int again = gameCommandWanted == 0 && ThisGame().command ? slugattack::RestartToBegin()
+        if (const int again = gameCommandWanted >= 0 && ThisGame().command ? slugattack::RestartToBegin(gameCommandWanted == 1)
                 : resetWanted && !beginWanted && gameCommandWanted < 0     ? slugattack::RestartToTitle()
                                                                            : 0) {
-            slugKeep({{slugFullAt, isFullScreen(window) ? 1 : 0}});
+            if (!slug_crt_on()) slugKeep({{slugFullAt, isFullScreen(window) ? 1 : 0}});
             slugExit = again; // The go-between starts it again with the settings of a run, or with the player's own
             break;
         }
-        if (gameCommandWanted == 0) {
+        if (gameCommandWanted >= 0) {
             stop(false);
             menu.SetSpeed(recomp::layout::kFull); // No slow motion in a run
             speed = recomp::layout::kFull;
@@ -7079,6 +7124,34 @@ int main(int argc, char **argv) {
         if (qolFront.behind) {
             qolRumble.Stop(qolShake);
         }
+        if (qolAway && slug_crt_on()) {
+            // The desktop has its own mode while the player is there, and the game waits in the task bar, whatever
+            // Pause when you switch away says. The events stay for the loop above.
+            if (audio) {
+                SDL_PauseAudioStreamDevice(audio);
+            }
+            SDL_MinimizeWindow(window);
+            slug_crt_away();
+            while (qolFront.Away(window) && !SDL_HasEvent(SDL_EVENT_QUIT)) {
+                SDL_Delay(30);
+                SDL_PumpEvents();
+            }
+            if (!SDL_HasEvent(SDL_EVENT_QUIT) && !slug_crt_back()) {
+                saveState(0); // No CRT any more: started again, the starter says why and shows the normal picture
+                slugExit = 77;
+                break;
+            }
+            SDL_RestoreWindow(window);
+            goFullScreen(window, true);
+            SDL_SyncWindow(window);
+            clearAudio();
+            if (audio) {
+                SDL_ResumeAudioStreamDevice(audio);
+            }
+            next = std::chrono::steady_clock::now();
+            arcade.Menu();
+            continue;
+        }
         if (qolAway && !netOn && !menu.IsOpen() && slugMenu && SlugQol("pause_unfocused", features) == 0) {
             if (!qolStopped) {
                 qolStopped = true;
@@ -7249,7 +7322,7 @@ int main(int argc, char **argv) {
                                 ? kYes
                                 : 0))) {
                     case kAgain:
-                        gameCommandWanted = 0;
+                        gameCommandWanted = slugattack::Timed();
                         break;
                     case kTitle:
                         resetWanted = true;
@@ -7266,7 +7339,7 @@ int main(int argc, char **argv) {
                     (is(ToolkitFeature::Rewind) ? port::kRewindBit : 0) |
                     (is(ToolkitFeature::FastForward) ? port::kFastBit : 0);
                 if (down & ~attackHeld) {
-                    say("NOT IN SCORE ATTACK");
+                    say(slugattack::NotHere());
                 }
                 attackHeld = down;
             }
@@ -7284,6 +7357,39 @@ int main(int argc, char **argv) {
         const uint32_t toolsAll = tools;
         tools &= (pointOn ? port::kPointBackBit | port::kPointSetBit : 0) | (rewindOn ? port::kRewindBit : 0) | (fastOn ? port::kFastBit : 0);
         tools |= pointOn ? toolsAll & port::kReplayBit : 0;
+        // Rewind's or Fast forward's button while it is off in the menu: says so, once a press. Their usual gamepad
+        // buttons, and what plays the game, don't count
+        if (!rewindOn || !fastOn) {
+            SDL_PumpEvents();
+            const bool *keys = SDL_GetKeyboardState(nullptr);
+            uint32_t down = 0;
+            for (int i = 0; i < table.table.count; i++) {
+                const uint32_t bit = table.bits[i] & ((rewindOn ? 0 : port::kRewindBit) | (fastOn ? 0 : port::kFastBit));
+                for (int p = 0; bit && p < 2; p++) {
+                    const SDL_Scancode key = bindings.key[p][i];
+                    const recomp::PadInput in = bindings.pad[p][i];
+                    SDL_Gamepad *pad = controls.pads[p];
+                    bool keyHeld = key != SDL_SCANCODE_UNKNOWN && keys[key];
+                    bool padHeld = pad && in != table.table.actions[i].pad[p] &&
+                        ((in.button >= 0 && SDL_GetGamepadButton(pad, static_cast<SDL_GamepadButton>(in.button))) ||
+                            (in.axis >= 0 && SDL_GetGamepadAxis(pad, static_cast<SDL_GamepadAxis>(in.axis)) > 16000));
+                    for (int a = 0; a < table.table.count; a++) {
+                        if (table.bits[a] & ~(port::kToolBits | port::kRapidBit)) { // One of the game's
+                            keyHeld &= bindings.key[0][a] != key && bindings.key[1][a] != key;
+                            padHeld &= bindings.pad[p][a] != in;
+                        }
+                    }
+                    down |= keyHeld || padHeld ? bit & ~controls.heldOver[p] : 0;
+                }
+            }
+            const uint32_t pressed = down & ~toolsOffHeld;
+            toolsOffHeld = down;
+            if (pressed && slugqol::InGame(board->ram.data()) && !unseenFrames && !attacking && !netOn && !paused &&
+                !matches.playing && !replayRun.playing) {
+                say(pressed & port::kRewindBit ? "REWIND IS OFF. TURN IT ON UNDER TRAINING."
+                                               : "FAST FORWARD IS OFF. TURN IT ON UNDER TRAINING.");
+            }
+        }
         // (a match replay being watched has its own use of the tools' keys: the practice point's Back key begins the side
         // taken over again, and the rest do nothing)
         bool matchRetry = false;
@@ -7298,6 +7404,10 @@ int main(int argc, char **argv) {
             tools = 0;
         } else {
             matchRetryHeld = false;
+        }
+        if (board->featureWords[59]) { // (4's truck: see kNotHereWord)
+            board->featureWords[59] = 0;
+            say("NO SLUG HERE: THE GROUND MOVES");
         }
         // A game being run unseen to where a mode begins (the game says so, and with what controls): no picture but
         // a few a second, no sound, as fast as the machine goes
@@ -7347,6 +7457,10 @@ int main(int argc, char **argv) {
         if (board->frame == qolFrame || unseen || booting || netOn || board->frame < qolFrame ||
             board->frame > qolFrame + 16) {
             qolRumble.Stop(qolShake); // held still, or somewhere else
+        }
+        if (slugattack::Timed() && !unseen && !booting && board->frame != runFrame) {
+            runFrame = board->frame;
+            slugattack::Time(runFrame, slugtimer::LookAt(SlugFacts(), board->ram.data()), slugtimer::kNeoRate);
         }
         if (slugMenu && board->frame != qolFrame) {
             if (unseen || booting || netOn || board->frame < qolFrame ||
@@ -7449,7 +7563,11 @@ int main(int argc, char **argv) {
             snprintf(words, sizeof words, "REWIND  -%.1f s", rewoundMoments * kMomentFrames / 60.0);
             note = words;
             noteFrames = 2;
-            clearAudio();
+            if (!fastSoundOn()) {
+                clearAudio();
+            } else if (music) {
+                SDL_ClearAudioStream(music);
+            }
             hw.Sound().clear();
         } else {
             // (let go after it was held: the Countdown after rewind, its choice 0 to 3 for 0, 1, 3 and 5 seconds)
@@ -7460,6 +7578,8 @@ int main(int argc, char **argv) {
             const bool begin = rewindHeld > 0 && seconds > 0 && !netOn && !paused && !replayRun.playing && !matches.playing;
             rewindHeld = rewoundMoments = 0;
             if (begin) {
+                hw.Sound().clear();
+                playFast(slugsound::Now::Still, rewindOn, !muted);
                 rewindResumeAt = SDL_GetTicksNS() + static_cast<uint64_t>(seconds) * 1000000000ull;
                 continue; // (the game does not take its next frame: the countdown does, from the next pass)
             }
@@ -8041,6 +8161,9 @@ int main(int argc, char **argv) {
                         slugattack::On() ? -1 : 0, words, 0xFFFFFFFFu);
                 }
             }
+            if (const std::string clock = slugattack::Clock(); !clock.empty()) {
+                hud.Text(0.985f, slugtimer::kPlace, 1, clock, slugattack::ClockColor());
+            }
             slugattack::Draw(hud);
             // (the training mode's words: the input history, the combo counter, the dummy's state)
             if (ThisGame().overlay) {
@@ -8141,8 +8264,14 @@ int main(int argc, char **argv) {
         // Paced by the screen (full screen at an arcade monitor's mode, Keep the board's pace off, not online; at the
         // board's speed, not a check's run): the picture waits for the screen's refresh, and the frame delay then holds
         // the next frame, its controls read where the game reads them, as late before its refresh as the work allows
-        const bool paced = arcade.Paced(window, arcadeChoices(), net != nullptr) && !fast && speed == recomp::layout::kFull &&
-                           !(stopAfter && !realTime);
+        // On a CRT the screen sets the pace. Not if the window is on another screen, whose rate isn't the game's.
+        static bool rightScreen = true;
+        if (static unsigned crtLook = 0; crtLook++ % 60 == 0) {
+            const SDL_DisplayMode *mode = SDL_GetCurrentDisplayMode(SDL_GetDisplayForWindow(window));
+            rightScreen = !mode || mode->refresh_rate <= 0 || (mode->refresh_rate > 58 && mode->refresh_rate < 60.5f);
+        }
+        const bool paced = arcade.Paced(window, arcadeChoices(), net != nullptr) && rightScreen && !fast &&
+                           speed == recomp::layout::kFull && !(stopAfter && !realTime);
         // V-Sync. Not on a screen slower than the game, which would slow the game down.
         static const size_t vsyncAt = FeatureIndex("vsync");
         static bool fastEnough = true;
@@ -8308,7 +8437,13 @@ int main(int argc, char **argv) {
         const double kAudioWaiting = std::max(0.028, 0.012 + 2.0 * audioFrames / 48000), kAudioMost = std::max(0.11, kAudioWaiting + 0.08);
         const double pace = paused ? 1.0 : static_cast<double>(rate.frames) / rate.ticks;
         const bool qolQuiet = qolAway && SlugQol("mute_unfocused", features) == 1; // Mute in the background
-        if (audio && !muted && !fast && !unseen && !booting && !qolQuiet) {
+        const bool pieces = playFast(unseen || booting ? slugsound::Now::Still
+                : rewinding                            ? slugsound::Now::Back
+                : fast                                 ? slugsound::Now::Fast
+                : hw.Sound().empty()                   ? slugsound::Now::Still
+                                                       : slugsound::Now::Plays,
+            rewindOn, !muted && !qolQuiet);
+        if (audio && !muted && !fast && !pieces && !unseen && !booting && !qolQuiet) {
             // (a device taking bigger blocks, Android's, needs more waiting: a block must find what it takes)
             // (cps2recomp's: 10 ms came within a fraction of a millisecond of running dry each second, a crackle,
             // as frames on a 120 Hz screen come 8 ms early or late)
@@ -8555,6 +8690,12 @@ int main(int argc, char **argv) {
                 }
                 // (h: a hotkey for the option chosen, k: F4 given as the key it asked for, g: the menu closed and F4 pressed in
                 // the game, which says what it did on stderr)
+                if (k == 't') { // A second later: CRT output's question, if its rows were changed
+                    SDL_Delay(1000);
+                    slug_crt_restart(menu.IsOpen());
+                    drawMenu();
+                    continue;
+                }
                 if (k == 'y') { // Continue said to the question before the play area changes
                     recomp::SlugAsk("", "");
                     menu.Buttons(recomp::kMenuLeft);
@@ -8614,7 +8755,7 @@ int main(int argc, char **argv) {
         } else {
             arcade.BoardPace(arcade.OnArcade(window)); // (in an arcade mode, the rate as measured goes in the log)
         }
-        next += fast ? frameTime / 6 : frameTime * rate.ticks / rate.frames;
+        next += fast ? frameTime / fastTimes() : frameTime * rate.ticks / rate.frames;
         const auto now = std::chrono::steady_clock::now();
         if (next > now) {
             if (earlyFrameOn() && !fast && speed == recomp::layout::kFull && !(net && net->Watching())) {

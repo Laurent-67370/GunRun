@@ -23,6 +23,7 @@ inline const std::vector<Same> &Table() {
         {"shape", "widescreen", {0, 1, 2}}, {"area", "play_area", {0, 1}}, {"picture", "present_letterbox", {0, 1}},
         {"integer_scale", "present_integer_lines", {0, 1}}, {"input_lag", "input_lag", {0, 1}}, {"hdr", "hdr", {0, 1}},
         {"vsync", "screen_vsync", {0, 1}}, {"fps60", "fps60", {0, 1}}, {"volume", "audio_volume", {0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10}},
+        {"screen_flashes", "screen_flashes", {0, 1}},
         {"sound_filter", "audio_filter_hz", {0, 1, 2}}, {"mute_unfocused", "audio_mute_unfocused", {0, 1}},
         {"rapid_fire", "rapid_fire", {0, 1}}, {"xx_frontal", "frontal_attack", {0, 1}}, {"xx_rumble", "input_rumble", {0, 1}},
         {"pause_unfocused", "pause_unfocused", {1, 0}}, {"esc_quits", "esc_quits", {0, 1}}};
@@ -45,6 +46,34 @@ inline const std::vector<recomp::FeatureInfo> &Training() {
         return slug::TrainingRows(all);
     }();
     return list;
+}
+
+// The engine writes a log of its own for each start, beside the program (on a Mac with the player's files). Newest first.
+inline std::vector<fs::path> Logs(const fs::path &engine, const fs::path &player) {
+    std::vector<std::pair<fs::file_time_type, fs::path>> all;
+    std::error_code error;
+    for (const fs::path &folder : {engine / "logs", player / "logs"})
+        for (const auto &entry : fs::directory_iterator(folder, error))
+            if (entry.path().filename().u8string().rfind("metalslugxx_", 0) == 0 && entry.path().extension() == ".log")
+                all.push_back({entry.last_write_time(error), entry.path()});
+    std::sort(all.rbegin(), all.rend());
+    std::vector<fs::path> paths;
+    for (const auto &one : all) paths.push_back(one.second);
+    return paths;
+}
+
+// After a crash: the end of the newest one, into the log that the launcher keeps and shows
+inline void ShowLog(const fs::path &engine, const fs::path &player) {
+    const auto logs = Logs(engine, player);
+    std::ifstream file;
+    if (!logs.empty()) file.open(logs[0], std::ios::binary);
+    if (!file) return;
+    file.seekg(0, std::ios::end);
+    const auto size = static_cast<long long>(file.tellg());
+    file.seekg(std::max(0ll, size - 200000));
+    const std::string text((std::istreambuf_iterator<char>(file)), {});
+    std::fwrite(text.data(), 1, text.size(), stdout);
+    std::fflush(stdout);
 }
 
 // others: the settings of 1 to 5. Those that are the same in XX are taken from there.
@@ -78,6 +107,7 @@ inline std::vector<recomp::FeatureInfo> Settings(const std::vector<recomp::Featu
         if (setting.name == "boot") setting.description = "Skips the logos and opens the game at its title.";
         if (setting.name == "input_lag") setting.description = RowOf("input_lag")->shown.words;
         if (setting.name == "rapid_fire") setting.description = "Hold the shoot button to keep firing.";
+        if (setting.name == "screen_flashes") setting.description = RowOf("screen_flashes")->shown.words;
         if (setting.name == "sound_filter") setting.description = RowOf("audio_filter_hz")->shown.words;
     }
     all.insert(all.end(), Training().begin(), Training().end());
@@ -275,6 +305,7 @@ inline int Run(const std::string &id, const fs::path &engine, const fs::path &ro
         if (std::string(problem.what()) == "Cancelled.") return 0;
         return Fail("Metal Slug XX", std::string("Couldn't get the game ready. ") + problem.what());
     }
+    xxlaunch::AddByItself<recomp::Archive>(folders, rom, {rom.parent_path(), ROMS_IN(engine.parent_path())});
     const fs::path flag = folders.player / "again.txt";
     SetEnvironmentVariableW(L"MSXX_AGAIN_FILE", flag.c_str());
     SetEnvironmentVariableW(L"MSXX_SETTINGS", fs::absolute(folder / "settings.ini").c_str());
@@ -297,8 +328,11 @@ inline int Run(const std::string &id, const fs::path &engine, const fs::path &ro
             return Fail(id, "Couldn't write the game's settings to " + folders.player.u8string());
         GiveKeys(ini, folders.player / "metalslugxx.ini");
         fs::remove(flag, error);
+        const auto logs = Logs(engine, folders.player);
+        for (size_t i = 9; i < logs.size(); i++) fs::remove(logs[i], error);
         std::vector<std::wstring> arguments = {L"--game_data_root=" + folders.game.wstring()};
         if (start == L"attack") arguments.push_back(L"--score_attack=true");
+        else if (start == L"speedrun") arguments.push_back(L"--speedrun=true");
         // Start at the character select, at the mission chosen in the game's menu.
         else if (start == L"begin")
             arguments.push_back(L"--to_select=true");
@@ -364,9 +398,12 @@ inline int Run(const std::string &id, const fs::path &engine, const fs::path &ro
         full = xxlaunch::Chosen(chosen, *RowOf("fullscreen")) == 1;
         std::string word;
         if (std::ifstream file(flag); file) file >> word;
-        if (!fs::remove(flag, error)) return static_cast<int>(code);
+        if (!fs::remove(flag, error)) {
+            if (code) ShowLog(engine, folders.player);
+            return static_cast<int>(code);
+        }
         // A mission chosen in the launcher is only for the first start.
-        start = word == "attack" ? L"attack" : word == "begin" ? L"begin" : L"";
+        start = word == "attack" ? L"attack" : word == "speedrun" ? L"speedrun" : word == "begin" ? L"begin" : L"";
     }
 }
 } // namespace double_x

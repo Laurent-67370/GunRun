@@ -75,7 +75,7 @@ recomp::sdl::ButtonSetup setup;
 Uint32 asked = 0; // Reset buttons, pressed once: when
 int shownW = 0, shownH = 0;
 bool toolsChanged = false;
-std::string tools[5][2][2]; // The training tools' inputs: slug_bind
+std::string tools[SLUG_BINDS][2][2]; // The training tools' and the save states' inputs: slug_bind
 
 // As 3, 4 and 5 name them
 const port::BoundTable &Table() { return port::MakeBoundTable(kPlayers, "Shot|Jump|Bomb|D"); }
@@ -213,8 +213,8 @@ std::vector<std::string> Identities(char (*guid)[33], int connected) {
 }
 
 void Tools(const recomp::Bindings &b) {
-    static constexpr const char *const name[5] = {"rewind", "point_back", "point_set", "fast_forward", "point_replay"};
-    for (int t = 0; t < 5; t++) {
+    static constexpr const char *const name[SLUG_BINDS] = {SLUG_BIND_NAMES};
+    for (int t = 0; t < SLUG_BINDS; t++) {
         const int a = recomp::ActionNamed(Table().table, name[t]);
         for (int p = 0; p < kPlayers; p++) {
             tools[t][0][p] = recomp::KeyText(b.key[p][a]);

@@ -44,6 +44,7 @@ options           volume, sound filter, pause when away, pads and keyboards for 
  src/core/exception_handler_posix.cpp               | 121 +++++++-
  src/core/fiber_posix.cpp                           |  71 ++++-
  src/core/filesystem_posix.cpp                      |  73 +++--
+ src/core/logging.cpp                               |  21 +-
  src/core/mapped_memory_posix.cpp                   |   9 +
  src/core/memory_posix.cpp                          | 140 +++++++--
  src/core/seh_posix.cpp                             |  14 +-
@@ -80,7 +81,7 @@ options           volume, sound filter, pause when away, pads and keyboards for 
  src/ui/d3d12/d3d12_immediate_drawer.cpp            |   3 +-
  src/ui/d3d12/d3d12_presenter.cpp                   | 102 ++++++-
  src/ui/d3d12/d3d12_provider.cpp                    |   3 +-
- src/ui/imgui_drawer.cpp                            |   4 +-
+ src/ui/imgui_drawer.cpp                            |   8 +-
  src/ui/presenter.cpp                               |  18 ++
  src/ui/renderdoc_api.cpp                           |   6 +
  src/ui/rex_app.cpp                                 |  53 +++-
@@ -96,7 +97,7 @@ options           volume, sound filter, pause when away, pads and keyboards for 
  thirdparty/CMakeLists.txt                          |  23 +-
  thirdparty/crypto/sha256.cpp                       |   3 +-
  thirdparty/renderdoc/renderdoc_app.h               |   3 +-
- 100 files changed, 2994 insertions(+), 478 deletions(-)
+ 102 files changed, 3054 insertions(+), 485 deletions(-)
 diff --git a/CMakeLists.txt b/CMakeLists.txt
 index 83902e7..013bf64 100644
 --- a/CMakeLists.txt
@@ -1741,6 +1742,52 @@ index 00648e4..b31bc1e 100644
    return result;
  }
  
+diff --git a/src/core/logging.cpp b/src/core/logging.cpp
+index a91a38c..2520825 100644
+--- a/src/core/logging.cpp
++++ b/src/core/logging.cpp
+@@ -12,6 +12,7 @@
+ #include <algorithm>
+ #include <cctype>
+ #include <charconv>
++#include <cstdio>
+ #include <filesystem>
+ #include <mutex>
+ #include <unordered_map>
+@@ -71,7 +72,8 @@ LogConfig g_config;
+ 
+ std::filesystem::path NextSequentialLogPath(const std::filesystem::path& logs_dir,
+                                             std::string_view app_name) {
+-  std::filesystem::create_directories(logs_dir);
++  std::error_code made;  // (no place for it: InitLogging goes on without the file)
++  std::filesystem::create_directories(logs_dir, made);
+ 
+   int max_seq = 0;
+   std::string prefix = std::string(app_name) + "_";
+@@ -225,12 +227,17 @@ void InitLogging(const LogConfig& config) {
+     resolved_path = NextSequentialLogPath(log_dir, config.app_name).string();
+   }
+   if (!resolved_path.empty()) {
+-    auto sink = std::make_shared<spdlog::sinks::rotating_file_sink_mt>(
+-        resolved_path, static_cast<size_t>(REXCVAR_GET(log_max_file_size_mb)) * 1024 * 1024,
+-        static_cast<size_t>(REXCVAR_GET(log_max_files)), false);
+-    sink->set_level(spdlog::level::trace);
+-    sink->set_pattern(config.file_pattern);
+-    g_file_sink = sink;
++    try {
++      auto sink = std::make_shared<spdlog::sinks::rotating_file_sink_mt>(
++          resolved_path, static_cast<size_t>(REXCVAR_GET(log_max_file_size_mb)) * 1024 * 1024,
++          static_cast<size_t>(REXCVAR_GET(log_max_files)), false);
++      sink->set_level(spdlog::level::trace);
++      sink->set_pattern(config.file_pattern);
++      g_file_sink = sink;
++    } catch (const std::exception& e) {
++      // A log that cannot be written is no reason not to play
++      std::fprintf(stderr, "no log file: %s\n", e.what());
++    }
+   }
+ 
+   g_extra_sinks = config.extra_sinks;
 diff --git a/src/core/mapped_memory_posix.cpp b/src/core/mapped_memory_posix.cpp
 index 92c06c8..fdce1a5 100644
 --- a/src/core/mapped_memory_posix.cpp
@@ -4725,7 +4772,7 @@ index bf8252b..161c0b7 100644
          if (REXCVAR_GET(d3d12_adapter) >= 0) {
            if (adapter_index == REXCVAR_GET(d3d12_adapter)) {
 diff --git a/src/ui/imgui_drawer.cpp b/src/ui/imgui_drawer.cpp
-index d9364b5..4cb80f7 100644
+index d9364b5..45c5c66 100644
 --- a/src/ui/imgui_drawer.cpp
 +++ b/src/ui/imgui_drawer.cpp
 @@ -3,12 +3,14 @@
@@ -4743,7 +4790,18 @@ index d9364b5..4cb80f7 100644
  #include <cfloat>
  #include <cstring>
  #include <filesystem>
-@@ -408,7 +410,7 @@ void ImGuiDrawer::Draw(UIDrawContext& ui_draw_context) {
+@@ -72,6 +74,10 @@ void ImGuiDrawer::AddDialog(ImGuiDialog* dialog) {
+       presenter_->AddUIDrawerFromUIThread(this, z_order_);
+     }
+   }
++  // The others may all be passive, and the game may stand still: then nothing else asks for a picture with this one.
++  if (!dialogs_.empty() && presenter_) {
++    presenter_->RequestUIPaintFromUIThread();
++  }
+   dialogs_.push_back(dialog);
+ }
+ 
+@@ -408,7 +414,7 @@ void ImGuiDrawer::Draw(UIDrawContext& ui_draw_context) {
    // it now if needed.
    DetachIfLastDialogRemoved();
  
