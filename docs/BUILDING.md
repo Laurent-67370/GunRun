@@ -72,6 +72,18 @@ A few pieces of code in 2, 2 Turbo, 4 and 5 are not translated. The programs run
 get and where to put it. Both also need the game's translated code, made from your own copy. For XX, a part of our
 changes is missing here for now.
 
+## Android: Metal Slug 1, 2 and X
+
+You need the Android SDK with its NDK (26), a JDK, Python's Pillow, and SDL 2 built for `arm64-v8a`. In `slug-private/sdk/android`:
+`SDL2/include/SDL2`, `SDL2/lib/libSDL2.so`, `SDL2/java` (the Java files of the same SDL release) and `SDL3/include`. Then, with
+`SLUG_TARGET=android` and `SLUG_LLVM` the NDK's `toolchains/llvm/prebuilt/<host>/bin`, the steps above for 1, 2 and X give `libmslug.so`,
+`libmslug2.so` and `libmslugx.so`, and
+
+    SLUG_ANDROID_HOME=<Android SDK> python tools/android_apk.py
+
+makes `GunRun.apk` with those that are there. The libraries hold translated code, so the app is for you alone, like the translated code itself.
+With `SLUG_INTERPRETED=1`, `games12/build.py 1` needs no ROM and no translated code (no Extended picture then).
+
 ## The same bytes again
 
 The same sources and tools give the same programs, byte for byte. `build_all.py` says so if there is an `expected.txt`.

@@ -1,12 +1,13 @@
-"""android_apk.py: GunRun-mslug.apk, the Android app of Metal Slug 1 (android/), from the library games12/build.py makes with SLUG_TARGET=android
-(slug-private/android-arm64/out/libmslug.so) and SDL 2's own (slug-private/sdk/android/SDL2: lib/libSDL2.so, and java/: SDL's Java files,
+"""android_apk.py: GunRun.apk, the Android app of Metal Slug 1, 2 and X (android/), from the libraries games12/build.py makes with SLUG_TARGET=android
+(slug-private/android-arm64/out/libmslug.so, libmslug2.so, libmslugx.so: those that are there) and SDL 2's own (slug-private/sdk/android/SDL2: lib/libSDL2.so, and java/: SDL's Java files,
 android-project/app/src/main/java of the same SDL release).
 
     SLUG_ANDROID_HOME=<Android SDK> python tools/android_apk.py [--out FILE]
 
 It needs a JDK (javac, keytool) and the SDK's build-tools (aapt2, d8, zipalign, apksigner) and a platforms/android-NN folder. Signed with a key
-of its own (slug-private/android-debug.keystore, made the first time). Nothing of the games is in the APK: the app asks for the player's
-own sets as it starts (android/src/local/gunrun/LauncherActivity.java)."""
+of its own (slug-private/android-debug.keystore, made the first time). The app asks for the player's own sets
+as it starts (android/src/local/gunrun/LauncherActivity.java). A library with the translated code is made from the player's ROMs: an APK with it
+is for that player alone. Without it is only 1 (SLUG_INTERPRETED=1, games12/build.py)."""
 import argparse,os,shutil,subprocess,sys,zipfile
 from pathlib import Path
 H=Path(__file__).resolve().parent;S=H.parent
@@ -19,8 +20,8 @@ def main():
     a=argparse.ArgumentParser(description=__doc__,formatter_class=argparse.RawDescriptionHelpFormatter);a.add_argument('--out');a=a.parse_args()
     home=Path(os.environ.get('SLUG_ANDROID_HOME') or os.environ.get('ANDROID_HOME') or os.environ.get('ANDROID_SDK_ROOT') or sys.exit('SLUG_ANDROID_HOME: the Android SDK'))
     tools=newest(home/'build-tools');jar=newest(home/'platforms')/'android.jar'
-    game=B.OUT/'libmslug.so';sdl=SDKDIR/'SDL2/lib/libSDL2.so';java=SDKDIR/'SDL2/java'
-    for f in(game,sdl,java,jar):
+    games=[f for f in(B.OUT/f'lib{g}.so' for g in('mslug','mslug2','mslugx')) if f.exists()] or sys.exit(f'no game in {B.OUT}: games12/build.py makes them');sdl=SDKDIR/'SDL2/lib/libSDL2.so';java=SDKDIR/'SDL2/java'
+    for f in(sdl,java,jar):
         if not f.exists():sys.exit(f'missing: {f}')
     if WORK.exists():shutil.rmtree(WORK)
     (WORK/'classes').mkdir(parents=True);(WORK/'res/mipmap').mkdir(parents=True)
@@ -36,11 +37,12 @@ def main():
     unsigned=WORK/'unsigned.apk';shutil.copy(base,unsigned)
     with zipfile.ZipFile(unsigned,'a') as z:
         z.write(WORK/'classes.dex','classes.dex')
-        for so in(sdl,game):z.write(so,f'lib/arm64-v8a/{so.name}',compress_type=zipfile.ZIP_STORED) # (stored and aligned: loaded from the APK as it is)
+        z.writestr('assets/games.txt',''.join(f.stem[3:]+'\n' for f in games))
+        for so in(sdl,*games):z.write(so,f'lib/arm64-v8a/{so.name}',compress_type=zipfile.ZIP_STORED) # (stored and aligned: loaded from the APK as it is)
     aligned=WORK/'aligned.apk';run(tools/'zipalign','-f','-P','16','4',unsigned,aligned)
     key=B.P/'android-debug.keystore'
     if not key.exists():run('keytool','-genkeypair','-keystore',key,'-storepass','android','-keypass','android','-alias','gunrun','-keyalg','RSA','-keysize','2048','-validity','10000','-dname','CN=GunRun local build')
-    out=Path(a.out) if a.out else B.OUT/'GunRun-mslug.apk'
+    out=Path(a.out) if a.out else B.OUT/'GunRun.apk'
     run(tools/'apksigner','sign','--ks',key,'--ks-pass','pass:android','--key-pass','pass:android','--out',out,aligned)
-    print(f'{out}: {out.stat().st_size} bytes',flush=True)
+    print(f'{out}: {out.stat().st_size} bytes, '+' '.join(f.stem[3:] for f in games),flush=True)
 if __name__=='__main__':main()
