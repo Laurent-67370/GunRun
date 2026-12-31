@@ -17,7 +17,10 @@ import sys
 import zipfile
 from pathlib import Path
 
-from PIL import Image
+try:
+    from PIL import Image
+except ImportError:
+    Image = None  # Then the icon is made by ffmpeg
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
@@ -29,7 +32,7 @@ SDL = slugbuild.SDL2
 SDL3 = slugbuild.SDL3  # Only for 3, 4 and 5
 WORK = slugbuild.MADE / 'apk'
 KEY = slugbuild.P / 'android-debug.keystore'
-GAMES = ('mslug', 'mslug2', 'mslugx', 'mslug3', 'mslug4', 'mslug5', 'mslug6')
+GAMES = ('mslug', 'mslug2', 'mslug2t', 'mslugx', 'mslug3', 'mslug4', 'mslug5', 'mslug6')
 MORE = {'mslug6': ('libms6core.so', 'libms6_game.so')}  # What a game's library loads (ms6/android/build.sh)
 OLDEST, TARGET = '29', '35'  # (Android 10: tools/android.py)
 
@@ -55,6 +58,16 @@ def android_sdk():
 
 def make_icon(file):
     """GunRun's logo: as it is, and on a dark square"""
+    if not Image:
+        source = HERE.parent / 'docs/logo.png'
+        folder = file.parents[1] / 'drawable-nodpi'
+        folder.mkdir(parents=True)
+        file.parent.mkdir(parents=True)
+        run('ffmpeg', '-v', 'error', '-i', source, '-vf', 'scale=480:480:force_original_aspect_ratio=decrease',
+            '-frames:v', '1', folder / 'logo.png')
+        run('ffmpeg', '-v', 'error', '-f', 'lavfi', '-i', 'color=0x141210:s=192x192', '-i', source, '-filter_complex',
+            '[1]scale=176:176:force_original_aspect_ratio=decrease[l];[0][l]overlay=(W-w)/2:(H-h)/2', '-frames:v', '1', file)
+        return
     logo = Image.open(HERE.parent / 'docs/logo.png').convert('RGBA')
     large = logo.copy()
     large.thumbnail((480, 480))
@@ -85,8 +98,10 @@ def make_apk(tools, android_jar, games):
     classes = WORK / 'classes'
     run('javac', '-nowarn', '-source', '11', '-target', '11', '-Xlint:-options', '-encoding', 'UTF-8', '-cp',
         android_jar, '-d', classes, *sources)
-    run(tools / 'd8', '--release', '--min-api', OLDEST, '--lib', android_jar, '--output', WORK,
-        *sorted(classes.rglob('*.class')))
+    # (the two Java tools without their scripts, which have other names on Windows; the classes as one file: they are many)
+    packed = Path(shutil.make_archive(str(WORK / 'classes'), 'zip', classes))
+    run('java', '-cp', tools / 'lib/d8.jar', 'com.android.tools.r8.D8', '--release', '--min-api', OLDEST, '--lib',
+        android_jar, '--output', WORK, packed)
 
     with zipfile.ZipFile(apk, 'a') as file:
         file.write(WORK / 'classes.dex', 'classes.dex')
@@ -105,7 +120,7 @@ def sign(tools, apk, out):
     if not KEY.exists():
         run('keytool', '-genkeypair', '-keystore', KEY, '-storepass', 'android', '-keypass', 'android', '-alias',
             'gunrun', '-keyalg', 'RSA', '-keysize', '2048', '-validity', '10000', '-dname', 'CN=GunRun local build')
-    run(tools / 'apksigner', 'sign', '--ks', KEY, '--ks-pass', 'pass:android', '--key-pass', 'pass:android', '--out',
+    run('java', '-jar', tools / 'lib/apksigner.jar', 'sign', '--ks', KEY, '--ks-pass', 'pass:android', '--key-pass', 'pass:android', '--out',
         out, apk)
 
 

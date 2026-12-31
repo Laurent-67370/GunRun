@@ -5,6 +5,8 @@
 package local.gunrun;
 
 import android.os.Bundle;
+import android.system.ErrnoException;
+import android.system.Os;
 import android.util.Log;
 import android.view.KeyEvent;
 
@@ -30,7 +32,8 @@ public class GameActivity extends SDLActivity {
         try {
             Setup.takeOldSettings(home, game.id.equals("mslug"));
             setup = GameScreen.prepare(this, home, game.id);
-        } catch (IOException e) {
+            share();
+        } catch (IOException | ErrnoException e) {
             Log.e("GunRun", "prepare", e);
         }
         super.onCreate(saved);
@@ -41,6 +44,19 @@ public class GameActivity extends SDLActivity {
                 SDLActivity.onNativeKeyUp(code);
         });
         GameScreen.hideBars(this);
+    }
+
+    // 2 Turbo reads one folder: Metal Slug 2's files are linked into it
+    private void share() throws IOException, ErrnoException {
+        File games = LauncherActivity.gamesFolder(this), folder = Games.roms(games, game);
+        folder.mkdirs();
+        for (int i = 0; i < game.files.length; i += 2) {
+            File from = Games.path(games, game, i), to = new File(folder, game.files[i]);
+            if (from.equals(to) || to.exists())
+                continue;
+            to.delete(); // A link to a file that is gone
+            Os.symlink(from.getPath(), to.getPath());
+        }
     }
 
     @Override

@@ -181,7 +181,7 @@ final class Setup {
         File scores = newEngine() ? new File(home, "saves") : home;
         all.put("SLUG_ATTACK_TABLE", new File(scores, "score_attack.txt").getPath());
         all.put("SLUG_ATTACK_KIND",
-            "area=full shape=16:9 machine=arcade" + (game.equals("mslug2") ? " version=original" : ""));
+            "area=full shape=16:9 machine=arcade" + (game.equals("mslug2") ? " version=original" : game.equals("mslug2t") ? " version=turbo" : ""));
         boolean usual = level == 0 && lives == 0 && time == 0;
         all.put("SLUG_ATTACK_BOARD", usual ? "" : attack ? "run" : "other");
         all.put("SLUG_RUN_LEVEL", String.valueOf(LEVELS[level]));
