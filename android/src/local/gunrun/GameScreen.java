@@ -3,18 +3,29 @@
 package local.gunrun;
 
 import android.app.Activity;
+import android.graphics.Bitmap;
+import android.graphics.Rect;
+import android.os.Handler;
+import android.os.HandlerThread;
+import android.os.Process;
 import android.system.ErrnoException;
 import android.system.Os;
 import android.util.Log;
+import android.view.PixelCopy;
+import android.view.SurfaceView;
 import android.view.ViewGroup;
 import android.view.WindowInsets;
 import android.view.WindowInsetsController;
 
+import java.io.File;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 
 final class GameScreen {
+    private static final int PICTURE_EVERY = 15000; // ms
+    private static final int PICTURE_WIDTH = 640;
+
     static Games.Game chosen(Activity activity) {
         try {
             byte[] id = Files.readAllBytes(LauncherActivity.chosenFile(activity).toPath());
@@ -41,6 +52,44 @@ final class GameScreen {
         int all = ViewGroup.LayoutParams.MATCH_PARENT;
         boolean six = chosen(activity).id.equals("mslug6");
         layout.addView(new TouchPad(activity, keys, six), new ViewGroup.LayoutParams(all, all));
+        for (int i = 0; i < layout.getChildCount(); i++)
+            if (layout.getChildAt(i) instanceof SurfaceView)
+                takePictures(activity, (SurfaceView) layout.getChildAt(i));
+    }
+
+    static File picture(File games, Games.Game game) {
+        return new File(Games.home(games, game), "picture.jpg");
+    }
+
+    // For the first screen: what the game shows, without the touch controls, every now and then. The last one stays
+    private static void takePictures(Activity activity, SurfaceView screen) {
+        File file = picture(LauncherActivity.gamesFolder(activity), chosen(activity));
+        HandlerThread thread = new HandlerThread("pictures", Process.THREAD_PRIORITY_BACKGROUND);
+        thread.start();
+        Handler writes = new Handler(thread.getLooper());
+        screen.postDelayed(new Runnable() {
+            @Override
+            public void run() {
+                if (activity.isDestroyed())
+                    return;
+                if (screen.hasWindowFocus() && screen.getHolder().getSurface().isValid())
+                    takePicture(screen, file, writes);
+                screen.postDelayed(this, PICTURE_EVERY);
+            }
+        }, PICTURE_EVERY);
+    }
+
+    private static void takePicture(SurfaceView screen, File file, Handler writes) {
+        Rect from = Pictures.middle(screen.getHolder().getSurfaceFrame());
+        Bitmap picture = Bitmap.createBitmap(PICTURE_WIDTH, PICTURE_WIDTH * 9 / 16, Bitmap.Config.ARGB_8888);
+        try {
+            PixelCopy.request(screen, from, picture, result -> {
+                if (result == PixelCopy.SUCCESS && Pictures.worthKeeping(picture))
+                    Pictures.write(picture, file);
+            }, writes);
+        } catch (IllegalArgumentException e) { // The surface went away meanwhile
+            Log.w("GunRun", "picture", e);
+        }
     }
 
     static void hideBars(Activity activity) {

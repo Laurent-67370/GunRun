@@ -1,13 +1,12 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="add_sets">Ajouter mes fichiers .zip</string>
-    <string name="play">Jouer à %1$s</string>
-    <string name="game_to_add">%1$s (%2$s.zip à ajouter)</string>
+    <string name="play">Jouer</string>
     <string name="bios_missing">neogeo.zip, nécessaire à tous les jeux, manque : %1$s</string>
-    <string name="damaged">%1$s : %2$s est abîmé. Le jeu démarre, mais des images ou des sons peuvent être faux. Ajoute une copie saine de %3$s.zip pour corriger.</string>
-    <string name="missing">%1$s, fichiers manquants ou d’une autre version : %2$s</string>
+    <string name="damaged">%1$s est abîmé. Le jeu démarre, mais des images ou des sons peuvent être faux. Ajoute une copie saine de %2$s.zip pour corriger.</string>
+    <string name="missing">Fichiers manquants ou d’une autre version : %1$s</string>
     <string name="controls">Commandes : stick à gauche ; TIR (reste appuyé pour tirer sans arrêt), SAUT et GRENADE à droite ; START pour commencer. Dans les menus, TIR (A) choisit et SAUT (B) revient. La roue ⚙ en haut à gauche du jeu règle les boutons.</string>
-    <string name="add_help">Ajoute tes propres fichiers (les jeux MAME ou FinalBurn Neo). Tu peux en choisir plusieurs à la fois. Ils sont copiés dans l’application, une seule fois.</string>
+    <string name="add_help">Ce jeu a besoin de ton propre fichier %1$s.zip (jeu MAME ou FinalBurn Neo). Tu peux en choisir plusieurs à la fois. Ils sont copiés dans l’application, une seule fois.</string>
     <string name="no_start">Le jeu n’a pas pu démarrer : %1$s</string>
     <string name="copying">Copie en cours…</string>
     <string name="copied">Fichiers reconnus et copiés : %1$d.</string>
@@ -73,4 +72,17 @@
         <item>Chrono arrêté</item>
         <item>Véhicules toujours réparés</item>
     </string-array>
+    <string name="add">Ajouter mes jeux</string>
+    <string name="add_line">Depuis mes fichiers .zip</string>
+    <string name="help">Aide</string>
+    <string name="later">Plus tard</string>
+    <string name="to_add">%1$s.zip à ajouter</string>
+    <string name="damaged_short">Un fichier est abîmé</string>
+    <string name="never_played">Prêt à jouer</string>
+    <string name="played">Joué %1$s</string>
+    <string name="last_played">▶ DERNIER JOUÉ</string>
+    <string name="begin_here">COMMENCE ICI</string>
+    <string name="choose">Choisis un jeu</string>
+    <string name="welcome">Bienvenue ! Ajoute d’abord tes fichiers .zip</string>
+    <string name="starts">%1$s démarre…</string>
 </resources>

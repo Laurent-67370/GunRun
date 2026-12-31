@@ -1,13 +1,12 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="add_sets">Add my .zip files</string>
-    <string name="play">Play %1$s</string>
-    <string name="game_to_add">%1$s (add %2$s.zip)</string>
+    <string name="play">Play</string>
     <string name="bios_missing">neogeo.zip, which every game needs, is missing: %1$s</string>
-    <string name="damaged">%1$s: %2$s is damaged. The game starts, but some pictures or sounds can be wrong. Add an undamaged copy of %3$s.zip to put it right.</string>
-    <string name="missing">%1$s, files missing or from another version: %2$s</string>
+    <string name="damaged">%1$s is damaged. The game starts, but pictures or sounds can be wrong. Add a good copy of %2$s.zip to put it right.</string>
+    <string name="missing">Files missing, or of another version: %1$s</string>
     <string name="controls">Controls: the stick on the left; FIRE (hold it to keep shooting), JUMP and GRENADE on the right; START to begin. In the menus, FIRE (A) chooses and JUMP (B) goes back. The wheel ⚙ at the top left of the game sets the buttons.</string>
-    <string name="add_help">Add your own files (the MAME or FinalBurn Neo sets). You can choose several at once. They are copied into the app, once.</string>
+    <string name="add_help">This game needs your own %1$s.zip (a MAME or FinalBurn Neo set). You can choose several files at once. They are copied into the app, only once.</string>
     <string name="no_start">The game could not start: %1$s</string>
     <string name="copying">Copying…</string>
     <string name="copied">Files known and copied: %1$d.</string>
@@ -73,4 +72,17 @@
         <item>The clock stands still</item>
         <item>Vehicles keep their armor</item>
     </string-array>
+    <string name="add">Add my games</string>
+    <string name="add_line">From my .zip files</string>
+    <string name="help">Help</string>
+    <string name="later">Later</string>
+    <string name="to_add">%1$s.zip to add</string>
+    <string name="damaged_short">A file is damaged</string>
+    <string name="never_played">Ready to play</string>
+    <string name="played">Played %1$s</string>
+    <string name="last_played">▶ LAST PLAYED</string>
+    <string name="begin_here">BEGIN HERE</string>
+    <string name="choose">Choose a game</string>
+    <string name="welcome">Welcome! Add your .zip files first</string>
+    <string name="starts">%1$s starts…</string>
 </resources>
