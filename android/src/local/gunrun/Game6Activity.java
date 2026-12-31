@@ -1,11 +1,14 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // GunRun for Android: Metal Slug 6, on the core of ms6 with the small player of ms6/android. It uses SDL 3, as
-// Game3Activity does. The core reads mslug6.zip: it is made here, once, from the player's files.
+// Game3Activity does. The core reads mslug6.zip: it is made here, once, from the player's files. The pause button and
+// Android's Back open a menu with the saves. While it is there the game has no focus and stands still.
 package local.gunrun;
 
+import android.app.AlertDialog;
 import android.os.Bundle;
 import android.os.Process;
 import android.util.Log;
+import android.view.KeyEvent;
 import android.widget.Toast;
 
 import java.io.BufferedOutputStream;
@@ -13,21 +16,35 @@ import java.io.File;
 import java.io.FileOutputStream;
 import java.io.IOException;
 import java.nio.file.Files;
+import java.text.DateFormat;
+import java.util.Date;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipOutputStream;
 
 import org.libsdl3.app.SDLActivity;
 
 public class Game6Activity extends SDLActivity {
+    // What ask() takes (ms6android.cpp): a slot to save to, LOAD + a slot (0: the game as it was left), or QUIT
+    private static final int SLOTS = 3, LOAD = 10, QUIT = 99;
     private File home;
+    private AlertDialog menu;
+
+    private static native void ask(int what);
 
     @Override
     protected void onCreate(Bundle saved) {
         home = Games.home(LauncherActivity.gamesFolder(this), GameScreen.chosen(this));
         GameScreen.variable("RECOMP_LOG", Game3Activity.log(home).getPath());
+        GameScreen.variable("MS6_SAVED", getString(R.string.saved));
+        GameScreen.variable("MS6_LOADED", getString(R.string.loaded));
+        GameScreen.variable("MS6_NOT_SAVED", getString(R.string.not_saved));
+        GameScreen.variable("MS6_NOT_LOADED", getString(R.string.not_loaded));
         super.onCreate(saved);
         GameScreen.addControls(this, mLayout, (code, down) -> {
-            if (down)
+            if (code == KeyEvent.KEYCODE_F1) {
+                if (down)
+                    showMenu();
+            } else if (down)
                 SDLActivity.onNativeKeyDown(code);
             else
                 SDLActivity.onNativeKeyUp(code);
@@ -35,6 +52,63 @@ public class Game6Activity extends SDLActivity {
         GameScreen.hideBars(this);
         if (!new File(save(), "ms6_boot.state").exists())
             Toast.makeText(this, R.string.first_start, Toast.LENGTH_LONG).show();
+        else if (slot(0).exists())
+            show(new AlertDialog.Builder(this)
+                     .setTitle(R.string.go_on)
+                     .setMessage(when(slot(0)))
+                     .setPositiveButton(R.string.go_on_yes, (dialog, which) -> ask(LOAD))
+                     .setNegativeButton(R.string.go_on_no, null));
+    }
+
+    private File slot(int number) {
+        return new File(save(), "slot" + number + ".state");
+    }
+
+    private static String when(File file) {
+        return DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.SHORT).format(new Date(file.lastModified()));
+    }
+
+    private void show(AlertDialog.Builder builder) {
+        if (menu != null && menu.isShowing() || isFinishing())
+            return;
+        menu = builder.show();
+    }
+
+    private void showMenu() {
+        String[] rows = {getString(R.string.resume), getString(R.string.save), getString(R.string.load),
+            getString(R.string.quit)};
+        show(new AlertDialog.Builder(this).setTitle(R.string.pause).setItems(rows, (dialog, which) -> {
+            menu = null;
+            if (which == 1 || which == 2)
+                showSlots(which == 2);
+            else if (which == 3)
+                ask(QUIT);
+        }));
+    }
+
+    private void showSlots(boolean load) {
+        String[] rows = new String[SLOTS];
+        for (int i = 0; i < SLOTS; i++) {
+            File file = slot(i + 1);
+            rows[i] = (i + 1) + "  ·  " + (file.exists() ? when(file) : getString(R.string.empty));
+        }
+        show(new AlertDialog.Builder(this)
+                 .setTitle(load ? R.string.load : R.string.save)
+                 .setItems(rows, (dialog, which) -> {
+                     if (!load)
+                         ask(which + 1);
+                     else if (slot(which + 1).exists())
+                         ask(LOAD + which + 1);
+                 }));
+    }
+
+    @Override
+    public boolean dispatchKeyEvent(KeyEvent event) {
+        if (event.getKeyCode() != KeyEvent.KEYCODE_BACK)
+            return super.dispatchKeyEvent(event);
+        if (event.getAction() == KeyEvent.ACTION_UP && !event.isCanceled())
+            showMenu();
+        return true;
     }
 
     private File save() {

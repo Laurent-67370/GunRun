@@ -1,18 +1,19 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // GunRun for Android: a small player for Metal Slug 6. It loads the same core and game library as player/ms6play.cpp
-// and shows the picture with OpenGL ES 3. It has none of that player's menu, saves or extras yet: only the picture in
-// 16:9, the sound, the keys of the touch controls, a gamepad and pause.
+// and shows the picture with OpenGL ES 3. It has none of that player's menu or extras yet: only the picture in 16:9,
+// the sound, the keys of the touch controls, a gamepad, pause and saves (the app's own menu asks for them: Game6Activity).
 //
 //     --roms FOLDER   holds mslug6.zip (with awbios.zip beside it)
 //     --save FOLDER   the board's memory, and the start that is kept after the first one
 //
-// Checks on a PC: --frames N, --keys "FROM-TO name,...", --shot FRAME:FILE.ppm
+// Checks on a PC: --frames N, --keys "FROM-TO name,...", --shot FRAME:FILE.ppm, --ask FRAME:WHAT
 #include <SDL3/SDL.h>
 #include <SDL3/SDL_main.h>
 #include <SDL3/SDL_opengles2.h>
 #include <GLES3/gl3.h>
 
 #include <algorithm>
+#include <atomic>
 #include <cstdarg>
 #include <cstdio>
 #include <cstdlib>
@@ -22,6 +23,7 @@
 #include <string>
 #include <sys/stat.h>
 #include <vector>
+#include <zlib.h>
 
 #include "libretro.h"
 
@@ -44,6 +46,13 @@ bool away = false;
 unsigned buttons = 0;
 std::vector<int16_t> sound;
 SDL_Gamepad *gamepad = nullptr;
+
+// What the app's menu asks for: 1 to 3 save there, 10 loads the game as it was left, 11 to 13 a save, 99 ends the game
+std::atomic<int> asked{0};
+constexpr int kLoad = 10;
+constexpr int kQuit = 99;
+bool started = false;  // The game's own program runs: it can be saved and loaded
+bool played = false;   // A game was in progress since the start
 
 struct Key {
 	const char *name;
@@ -354,12 +363,133 @@ void set_language(unsigned char *memory) {
 	memory[0x38693F] = 0;
 }
 
+struct StateHead {
+	char id[4];
+	uint32_t version;
+	uint32_t size;
+};
+constexpr StateHead kStateHead = {{'M', 'S', '6', 'Z'}, 1, 0};
+
+decltype(retro_serialize_size) *state_size = nullptr;
+decltype(retro_serialize) *write_state = nullptr;
+decltype(retro_unserialize) *read_state = nullptr;
+decltype(retro_get_memory_data) *game_memory = nullptr;
+
+std::string slot_file(int slot) {
+	return save_folder + "/slot" + std::to_string(slot) + ".state";
+}
+
+// Player 1 is in a mission (the addresses are those of player/ms6play.cpp)
+bool in_game() {
+	const auto *memory = static_cast<const unsigned char *>(game_memory(RETRO_MEMORY_SYSTEM_RAM));
+	return started && memory[0x333f90] == 3 && memory[0x3d3b10] == 1;
+}
+
+bool save_game(int slot) {
+	if (!in_game())
+		return false;
+	std::vector<unsigned char> state(state_size());
+	if (!write_state(state.data(), state.size()))
+		return false;
+	uLongf packed_size = compressBound(state.size());
+	std::vector<unsigned char> packed(packed_size);
+	if (compress2(packed.data(), &packed_size, state.data(), state.size(), 1) != Z_OK)
+		return false;
+	StateHead head = kStateHead;
+	head.size = static_cast<uint32_t>(state.size());
+	const std::string file = slot_file(slot);
+	const std::string part = file + ".part";
+	FILE *out = fopen(part.c_str(), "wb");
+	if (!out)
+		return false;
+	bool written = fwrite(&head, sizeof head, 1, out) == 1;
+	written = fwrite(packed.data(), 1, packed_size, out) == packed_size && written;
+	written = fclose(out) == 0 && written;
+	return written && rename(part.c_str(), file.c_str()) == 0;
+}
+
+bool load_game(int slot) {
+	FILE *in = fopen(slot_file(slot).c_str(), "rb");
+	if (!in)
+		return false;
+	StateHead head = {};
+	std::vector<unsigned char> packed;
+	bool good = fread(&head, sizeof head, 1, in) == 1;
+	good = good && !memcmp(head.id, kStateHead.id, sizeof head.id) && head.version == kStateHead.version;
+	good = good && head.size <= 256u << 20;
+	if (good) {
+		fseek(in, 0, SEEK_END);
+		packed.resize(ftell(in) - sizeof head);
+		fseek(in, sizeof head, SEEK_SET);
+		good = fread(packed.data(), 1, packed.size(), in) == packed.size();
+	}
+	fclose(in);
+	if (!good)
+		return false;
+	std::vector<unsigned char> state(head.size);
+	uLongf size = head.size;
+	if (uncompress(state.data(), &size, packed.data(), packed.size()) != Z_OK || size != head.size)
+		return false;
+	return read_state(state.data(), state.size());
+}
+
+void tell(const char *variable) {
+	const char *text = getenv(variable);
+	fprintf(stderr, "%s\n", variable);
+#ifdef __ANDROID__
+	constexpr int kShort = 0;
+	if (text)
+		SDL_ShowAndroidToast(text, kShort, -1, 0, 0);
+#else
+	(void)text;
+#endif
+}
+
+// The game as it is left, to go on with at the next start
+void keep_left_game() {
+	if (in_game())
+		save_game(0);
+	else if (played && started)
+		remove(slot_file(0).c_str());  // It is over
+}
+
+// Called while events are read, between two pictures, before Android stops the app: it may never come back
+bool SDLCALL watch_background(void *, SDL_Event *event) {
+	if (event->type == SDL_EVENT_WILL_ENTER_BACKGROUND)
+		keep_left_game();
+	return true;
+}
+
+// Whether another game was loaded
+bool do_asked() {
+	const int what = asked.exchange(0);
+	if (what == kQuit)
+		leave = true;
+	else if (what >= kLoad) {
+		const bool loaded = load_game(what - kLoad);
+		tell(loaded ? "MS6_LOADED" : "MS6_NOT_LOADED");
+		return loaded;
+	} else if (what > 0) {
+		tell(save_game(what) ? "MS6_SAVED" : "MS6_NOT_SAVED");
+	}
+	return false;
+}
+
 }  // namespace
+
+#ifdef __ANDROID__
+#include <jni.h>
+
+extern "C" JNIEXPORT void JNICALL Java_local_gunrun_Game6Activity_ask(JNIEnv *, jclass, jint what) {
+	asked = what;
+}
+#endif
 
 int main(int count, char **values) {
 	std::string roms;
 	std::string script_text;
 	std::map<unsigned, std::string> shots;
+	std::map<unsigned, int> asks;
 	unsigned frames = 0;
 	for (int i = 1; i + 1 < count; i += 2) {
 		const std::string name = values[i];
@@ -374,6 +504,8 @@ int main(int count, char **values) {
 			script_text = value;
 		else if (name == "--shot")
 			shots[atoi(value.c_str())] = value.substr(value.find(':') + 1);
+		else if (name == "--ask")
+			asks[atoi(value.c_str())] = atoi(value.substr(value.find(':') + 1).c_str());
 	}
 	if (roms.empty() || save_folder.empty())
 		fail("--roms FOLDER --save FOLDER");
@@ -427,7 +559,11 @@ int main(int count, char **values) {
 	if (render.context_reset)
 		render.context_reset();
 	auto *run = core.find<decltype(retro_run)>("retro_run");
-	auto *memory = core.find<decltype(retro_get_memory_data)>("retro_get_memory_data");
+	state_size = core.find<decltype(retro_serialize_size)>("retro_serialize_size");
+	write_state = core.find<decltype(retro_serialize)>("retro_serialize");
+	read_state = core.find<decltype(retro_unserialize)>("retro_unserialize");
+	game_memory = core.find<decltype(retro_get_memory_data)>("retro_get_memory_data");
+	SDL_AddEventWatch(watch_background, nullptr);
 
 	const int rate = static_cast<int>(video_info.timing.sample_rate + 0.5);
 	const SDL_AudioSpec format = {SDL_AUDIO_S16, 2, rate};
@@ -445,8 +581,8 @@ int main(int count, char **values) {
 	// The core gives each picture with the sound that belongs to it: that sound is the game's clock
 	const std::vector<Held> script = read_script(script_text);
 	const std::string kept_start = save_folder + "/ms6_boot.state";
-	bool started = false;
 	unsigned started_at = 0;
+	bool own_settings = true;  // Not in a loaded game, which holds its own
 	Uint64 due = SDL_GetTicksNS();
 	Uint64 work = 0;
 	unsigned slow = 0;
@@ -472,8 +608,15 @@ int main(int count, char **values) {
 			struct stat found;
 			started = stat(kept_start.c_str(), &found) == 0;
 			started_at = frame;
-		} else if (frame - started_at < 1200) {
-			set_language(static_cast<unsigned char *>(memory(RETRO_MEMORY_SYSTEM_RAM)));
+		} else if (own_settings && frame - started_at < 1200) {
+			set_language(static_cast<unsigned char *>(game_memory(RETRO_MEMORY_SYSTEM_RAM)));
+		}
+		if (asks.count(frame))
+			asked = asks[frame];
+		if (asked == kQuit || (started && frame - started_at >= 3)) {  // Not before the kept start is in place
+			if (do_asked())
+				own_settings = false;
+			played = played || in_game();
 		}
 		sound.clear();
 		picture_ready = false;
@@ -512,6 +655,7 @@ int main(int count, char **values) {
 	}
 	if (measured)
 		fprintf(stderr, "%.2f ms of work for each of %u pictures, %u too slow\n", work / 1e6 / measured, measured, slow);
+	keep_left_game();
 	core.find<decltype(retro_unload_game)>("retro_unload_game")();  // Writes the board's memory
 	fflush(nullptr);
 #ifdef __ANDROID__

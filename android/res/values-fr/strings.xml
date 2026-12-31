@@ -39,4 +39,17 @@
     <string name="stopped">Le jeu s’est arrêté</string>
     <string name="copy_text">Copier</string>
     <string name="first_start">Premier démarrage : préparation du jeu. Cela peut prendre une minute.</string>
+    <string name="special">SPÉCIAL</string>
+    <string name="saved">Partie sauvegardée</string>
+    <string name="loaded">Partie chargée</string>
+    <string name="not_saved">Non sauvegardé : il faut une partie en cours</string>
+    <string name="not_loaded">Cette sauvegarde n’a pas pu être chargée</string>
+    <string name="go_on">Reprendre où tu en étais ?</string>
+    <string name="go_on_yes">Reprendre</string>
+    <string name="go_on_no">Depuis le début</string>
+    <string name="resume">Continuer</string>
+    <string name="save">Sauvegarder</string>
+    <string name="load">Charger une sauvegarde</string>
+    <string name="quit">Quitter le jeu</string>
+    <string name="empty">vide</string>
 </resources>

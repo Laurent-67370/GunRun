@@ -3,7 +3,7 @@
 package local.gunrun;
 
 public class TouchLayoutTest {
-    static final String[] NAMES = {"FIRE", "JUMP", "GRENADE", "START", "PAUSE", "WEAPON", "STICK"};
+    static final String[] NAMES = {"FIRE", "JUMP", "GRENADE", "START", "PAUSE", "WEAPON", "SPECIAL", "STICK"};
     static int failed = 0;
     static void check(boolean ok, String what) {
         if (!ok)
@@ -14,7 +14,7 @@ public class TouchLayoutTest {
     static void screen(int w, int h) {
         float u = Math.min(w, h);
         TouchLayout t = new TouchLayout();
-        t.weapon = true;
+        t.six = true;
         t.fit(w, h);
         String on = " (" + w + "x" + h + ")";
         boolean inside = true, apart = true, centres = true, clearOfGear = true;
@@ -96,7 +96,7 @@ public class TouchLayoutTest {
 
     static void settings() {
         TouchLayout t = new TouchLayout();
-        t.weapon = true;
+        t.six = true;
         int w = 2400, h = 1080;
         t.move(0, -500, 99999, w, h);
         float r = t.r[0] * Math.min(w, h), before = t.r[1];
@@ -133,6 +133,11 @@ public class TouchLayoutTest {
         check(kept.x[TouchLayout.STICK] == 0.2f && kept.y[TouchLayout.STICK] == 0.7f && kept.x[0] == 0.9f
                 && kept.x[TouchLayout.WEAPON] == def.x[TouchLayout.WEAPON] && !kept.fresh,
             "a line from before the weapon button keeps its places");
+        TouchLayout next = TouchLayout.load("3 0.9 0.8 0.13 0.8 0.85 0.11 0.85 0.5 0.1 0.05 0.2 0.07 0.95 0.1 0.06"
+            + " 0.7 0.6 0.08 0.2 0.7 0.17 0.450 1 1");
+        check(next.x[TouchLayout.STICK] == 0.2f && next.x[TouchLayout.WEAPON] == 0.7f
+                && next.x[TouchLayout.SPECIAL] == def.x[TouchLayout.SPECIAL] && !next.fresh,
+            "a line from before the special attack keeps its places");
         check(def.hit(def.x[TouchLayout.WEAPON] * 2400, def.y[TouchLayout.WEAPON] * 1080, 2400, 1080, true)
                 != TouchLayout.WEAPON, "the weapon button is not there in the other games");
         String old = "1"
@@ -147,7 +152,7 @@ public class TouchLayoutTest {
     public static void main(String[] args) {
         if (args.length == 2) { // (the default places on a screen, for a picture of them)
             TouchLayout t = new TouchLayout();
-        t.weapon = true;
+        t.six = true;
             t.fit(Integer.parseInt(args[0]), Integer.parseInt(args[1]));
             for (int i = 0; i < TouchLayout.COUNT; i++)
                 System.out.println(NAMES[i] + " " + t.x[i] + " " + t.y[i] + " " + t.r[i]);
