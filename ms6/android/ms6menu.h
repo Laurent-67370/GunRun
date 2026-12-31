@@ -14,6 +14,8 @@ enum Setting {
 	kLives,
 	kSmooth,
 	kVolume,
+	kMusicVolume,
+	kEffectsVolume,
 	kInvincible,
 	kAmmunition,
 	kArmor,

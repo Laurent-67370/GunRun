@@ -548,6 +548,10 @@ struct StateHead {
 };
 constexpr StateHead kStateHead = {{'M', 'S', '6', 'Z'}, 1, 0};
 
+// The core's own, in percent
+int *music_level = nullptr;
+int *effects_level = nullptr;
+
 decltype(retro_serialize_size) *state_size = nullptr;
 decltype(retro_serialize) *write_state = nullptr;
 decltype(retro_unserialize) *read_state = nullptr;
@@ -571,6 +575,10 @@ void use_settings() {
 	for (const auto &[row, bit] : kTrainingRows)
 		on |= ms6menu::value(row) ? bit : 0;
 	training = on;
+	if (music_level && effects_level) {
+		*music_level = 100 - 10 * ms6menu::value(ms6menu::kMusicVolume);
+		*effects_level = 100 - 10 * ms6menu::value(ms6menu::kEffectsVolume);
+	}
 	if (smooth != (ms6menu::value(ms6menu::kSmooth) == 1)) {
 		smooth = !smooth;
 		smooth_rests = 0;
@@ -1059,6 +1067,8 @@ int main(int count, char **values) {
 		if (const char *text = getenv(name))
 			take_setting(atoi(text));
 	ms6menu::read(settings_file());  // Once the menu has kept some, they are the player's
+	music_level = static_cast<int *>(dlsym(core.library, "ms6_music_level"));
+	effects_level = static_cast<int *>(dlsym(core.library, "ms6_effects_level"));
 	use_settings();
 	state_size = core.find<decltype(retro_serialize_size)>("retro_serialize_size");
 	write_state = core.find<decltype(retro_serialize)>("retro_serialize");

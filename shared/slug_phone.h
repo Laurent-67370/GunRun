@@ -12,16 +12,14 @@ inline bool OnPhone() {
     return phone;
 }
 
-// Videos and screenshots go to a folder of the app, which no other app can open. Android has its own
-inline bool OfCapture(const std::string &page) {
-    return page == recomp::layout::kTabCapture || page == recomp::layout::kVideo;
-}
-
 inline bool NotOnPhone(const std::string &title) {
     static const char *const titles[] = {
         // The app always fills the screen, with the wide picture and the arcade machine
-        "Preset", "Screen shape", "Play area", "Machine", "Full screen", "V-Sync", "Shader", "Shader driver", "HDR",
+        "Preset", "Screen shape", "Play area", "Machine", "Full screen", "V-Sync", "Shader", "Graphics driver",
+        "Shader settings", "Shader list", "HDR", "HDR settings", "Border", "Brighter picture", "Arcade black bars",
         SLUG_OVERSCAN,
+        // Its folder is one of the app's, too
+        "Custom soundtrack",
         // Android stops the game by itself when another app is in front
         "Pause when you switch away", "Mute in the background", "Esc closes the game", "Autosave",
         // The touch controls have settings of their own, and these need keys to be used
@@ -31,6 +29,13 @@ inline bool NotOnPhone(const std::string &title) {
     for (const char *one : titles)
         if (title == one) return true;
     return false;
+}
+
+// Videos and screenshots go to a folder of the app, which no other app can open. Android has its own.
+// The makers' debug menu needs a gamepad's buttons
+inline bool PageNotOnPhone(const std::string &page) {
+    return page == recomp::layout::kTabCapture || page == recomp::layout::kVideo || page == "Debug" ||
+        NotOnPhone(page);
 }
 
 // RECOMP_I18N_MISSING lists the texts without a translation as they are shown. This shows it all of them at once.
@@ -65,21 +70,21 @@ inline void ListTexts(const recomp::MenuConfig &mc) {
 inline void PhoneCommands(recomp::MenuConfig &mc) {
     if (!OnPhone()) return;
     for (recomp::MenuCommand &command : mc.commands)
-        if (NotOnPhone(command.title) || OfCapture(command.category)) command.category = kAbsent;
+        if (NotOnPhone(command.title) || PageNotOnPhone(command.category)) command.category = kAbsent;
 }
 
 // After Tidy. The features and commands keep their places, by which their hosts know them.
 inline void Phone(recomp::MenuConfig &mc) {
     if (!OnPhone()) return;
     for (recomp::MenuFeature &feature : mc.features)
-        if (NotOnPhone(feature.title) || OfCapture(feature.category)) feature.category = kAbsent;
+        if (NotOnPhone(feature.title) || PageNotOnPhone(feature.category)) feature.category = kAbsent;
     PhoneCommands(mc);
-    const auto capture_tab = [](const recomp::MenuTab &tab) { return OfCapture(tab.name); };
+    const auto capture_tab = [](const recomp::MenuTab &tab) { return PageNotOnPhone(tab.name); };
     mc.tabs.erase(std::remove_if(mc.tabs.begin(), mc.tabs.end(), capture_tab), mc.tabs.end());
-    const auto capture_page = [](const recomp::MenuPage &page) { return OfCapture(page.name); };
+    const auto capture_page = [](const recomp::MenuPage &page) { return PageNotOnPhone(page.name); };
     mc.pages.erase(std::remove_if(mc.pages.begin(), mc.pages.end(), capture_page), mc.pages.end());
     const auto left_out = [](const recomp::MenuRow &row) {
-        return row.kind == recomp::MenuRow::Page ? OfCapture(row.title) : NotOnPhone(row.title);
+        return row.kind == recomp::MenuRow::Page ? PageNotOnPhone(row.title) : NotOnPhone(row.title);
     };
     for (recomp::MenuTab &tab : mc.tabs)
         tab.rows.erase(std::remove_if(tab.rows.begin(), tab.rows.end(), left_out), tab.rows.end());

@@ -98,6 +98,12 @@ public final class SetupTest {
         Setup.leaveAgain(home, "mslug", Setup.SPEEDRUN, 0);
         again = Setup.takeAgain(home);
         same("speedrun", List.of(again[0], again[1]), List.of(80, 0));
+        Setup.leaveAgain(home, "mslug3", Setup.BOSS_RUSH + 2, 0);
+        same("one boss", Setup.takeAgain(home)[0], 83);
+        Setup setup = new Setup(home, "mslug3");
+        same("two", setup.variables(83, false).get("SLUG_START"), "bossrush2");
+        same("all bosses", setup.variables(Setup.BOSS_RUSH, false).get("SLUG_START"), "bossrush");
+        same("the title", setup.variables(Setup.TITLE, false).get("SLUG_START"), "");
         write(Setup.choices(home), "game_language=1\n");
         Setup.leaveAgain(home, "mslug", Setup.AGAIN, 0);
         again = Setup.takeAgain(home);

@@ -15,7 +15,9 @@ import java.util.Map;
 
 final class Setup {
     // How a game ends that wants to be started again
-    static final int AGAIN = 77, ATTACK = 78, TITLE = 79, SPEEDRUN = 80;
+    static final int AGAIN = 77, ATTACK = 78, TITLE = 79, SPEEDRUN = 80, BOSS_RUSH = 81;
+    // From BOSS_RUSH + 1 on: against the boss of Mission 1, 2 ... alone
+    private static final int LAST_BOSS = BOSS_RUSH + 7;
 
     private static final String[] OPERATOR = {
         "blood", "continues", "play_time", "coins", "demo_sound", "how_to_play", "show_level", "game_language"};
@@ -52,7 +54,17 @@ final class Setup {
     }
 
     static boolean startsAgain(int code) {
-        return code >= AGAIN && code <= SPEEDRUN;
+        return code >= AGAIN && code <= LAST_BOSS;
+    }
+
+    private static String begins(int start) {
+        if (start == ATTACK)
+            return "attack";
+        if (start == SPEEDRUN)
+            return "speedrun";
+        if (start < BOSS_RUSH || start > LAST_BOSS)
+            return "";
+        return "bossrush" + (start > BOSS_RUSH ? String.valueOf(start - BOSS_RUSH) : "");
     }
 
     private static List<String> lines(File file) throws IOException {
@@ -177,7 +189,7 @@ final class Setup {
         int time = operator("play_time");
         all.put("SLUG_PHONE", "1");
         all.put("SLUG_LOAD", load ? "0" : "");
-        all.put("SLUG_START", attack ? "attack" : start == SPEEDRUN ? "speedrun" : "");
+        all.put("SLUG_START", begins(start));
         File scores = newEngine() ? new File(home, "saves") : home;
         all.put("SLUG_ATTACK_TABLE", new File(scores, "score_attack.txt").getPath());
         all.put("SLUG_ATTACK_KIND",

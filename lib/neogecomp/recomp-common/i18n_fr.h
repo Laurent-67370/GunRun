@@ -364,6 +364,234 @@ inline constexpr Entry kFrench[] = {
      "Reprend la sauvegarde de cette case. Ta Course au score s'arrête."},
     {"Puts every option back to its default, and the speed back to full.",
      "Remet toutes les options par défaut, et la vitesse normale."},
+    {"Play", "Jouer"},
+    {"Advanced", "Avancé"},
+    {"Options you'll rarely need.", "Des réglages dont tu auras rarement besoin."},
+    {"Pick a mission", "Choisir une mission"},
+    {"Start at any mission, at a later part of it or at its boss.",
+     "Commence à la mission de ton choix, à une partie plus loin ou au boss."},
+    {"Boss Rush", "Boss à la suite"},
+    {"All bosses", "Tous les boss"},
+    {"Fight the boss of every mission against the clock, or just one of them.",
+     "Affronte le boss de chaque mission contre la montre, ou un seul d'entre eux."},
+    {"Fight the boss of every mission against the clock, one after the other. For one player, from the boss of "
+     "Mission 1. The time only runs during the fights. No saves, rewind, fast forward, cheats or training. This "
+     "leaves the game you're in.",
+     "Affronte les boss de toutes les missions contre la montre, l'un après l'autre. Pour un joueur, à partir du "
+     "boss de la mission 1. Le temps ne compte que pendant les combats. Pas de sauvegarde, de triche ni "
+     "d'entraînement. Cela quitte la partie en cours."},
+    {"Fight this boss alone against the clock. For one player. The time only runs during the fight. No saves, "
+     "rewind, fast forward, cheats or training. This leaves the game you're in.",
+     "Affronte seulement ce boss, contre la montre. Pour un joueur. Le temps ne compte que pendant le combat. Pas de "
+     "sauvegarde, de triche ni d'entraînement. Cela quitte la partie en cours."},
+    {"Boss health bar", "Barre de vie du boss"},
+    {"Shows you how close a boss is to dying, with its name, at the top of the screen.",
+     "Montre en haut de l'écran le nom du boss et ce qu'il lui reste de vie."},
+    {"Shows a boss's name and how much health it has left, at the top of the screen.",
+     "Montre en haut de l'écran le nom du boss et ce qu'il lui reste de vie."},
+    {"Music volume", "Musique"},
+    {"Effects volume", "Effets sonores"},
+    {"How loud the music is.", "Le volume de la musique."},
+    {"How loud the sound effects and voices are.", "Le volume des effets sonores et des voix."},
+    {"Turns the music up or down.", "Monte ou baisse la musique."},
+    {"Turns the sound effects and voices up or down.", "Monte ou baisse les effets sonores et les voix."},
+    {"Turns the whole game up or down.", "Monte ou baisse tout le son du jeu."},
+    {"Slug attack", "Attaque du Slug"},
+    {"Shoot + Jump", "Tir + Saut"},
+    {"D", "D"},
+    {"The button that makes your Slug charge and blow up. Pick D if jumping with Rapid fire on sets it off by "
+     "accident: Shoot and Jump together no longer do it then. D is V on the keyboard and Y on a gamepad, unless you "
+     "changed it.",
+     "Le bouton qui lance ton Slug sur l'ennemi et le fait exploser. Choisis D si l'attaque part sans le vouloir "
+     "quand tu sautes avec le tir automatique : Tir et Saut ensemble ne la lancent alors plus."},
+    {"The button that makes your Slug charge and blow up. With D, pressing Shoot and Jump together no longer does "
+     "it, so you can jump while you keep firing. D is V on the keyboard and Y on a gamepad, unless you changed it.",
+     "Le bouton qui lance ton Slug sur l'ennemi et le fait exploser. Avec D, Tir et Saut ensemble ne la lancent plus "
+     ": tu peux sauter en continuant de tirer."},
+    {"How hard the game is. 1 is the easiest and 8 the hardest. The arcade used 4.",
+     "La difficulté du jeu, de 1 (la plus facile) à 8 (la plus dure). La borne était sur 4."},
+    {"More lives let you last longer before you have to continue. The arcade gave you 3.",
+     "Avec plus de vies, tu tiens plus longtemps avant de devoir continuer. La borne en donnait 3."},
+    {"Lets you play on after a Game Over. Turn it off if you want a Game Over to be the end.",
+     "Permet de continuer après un Game Over. Désactive-le si un Game Over doit être la fin."},
+    {"Optimized gets rid of most of the original slowdown, so big fights run smoothly. It runs the Neo Geo's CPU at "
+     "200%. Arcade keeps the slowdown. We recommend Optimized.",
+     "Fluide supprime presque tous les ralentissements d'origine : les gros combats restent fluides. Le processeur "
+     "de la Neo Geo tourne à 200 %. Arcade garde les ralentissements. Fluide est conseillé."},
+    {"Choose red or white blood. Japan's arcades had red, most other countries got white.",
+     "Choisis du sang rouge ou blanc. Il était rouge au Japon, et blanc dans la plupart des autres pays."},
+    {"Choose red or white blood. The arcade machine had white.",
+     "Choisis du sang rouge ou blanc. Il était blanc sur la borne."},
+    {"Makes a Slug's Vulcan easier to aim. Hold fire to lock its angle and keep shooting while you move. Let go to "
+     "turn it again. The arcade didn't have this.",
+     "Rend la mitrailleuse du Slug plus facile à viser. Garde le tir appuyé pour bloquer son angle et tirer en te "
+     "déplaçant. Relâche pour la tourner de nouveau. La borne n'avait pas cette option."},
+    {"Gives you more time on the clock. The arcade gave you 60.",
+     "Te donne plus de temps au chronomètre. La borne donnait 60."},
+    {"Play without putting in coins. With it off, you need a coin before you can start, like in the arcade. On a "
+     "gamepad, choose a button for Coin under Controls first.",
+     "Joue sans mettre de pièce. Désactivé, il faut une pièce pour commencer, comme sur la borne : START la met pour "
+     "toi."},
+    {"On needs no coins. Off is like the real machine: put a coin in first. On a gamepad, choose a button for Coin "
+     "under Controls.",
+     "Activé : pas besoin de pièce. Désactivé : il faut une pièce pour commencer, comme sur la borne. START la met "
+     "pour toi."},
+    {"The language you read in the game. Metal Slug 5 only has English and Japanese.",
+     "La langue des textes du jeu. Metal Slug 5 n'a que l'anglais et le japonais."},
+    {"The language you read in the game.", "La langue des textes du jeu."},
+    {"Straight to the title", "Directement au titre"},
+    {"Gets you into the game faster by skipping the logos.", "Passe les logos pour arriver plus vite au jeu."},
+    {"Gives you a moment to get ready before the game goes on.",
+     "Te laisse un moment pour te préparer avant que le jeu reprenne."},
+    {"Lets you hear the title screen and demos. Turn it off if you want them quiet.",
+     "Fait entendre l'écran titre et les démos. Désactive-le pour les rendre muets."},
+    {"Shows the instructions when you start a game. Turn it off to get going sooner.",
+     "Montre les instructions au début d'une partie. Désactive-le pour commencer plus vite."},
+    {"Shows which difficulty you're on, at the bottom of the screen. In the arcade, only the first game did.",
+     "Montre la difficulté en bas de l'écran. Sur les bornes, seul le premier jeu le faisait."},
+    {"Shows how many coins you have left. With Free play on, you don't need it.",
+     "Montre combien de pièces il te reste. Inutile si les parties gratuites sont activées."},
+    {"Makes everything move more smoothly. The game itself plays the same. It adds a little input lag, and you may "
+     "see glitches.",
+     "Rend tous les mouvements plus fluides. Le jeu lui-même ne change pas. Les boutons répondent un peu moins vite, "
+     "et de petits défauts d'image sont possibles."},
+    {"Turns the options under Less input lag off.", "Désactive les options de Réponse plus rapide."},
+    {"Turn this off if bright flashes bother your eyes. Small ones, like on enemies you hit, stay.",
+     "Désactive-le si les grands éclairs te gênent. Les petits, comme sur les ennemis touchés, restent."},
+    {"Normal is as big as fits without stretching. Stretch to fill covers the whole screen, which can look wider. "
+     "Integer scale gives you the most even pixels, with a frame around the picture.",
+     "Normale est la plus grande sans déformer. Étirée remplit tout l'écran, et peut paraître plus large. Pixels "
+     "entiers donne les pixels les plus réguliers, avec un cadre autour de l'image."},
+    {"Shows you whether your computer keeps up, in the top right corner. It should say 59, the Neo Geo's own speed.",
+     "Montre en haut à droite si l'appareil suit bien. Il doit indiquer 59, la vitesse de la Neo Geo."},
+    {"Shows you how long it takes until a button press is on the picture. Your screen adds a little on top of that.",
+     "Montre le temps entre un appui et son effet à l'image. L'écran en ajoute un peu."},
+    {"Makes the readouts easier to read, or less in the way. High contrast is the most solid, Faint the most "
+     "see-through.",
+     "Rend les affichages plus lisibles ou plus discrets. Contraste fort est le plus opaque, Léger le plus "
+     "transparent."},
+    {"Turn this on if the sound is harsh on headphones or good speakers. Softer takes off more than Soft.",
+     "Active-le si le son est agressif au casque ou sur de bonnes enceintes. Très doux adoucit davantage que Doux."},
+    {"Hold the shoot button instead of tapping it. In a Slug, Vulcan Fix comes first: with it on, holding still "
+     "locks the angle.",
+     "Garde le bouton de tir appuyé au lieu de le marteler. Dans un Slug, Canon verrouillé passe avant : s'il est "
+     "activé, garder le tir bloque l'angle."},
+    {"Hold the shoot button instead of tapping it.", "Garde le bouton de tir appuyé au lieu de le marteler."},
+    {"Lets you feel it in your controller when you fire and when you get hit.",
+     "Fait vibrer la manette quand tu tires et quand tu es touché."},
+    {"Shows your button presses sooner, by skipping the few frames the game takes to react. It plays the same. It "
+     "needs a fast PC, even more so with 2 or more frames. Auto uses as many as your PC can handle, up to 3.",
+     "Montre plus tôt l'effet de tes appuis, en sautant les quelques images que le jeu met à réagir. Le jeu ne "
+     "change pas. Demande un appareil rapide, surtout avec 2 images ou plus. Auto en saute autant que l'appareil le "
+     "peut, jusqu'à 3."},
+    {"Shows your button presses about 8 ms sooner. It uses a bit more of your processor, and does nothing while "
+     "Rapid fire is on.",
+     "Montre l'effet de tes appuis environ 8 ms plus tôt. Utilise un peu plus le processeur, et ne fait rien quand "
+     "le tir automatique est activé."},
+    {"Shows your button presses a little sooner. It does nothing while Rapid fire is on.",
+     "Montre l'effet de tes appuis un peu plus tôt. Ne fait rien quand le tir automatique est activé."},
+    {"Shows everything 17 ms sooner than the arcade machine did. It needs a fast PC, and turns itself off for a "
+     "while if the picture can't keep up.",
+     "Montre tout 17 ms plus tôt que la borne. Demande un appareil rapide, et se coupe un moment si l'image ne suit "
+     "pas."},
+    {"Shows you exactly what can hit what, with boxes over the picture. Change the color of each kind below, or hide "
+     "it.",
+     "Montre exactement ce qui peut toucher quoi, avec des cadres sur l'image. Change la couleur de chaque sorte "
+     "ci-dessous, ou cache-la."},
+    {"Shows you exactly what can hit what, with boxes over the picture.",
+     "Montre exactement ce qui peut toucher quoi, avec des cadres sur l'image."},
+    {"Start every life with the weapon you pick.", "Commence chaque vie avec l'arme choisie."},
+    {"Keep your special weapon for as long as you like. It never runs out.",
+     "Garde ton arme spéciale aussi longtemps que tu veux. Elle ne s'épuise jamais."},
+    {"Get a Slug whenever there isn't one around. Press D, which is V on the keyboard and Y on a gamepad unless you "
+     "changed it.",
+     "Fais venir un Slug quand il n'y en a pas. Appuie sur D."},
+    {"Your vehicle never breaks down, however often it gets hit.",
+     "Ton véhicule n'est jamais détruit, quel que soit le nombre de coups reçus."},
+    {"Take as long as you like. The clock never runs down.", "Prends tout ton temps. Le chronomètre ne descend plus."},
+    {"You beat the boss!", "Boss vaincu !"},
+    {"You beat every boss!", "Tous les boss sont vaincus !"},
+    {"Bosses beaten", "Boss vaincus"},
+    {"Turns 60fps off.", "Désactive 60 images/s."},
+    {"Changing it restarts the game from its title, and you'll be asked first.",
+     "En changer relance le jeu à son titre, après confirmation."},
+    {"Changes right away.", "Change tout de suite."},
+    {"Choose red or white blood. Japan's arcades had red, most other countries got white. Takes effect the next time "
+     "you start the game.",
+     "Choisis du sang rouge ou blanc. Il était rouge au Japon, et blanc dans la plupart des autres pays. Compte au "
+     "prochain lancement du jeu."},
+    {"Gives you more time on the clock. The arcade gave you 60. Takes effect the next time you start the game.",
+     "Te donne plus de temps au chronomètre. La borne donnait 60. Compte au prochain lancement du jeu."},
+    {"How hard the game is. 1 is the easiest and 8 the hardest. The arcade used 4. Takes effect the next time you "
+     "start the game.",
+     "La difficulté du jeu, de 1 (la plus facile) à 8 (la plus dure). La borne était sur 4. Compte au prochain "
+     "lancement du jeu."},
+    {"How hard the game is. 1 is the easiest and 8 the hardest. The arcade used 4. Takes effect with your next new "
+     "game.",
+     "La difficulté du jeu, de 1 (la plus facile) à 8 (la plus dure). La borne était sur 4. Compte à partir de ta "
+     "prochaine partie."},
+    {"How loud the music is. Changes right away.", "Le volume de la musique. Change tout de suite."},
+    {"How loud the sound effects and voices are. Changes right away.",
+     "Le volume des effets sonores et des voix. Change tout de suite."},
+    {"Lets you hear the title screen and demos. Turn it off if you want them quiet. Takes effect the next time you "
+     "start the game.",
+     "Fait entendre l'écran titre et les démos. Désactive-le pour les rendre muets. Compte au prochain lancement du "
+     "jeu."},
+    {"Lets you play on after a Game Over. Turn it off if you want a Game Over to be the end. Takes effect the next "
+     "time you start the game.",
+     "Permet de continuer après un Game Over. Désactive-le si un Game Over doit être la fin. Compte au prochain "
+     "lancement du jeu."},
+    {"Makes everything move more smoothly. The game itself plays the same. It adds a little input lag, and you may "
+     "see glitches. Turns the options under Less input lag off.",
+     "Rend tous les mouvements plus fluides. Le jeu lui-même ne change pas. Les boutons répondent un peu moins vite, "
+     "et de petits défauts d'image sont possibles. Désactive les options de Réponse plus rapide."},
+    {"More lives let you last longer before you have to continue. The arcade gave you 3. Takes effect the next time "
+     "you start the game.",
+     "Avec plus de vies, tu tiens plus longtemps avant de devoir continuer. La borne en donnait 3. Compte au "
+     "prochain lancement du jeu."},
+    {"More lives let you last longer before you have to continue. The arcade gave you 3. Takes effect with your next "
+     "new game.",
+     "Avec plus de vies, tu tiens plus longtemps avant de devoir continuer. La borne en donnait 3. Compte à partir "
+     "de ta prochaine partie."},
+    {"On needs no coins. Off is like the real machine: put a coin in first. On a gamepad, choose a button for Coin "
+     "under Controls. Takes effect the next time you start the game.",
+     "Activé : pas besoin de pièce. Désactivé : il faut une pièce pour commencer, comme sur la borne. START la met "
+     "pour toi. Compte au prochain lancement du jeu."},
+    {"Play without putting in coins. With it off, you need a coin before you can start, like in the arcade. On a "
+     "gamepad, choose a button for Coin under Controls first. Takes effect the next time you start the game.",
+     "Joue sans mettre de pièce. Désactivé, il faut une pièce pour commencer, comme sur la borne : START la met pour "
+     "toi. Compte au prochain lancement du jeu."},
+    {"Shows a boss's name and how much health it has left, at the top of the screen. Changes right away.",
+     "Montre en haut de l'écran le nom du boss et ce qu'il lui reste de vie. Change tout de suite."},
+    {"Shows everything 17 ms sooner than the arcade machine did. It needs a fast PC, and turns itself off for a "
+     "while if the picture can't keep up. Turns 60fps off.",
+     "Montre tout 17 ms plus tôt que la borne. Demande un appareil rapide, et se coupe un moment si l'image ne suit "
+     "pas. Désactive 60 images/s."},
+    {"Shows the instructions when you start a game. Turn it off to get going sooner. Takes effect the next time you "
+     "start the game.",
+     "Montre les instructions au début d'une partie. Désactive-le pour commencer plus vite. Compte au prochain "
+     "lancement du jeu."},
+    {"Shows which difficulty you're on, at the bottom of the screen. In the arcade, only the first game did. Takes "
+     "effect the next time you start the game.",
+     "Montre la difficulté en bas de l'écran. Sur les bornes, seul le premier jeu le faisait. Compte au prochain "
+     "lancement du jeu."},
+    {"Shows your button presses about 8 ms sooner. It uses a bit more of your processor, and does nothing while "
+     "Rapid fire is on. Turns 60fps off.",
+     "Montre l'effet de tes appuis environ 8 ms plus tôt. Utilise un peu plus le processeur, et ne fait rien quand "
+     "le tir automatique est activé. Désactive 60 images/s."},
+    {"Shows your button presses sooner, by skipping the few frames the game takes to react. It plays the same. It "
+     "needs a fast PC, even more so with 2 or more frames. Auto uses as many as your PC can handle, up to 3. Turns "
+     "60fps off.",
+     "Montre plus tôt l'effet de tes appuis, en sautant les quelques images que le jeu met à réagir. Le jeu ne "
+     "change pas. Demande un appareil rapide, surtout avec 2 images ou plus. Auto en saute autant que l'appareil le "
+     "peut, jusqu'à 3. Désactive 60 images/s."},
+    {"The button that makes your Slug charge and blow up. With D, pressing Shoot and Jump together no longer does "
+     "it, so you can jump while you keep firing. D is V on the keyboard and Y on a gamepad, unless you changed it. "
+     "Changes right away.",
+     "Le bouton qui lance ton Slug sur l'ennemi et le fait exploser. Avec D, Tir et Saut ensemble ne la lancent plus "
+     ": tu peux sauter en continuant de tirer. Change tout de suite."},
+    {"The language you read in the game. Changing it restarts the game from its title, and you'll be asked first.",
+     "La langue des textes du jeu. En changer relance le jeu à son titre, après confirmation."},
 };
 
 } // namespace recomp::i18n
