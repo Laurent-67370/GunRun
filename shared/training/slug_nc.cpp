@@ -342,6 +342,10 @@ int Unseen(ng_input_t *in) {
         board.featureWords[kAsked] = static_cast<uint32_t>(missionAsked);
         return 0;
     }
+    if (bits < 0 && missionAsked && pointAsked && runngun::GameOn(board) && runngun::PointAhead(board)) {
+        std::memset(in, 0, sizeof *in); /* between two parts of the mission: still on the way to a later one */
+        return 1;
+    }
     if (bits < 0) {
         begins = false;
         if (missionAsked) missionPlayed = static_cast<int>(runngun::MissionPlus(board));
@@ -362,7 +366,9 @@ void Before() {
         return;
     }
     See();
-    if (missionPlayed && runngun::MissionPlus(board) != static_cast<uint32_t>(missionPlayed)) missionPlayed = 0;
+    /* (0 between two parts of a mission too: the way to a later part goes on) */
+    const uint32_t mission = runngun::MissionPlus(board);
+    if (mission ? mission != static_cast<uint32_t>(missionPlayed) : !runngun::GameOn(board)) missionPlayed = 0;
     slug_hooking = begins || Hooked();
     was = On() || Get("vulcan_fix") > 0;
     kept = false;
