@@ -27,16 +27,18 @@ def old(n,d):
     return why
 def new(n,d):
     (d/'settings.ini').write_text('[features]\npreset = custom\nrun_ahead = off\n')
-    why=run(d,'log.txt',300,[R/'engine'/n,'--roms',ROMS/f'{n}.zip','--settings','settings.ini','--saves','.',*text('run.txt'),'--state-log','states.txt','--picture-log','pictures.txt','--shot','2400:2400.png'],NEOGECOMP_HIDDEN_WINDOW='1',MSLUG_DIPS='1 4 3 1 60 0',NEOGEOMP_WIDTH='400',NEOGEOMP_EXTENDED='1',NEOGEOMP_CACHE='0')
+    why=run(d,'log.txt',300,[program(n),'--roms',ROMS/f'{n}.zip','--settings','settings.ini','--saves','.',*text('run.txt'),'--state-log','states.txt','--picture-log','pictures.txt','--shot','2400:2400.png'],NEOGECOMP_HIDDEN_WINDOW='1',MSLUG_DIPS='1 4 3 1 60 0',NEOGEOMP_WIDTH='400',NEOGEOMP_EXTENDED='1',NEOGEOMP_CACHE='0')
     for x in('states','pictures'):
         w=(K/f'{n}.{x}').read_text().splitlines();f=d/f'{x}.txt';h=f.read_text().splitlines() if f.exists() else []
         if h!=w:why.append(f'{x}: {len(h)} of {len(w)} there, the first that differs is '+str(next((i+1 for i,(p,q) in enumerate(zip(h,w)) if p!=q),min(len(h),len(w))+1)))
     return why
+def program(n): # (in an app of its own, all but XX: tools/mac_app.py)
+    t=R/f'engine/{n}.app/Contents/MacOS/{n}';return t if t.exists() else R/'engine'/n
 def six(n,d):
     # (the pictures' sums are from white blood; OpenGL needs the Mac's own video, its window stays hidden)
     (d/'save/dc').mkdir(parents=True);(d/'white.ini').write_text('[features]\nblood = 1\n');l=['--wide','--nopace','--mute'];why=[]
     if (ROMS/'awbios.zip').exists():shutil.copyfile(ROMS/'awbios.zip',d/'save/dc/awbios.zip')
-    def go(x,seconds,*args):why.extend(run(d,f'log-{x}.txt',seconds,[R/'engine/ms6play','--roms',ROMS,'--save',d/'save','--settings',d/'white.ini',*args],SDL_VIDEODRIVER=None,SDL_VIDEO_DRIVER=None,MS6_SUMS=str(d/f'{x}.pictures')))
+    def go(x,seconds,*args):why.extend(run(d,f'log-{x}.txt',seconds,[program('ms6play'),'--roms',ROMS,'--save',d/'save','--settings',d/'white.ini',*args],SDL_VIDEODRIVER=None,SDL_VIDEO_DRIVER=None,MS6_SUMS=str(d/f'{x}.pictures')))
     go('first',180,*l,'--frames','1500','--ram',f"1500:{d/'first.ram'}")
     go('same',240,*text('run6.txt'),'--input',(K/'keys6.txt').read_text().strip(),'--ram',f"5600:{d/'same.ram'}",'--wav',d/'same.wav',*(x for f in(1500,2150,3400,4400,5500) for x in('--shot',f'{f}:{d/str(f)}.png')))
     go('loaded',90,*l,'--frames','900','--load','1','--ram',f"900:{d/'loaded.ram'}",'--shot',f"900:{d/'loaded.png'}")
@@ -61,7 +63,7 @@ def double_x(n,d):
     return why
 bad=0
 for n in a.games or 'mslug mslug2 mslug2t mslugx mslug3 mslug4 mslug5 mslug6 mslugxx'.split():
-    if not (R/'engine'/{'mslug6':'ms6play','mslugxx':'metalslugxx'}.get(n,n)).exists():print(n+': not in the app');continue
+    if not program({'mslug6':'ms6play','mslugxx':'metalslugxx'}.get(n,n)).exists():print(n+': not in the app');continue
     if not copy(n):print(f'{n}: not checked, no {n}.zip');continue
     d=T/n
     if d.exists():shutil.rmtree(d)
