@@ -1,11 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-only
-// GunRun for Android: Metal Slug 6, on the core of ms6 with the small player of ms6/android. It uses SDL 3, as
+// GunRun for Android: Metal Slug 6, on the core of ms6 with the PC's own player and menu. It uses SDL 3, as
 // Game3Activity does. The core reads mslug6.zip: it is made here, once, from the player's files. The pause button and
-// Android's Back open the game's menu (ms6/android/ms6menu.cpp).
+// Android's Back open the game's menu.
 package local.gunrun;
 
 import android.app.AlertDialog;
-import android.content.pm.PackageManager;
 import android.os.Bundle;
 import android.os.Process;
 import android.util.Log;
@@ -18,6 +17,7 @@ import java.io.FileOutputStream;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.text.DateFormat;
+import java.util.Arrays;
 import java.util.Date;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipOutputStream;
@@ -25,11 +25,7 @@ import java.util.zip.ZipOutputStream;
 import org.libsdl3.app.SDLActivity;
 
 public class Game6Activity extends SDLActivity {
-    private static final int LOAD = 10; // What ask() takes: the game as it was left (ms6android.cpp)
-    // The settings of the app's own menu before 0.24, which the game's menu begins with: the sum of 1 << row,
-    // 1 to 8, 1 to 9
-    private static final int TRAINING = 100, DIFFICULTY = 200, LIVES = 300;
-    private static final int USUAL_DIFFICULTY = 4, USUAL_LIVES = 3; // The arcade's own
+    private static final int LOAD = 10; // What ask() takes: the game as it was left (phone6.cpp)
     private File home;
     private GameMenu menu;
 
@@ -40,18 +36,6 @@ public class Game6Activity extends SDLActivity {
         home = Games.home(LauncherActivity.gamesFolder(this), GameScreen.chosen(this));
         GameScreen.variable("RECOMP_LOG", Game3Activity.log(home).getPath());
         GameScreen.useLanguage();
-        GameScreen.variable("MS6_TRAINING", String.valueOf(TRAINING + training()));
-        GameScreen.variable("MS6_DIFFICULTY", String.valueOf(DIFFICULTY + difficulty()));
-        GameScreen.variable("MS6_LIVES", String.valueOf(LIVES + lives()));
-        GameScreen.variable("MS6_60", smooth() ? "1" : "0");
-        GameScreen.variable("MS6_TOO_MUCH", getString(R.string.too_much));
-        GameScreen.variable("MS6_LOADED", getString(R.string.loaded));
-        GameScreen.variable("MS6_NOT_LOADED", getString(R.string.not_loaded));
-        String build = "title-" + version() + ".state"; // An older version's could not suit this one
-        GameScreen.variable("MS6_BUILD", String.valueOf(version()));
-        File[] old = save().listFiles((folder, name) -> name.startsWith("title-") && !name.equals(build));
-        for (File file : old != null ? old : new File[0])
-            file.delete();
         super.onCreate(saved);
         menu = GameScreen.addControls(this, mLayout, (code, down) -> {
             if (down)
@@ -62,45 +46,41 @@ public class Game6Activity extends SDLActivity {
         GameScreen.hideBars(this);
         if (!new File(save(), "ms6_boot.state").exists())
             Toast.makeText(this, R.string.first_start, Toast.LENGTH_LONG).show();
-        else if (slot(0).exists())
+        else if (!again() && place().exists())
             new AlertDialog.Builder(this)
                 .setTitle(R.string.go_on)
-                .setMessage(when(slot(0)))
+                .setMessage(when(place()))
                 .setPositiveButton(R.string.go_on_yes, (dialog, which) -> ask(LOAD))
                 .setNegativeButton(R.string.go_on_no, null)
                 .show();
     }
 
-    private long version() {
-        try {
-            return getPackageManager().getPackageInfo(getPackageName(), 0).getLongVersionCode();
-        } catch (PackageManager.NameNotFoundException e) {
-            return 0;
-        }
+    // Started again by the game itself (screen shape, play area): it goes on where it was, without a question
+    private boolean again() {
+        return getIntent().getBooleanExtra(GameScreen.LOAD, false);
     }
 
-    private File slot(int number) {
-        return new File(save(), "slot" + number + ".state");
+    // The place kept when the app was left. The game has one for each play area, as the settings say
+    private File place() {
+        int shape = 0, area = 0;
+        try {
+            for (String line : Files.readAllLines(new File(save(), "settings.ini").toPath())) {
+                String[] parts = line.split("=", 2);
+                if (parts.length == 2 && parts[1].trim().matches("\\d+")) {
+                    if (parts[0].trim().equals("shape"))
+                        shape = Integer.parseInt(parts[1].trim());
+                    else if (parts[0].trim().equals("area"))
+                        area = Integer.parseInt(parts[1].trim());
+                }
+            }
+        } catch (IOException e) { // Not there before the first start
+            shape = area = 0;
+        }
+        return new File(save(), "states-" + (shape == 2 ? "4x3" : area == 1 ? "original" : "full") + "/slot0.state");
     }
 
     private static String when(File file) {
         return DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.SHORT).format(new Date(file.lastModified()));
-    }
-
-    private int training() {
-        return getPreferences(MODE_PRIVATE).getInt("training", 0);
-    }
-
-    private int difficulty() {
-        return getPreferences(MODE_PRIVATE).getInt("difficulty", USUAL_DIFFICULTY);
-    }
-
-    private int lives() {
-        return getPreferences(MODE_PRIVATE).getInt("lives", USUAL_LIVES);
-    }
-
-    private boolean smooth() {
-        return getPreferences(MODE_PRIVATE).getBoolean("smooth", true);
     }
 
     @Override
@@ -162,7 +142,13 @@ public class Game6Activity extends SDLActivity {
 
     @Override
     protected String[] getArguments() {
-        return new String[] {"--roms", home.getPath(), "--save", save().getPath()};
+        String[] usual = {"--roms", home.getPath(), "--save", save().getPath()};
+        if (!again())
+            return usual;
+        String[] all = Arrays.copyOf(usual, usual.length + 2);
+        all[usual.length] = "--load";
+        all[usual.length + 1] = "0";
+        return all;
     }
 
     // On SDL's own thread, so the screen goes on while the zip is written
@@ -180,7 +166,12 @@ public class Game6Activity extends SDLActivity {
             return;
         }
         int code = SDLActivity.nativeRunMain(getMainSharedObject(), getMainFunction(), getArguments());
-        if (code != 0)
+        if (code != 0 && !Setup.startsAgain(code))
             LauncherActivity.leaveNote(this, "main: " + code);
+        try {
+            Setup.leaveAgain(home, "mslug6", code, new Setup(home, "mslug6").language());
+        } catch (IOException e) {
+            Log.e("GunRun", "again", e);
+        }
     }
 }
