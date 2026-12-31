@@ -93,7 +93,7 @@ def build_board(build, key):
     lspc = compile_c('lspc', 'gather')
     fps60 = compile_c('60/fps60', more=['-DSLUG_SWITCH60'])
     window = compile_c('window', more=include(SHARED / 'shaders'))
-    board_main = compile_c('ng')
+    board_main = compile_c('ng', more=['-DSLUG_INTERPRETED'] if INTERPRETED else [])
     video = compile_c(game.folder + '/video', 'own', more=translated_code)
     execute = compile_c(game.folder + '/exec', 'gather', more=translated_code)
     main_object = board / 'main.c.obj'
