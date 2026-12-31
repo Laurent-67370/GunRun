@@ -535,6 +535,8 @@ These are built from 1.0.5. Work on 1.1 starts once GunRun runs on all of them.
 - **Cut content:** some games, such as Metal Slug 5, are said to have unused parts left in their files. We'd like to see
   what's there and whether any of it can be brought back.
 - **Metal Slug 7,** the Nintendo DS game that XX is based on. You'd need your own copy.
+- **Classic sounds in 6 and XX** ([requested here](../../issues/51)): an option to play them with the sound effects of the
+  Neo Geo games.
 - **Custom levels** for the Neo Geo games.
 
 Missing something? Suggest it in [Issues](../../issues).
