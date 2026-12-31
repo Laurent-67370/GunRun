@@ -1,0 +1,126 @@
+// SPDX-License-Identifier: GPL-3.0-only
+// GunRun for Android: what the two game activities share (GameActivity for SDL 2, Game3Activity for SDL 3).
+package local.gunrun;
+
+import android.app.Activity;
+import android.graphics.Bitmap;
+import android.graphics.Rect;
+import android.os.Handler;
+import android.os.HandlerThread;
+import android.os.Process;
+import android.system.ErrnoException;
+import android.system.Os;
+import android.util.Log;
+import android.view.PixelCopy;
+import android.view.SurfaceView;
+import android.view.ViewGroup;
+import android.view.WindowInsets;
+import android.view.WindowInsetsController;
+
+import java.io.File;
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.util.Locale;
+import java.util.Map;
+
+final class GameScreen {
+    // For a game that is started again (Setup): how the last one ended, and whether to load the player's place
+    static final String START = "start", LOAD = "load";
+    private static final int PICTURE_EVERY = 15000; // ms
+    private static final int PICTURE_WIDTH = 640;
+
+    static Games.Game chosen(Activity activity) {
+        try {
+            byte[] id = Files.readAllBytes(LauncherActivity.chosenFile(activity).toPath());
+            Games.Game game = Games.byId(new String(id, StandardCharsets.UTF_8).trim());
+            if (game != null)
+                return game;
+        } catch (IOException e) {
+            Log.e("GunRun", "chosen.txt", e);
+        }
+        return Games.ALL[0];
+    }
+
+    static void variable(String name, String value) {
+        try {
+            if (value.isEmpty())
+                Os.unsetenv(name);
+            else
+                Os.setenv(name, value, true);
+        } catch (ErrnoException e) {
+            Log.e("GunRun", name, e);
+        }
+    }
+
+    // What the PC's launcher tells the game about its settings, and how it is started
+    static Setup prepare(Activity activity, File home, String game) throws IOException {
+        Setup setup = new Setup(home, game);
+        int start = activity.getIntent().getIntExtra(START, 0);
+        boolean load = activity.getIntent().getBooleanExtra(LOAD, false);
+        for (Map.Entry<String, String> one : setup.variables(start, load).entrySet())
+            variable(one.getKey(), one.getValue());
+        useLanguage();
+        return setup;
+    }
+
+    // The menu is in the phone's language, where there is a table for it
+    static void useLanguage() {
+        variable("SLUG_PHONE", "1");
+        variable("RECOMP_LANGUAGE", Locale.getDefault().toLanguageTag());
+    }
+
+    static GameMenu addControls(Activity activity, ViewGroup layout, TouchPad.Keys keys) {
+        int all = ViewGroup.LayoutParams.MATCH_PARENT;
+        boolean six = chosen(activity).id.equals("mslug6");
+        TouchPad pad = new TouchPad(activity, keys, six);
+        layout.addView(pad, new ViewGroup.LayoutParams(all, all));
+        for (int i = 0; i < layout.getChildCount(); i++)
+            if (layout.getChildAt(i) instanceof SurfaceView)
+                takePictures(activity, (SurfaceView) layout.getChildAt(i));
+        return new GameMenu(pad, keys);
+    }
+
+    static File picture(File games, Games.Game game) {
+        return new File(Games.home(games, game), "picture.jpg");
+    }
+
+    // For the first screen: what the game shows, without the touch controls, every now and then. The last one stays
+    private static void takePictures(Activity activity, SurfaceView screen) {
+        File file = picture(LauncherActivity.gamesFolder(activity), chosen(activity));
+        HandlerThread thread = new HandlerThread("pictures", Process.THREAD_PRIORITY_BACKGROUND);
+        thread.start();
+        Handler writes = new Handler(thread.getLooper());
+        screen.postDelayed(new Runnable() {
+            @Override
+            public void run() {
+                if (activity.isDestroyed())
+                    return;
+                if (screen.hasWindowFocus() && screen.getHolder().getSurface().isValid())
+                    takePicture(screen, file, writes);
+                screen.postDelayed(this, PICTURE_EVERY);
+            }
+        }, PICTURE_EVERY);
+    }
+
+    private static void takePicture(SurfaceView screen, File file, Handler writes) {
+        Rect from = Pictures.middle(screen.getHolder().getSurfaceFrame());
+        Bitmap picture = Bitmap.createBitmap(PICTURE_WIDTH, PICTURE_WIDTH * 9 / 16, Bitmap.Config.ARGB_8888);
+        try {
+            PixelCopy.request(screen, from, picture, result -> {
+                if (result == PixelCopy.SUCCESS && Pictures.worthKeeping(picture))
+                    Pictures.write(picture, file);
+            }, writes);
+        } catch (IllegalArgumentException e) { // The surface went away meanwhile
+            Log.w("GunRun", "picture", e);
+        }
+    }
+
+    static void hideBars(Activity activity) {
+        WindowInsetsController bars = activity.getWindow().getInsetsController();
+        if (bars == null)
+            return;
+        bars.hide(WindowInsets.Type.systemBars());
+        bars.setSystemBarsBehavior(WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE);
+    }
+}

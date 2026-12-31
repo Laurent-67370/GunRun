@@ -343,6 +343,7 @@ public:
         commandsAt_ = mc.commands.size();
         rows_.clear();
         does_.clear();
+        if (getenv("SLUG_PHONE")) return; // (no shaders, borders or HDR there: shared/slug_phone.h)
         const auto command = [&](const char *page, std::string title, std::string description, Do what, int n = 0) {
             mc.commands.push_back({page, std::move(title), std::move(description)});
             does_.push_back({what, n});

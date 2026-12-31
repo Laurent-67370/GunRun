@@ -1,0 +1,130 @@
+"""android_apk.py: makes GunRun.apk, the Android app of Metal Slug 1, 2 and X (android/). Experimental.
+
+    SLUG_ANDROID_HOME=<Android SDK> python tools/android_apk.py [--out FILE]
+
+It packs the libraries that games12/build.py made with SLUG_TARGET=android (libmslug.so, libmslug2.so, libmslugx.so:
+those that are there) with SDL 2's. SDL is in slug-private/sdk/android/SDL2: lib/libSDL2.so, and java/, the Java files
+of the same release (android-project/app/src/main/java).
+It needs a JDK, Pillow, and the SDK's build-tools and one of its platforms. The key it signs with is made the first
+time (slug-private/android-debug.keystore).
+The libraries hold translated code, made from the player's ROMs: the app is for that player alone.
+"""
+import argparse
+import os
+import shutil
+import subprocess
+import sys
+import zipfile
+from pathlib import Path
+
+from PIL import Image
+
+HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE))
+os.environ.setdefault('SLUG_TARGET', 'android')
+import slugbuild
+
+APP = HERE.parent / 'android'
+SDL = slugbuild.SDL2
+SDL3 = slugbuild.SDL3  # Only for 3, 4 and 5
+WORK = slugbuild.MADE / 'apk'
+KEY = slugbuild.P / 'android-debug.keystore'
+GAMES = ('mslug', 'mslug2', 'mslugx', 'mslug3', 'mslug4', 'mslug5', 'mslug6')
+MORE = {'mslug6': ('libms6core.so', 'libms6_game.so')}  # What a game's library loads (ms6/android/build.sh)
+OLDEST, TARGET = '29', '35'  # (Android 10: tools/android.py)
+
+
+def run(*command):
+    subprocess.run([str(part) for part in command], check=True)
+
+
+def newest(folder):
+    """The folder with the highest version in its name"""
+    def version(path):
+        return [int(part) if part.isdigit() else 0 for part in path.name.replace('-', '.').split('.')]
+
+    return max(folder.iterdir(), key=version)
+
+
+def android_sdk():
+    for name in ('SLUG_ANDROID_HOME', 'ANDROID_HOME', 'ANDROID_SDK_ROOT'):
+        if os.environ.get(name):
+            return Path(os.environ[name])
+    sys.exit('SLUG_ANDROID_HOME: where is the Android SDK?')
+
+
+def make_icon(file):
+    """GunRun's logo: as it is, and on a dark square"""
+    logo = Image.open(HERE.parent / 'docs/logo.png').convert('RGBA')
+    large = logo.copy()
+    large.thumbnail((480, 480))
+    (file.parents[1] / 'drawable-nodpi').mkdir(parents=True)
+    large.save(file.parents[1] / 'drawable-nodpi/logo.png')  # The first screen's
+    logo.thumbnail((176, 176))
+    icon = Image.new('RGBA', (192, 192), (20, 18, 16, 255))
+    icon.alpha_composite(logo, ((192 - logo.width) // 2, (192 - logo.height) // 2))
+    file.parent.mkdir(parents=True)
+    icon.save(file)
+
+
+def make_apk(tools, android_jar, games):
+    """The APK before it is signed"""
+    if WORK.exists():
+        shutil.rmtree(WORK)
+    WORK.mkdir(parents=True)
+    make_icon(WORK / 'res/mipmap/icon.png')
+    shutil.copytree(APP / 'res', WORK / 'res', dirs_exist_ok=True)
+    apk = WORK / 'unsigned.apk'
+    run(tools / 'aapt2', 'compile', '--dir', WORK / 'res', '-o', WORK / 'res.zip')
+    run(tools / 'aapt2', 'link', '-I', android_jar, '--manifest', APP / 'AndroidManifest.xml', '--java', WORK / 'gen',
+        '--custom-package', 'local.gunrun', '--min-sdk-version', OLDEST, '--target-sdk-version', TARGET, '-o', apk,
+        WORK / 'res.zip')
+
+    folders = (WORK / 'gen', APP / 'src', SDL / 'java', SDL3 / 'java')
+    sources = [file for folder in folders for file in sorted(folder.rglob('*.java'))]
+    classes = WORK / 'classes'
+    run('javac', '-nowarn', '-source', '11', '-target', '11', '-Xlint:-options', '-encoding', 'UTF-8', '-cp',
+        android_jar, '-d', classes, *sources)
+    run(tools / 'd8', '--release', '--min-api', OLDEST, '--lib', android_jar, '--output', WORK,
+        *sorted(classes.rglob('*.class')))
+
+    with zipfile.ZipFile(apk, 'a') as file:
+        file.write(WORK / 'classes.dex', 'classes.dex')
+        # The games the first screen offers (LauncherActivity.java)
+        file.writestr('assets/games.txt', ''.join(game + '\n' for game in games))
+        more = [slugbuild.OUT / name for game in games for name in MORE.get(game, ())]
+        # Not compressed, and aligned below: Android loads a library from the APK as it lies there
+        for library in (SDL / 'lib/libSDL2.so', SDL3 / 'lib/libSDL3.so', *games.values(), *more):
+            file.write(library, f'lib/arm64-v8a/{library.name}', compress_type=zipfile.ZIP_STORED)
+    aligned = WORK / 'aligned.apk'
+    run(tools / 'zipalign', '-f', '-P', '16', '4', apk, aligned)
+    return aligned
+
+
+def sign(tools, apk, out):
+    if not KEY.exists():
+        run('keytool', '-genkeypair', '-keystore', KEY, '-storepass', 'android', '-keypass', 'android', '-alias',
+            'gunrun', '-keyalg', 'RSA', '-keysize', '2048', '-validity', '10000', '-dname', 'CN=GunRun local build')
+    run(tools / 'apksigner', 'sign', '--ks', KEY, '--ks-pass', 'pass:android', '--key-pass', 'pass:android', '--out',
+        out, apk)
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument('--out', type=Path, default=slugbuild.OUT / 'GunRun.apk')
+    out = parser.parse_args().out
+    libraries = {game: slugbuild.OUT / f'lib{game}.so' for game in GAMES}
+    games = {game: library for game, library in libraries.items() if library.exists()}
+    if not games:
+        sys.exit(f'no game in {slugbuild.OUT}: games12/build.py makes them')
+    for needed in (SDL / 'lib/libSDL2.so', SDL / 'java', SDL3 / 'lib/libSDL3.so', SDL3 / 'java'):
+        if not needed.exists():
+            sys.exit(f'missing: {needed}')
+    sdk = android_sdk()
+    tools = newest(sdk / 'build-tools')
+    sign(tools, make_apk(tools, newest(sdk / 'platforms') / 'android.jar', games), out)
+    print(f'{out}: {out.stat().st_size} bytes, {" ".join(games)}')
+
+
+if __name__ == '__main__':
+    main()

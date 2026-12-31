@@ -74,17 +74,33 @@ changes is missing here for now.
 
 ## Android: Metal Slug 1, 2 and X
 
-This is experimental, and there is no download: you build it from your own ROMs. It makes the games' libraries for
-64-bit ARM. The app around them comes later.
+This is experimental, and there is no download: you build the app from your own ROMs, for phones and tablets with
+64-bit ARM and Android 10 or newer.
 
 You need the Android NDK (26) and SDL 2, built for `arm64-v8a`. Put into `slug-private/sdk/android`:
 
 - `SDL2/include/SDL2` and `SDL2/lib/libSDL2.so`
+- `SDL2/java`: the folder `android-project/app/src/main/java` of the same SDL 2 release
 - `SDL3/include`, from SDL 3's source
+- For 3: `SDL3/lib/libSDL3.so` and `SDL3/java`. SDL 2 and SDL 3 have Java classes with the same names, so in SDL 3's
+  source, rename the package `org.libsdl.app` to `org.libsdl3.app` first (also written `org/libsdl/app` and
+  `org_libsdl_app`)
 
 Set `SLUG_TARGET=android`, and `SLUG_LLVM` to the NDK's `toolchains/llvm/prebuilt/<host>/bin`. Translate the games
 without `SLUG_TARGET`, as above. Then `ready/objects.py` and `games12/build.py` make `libmslug.so`, `libmslug2.so` and
 `libmslugx.so` in `slug-private/android-arm64/out`.
+
+The app is made from those that are there. This needs a JDK, Python's Pillow, and the Android SDK with its
+build-tools and a platform:
+
+    SLUG_ANDROID_HOME=<Android SDK> python tools/android_apk.py
+
+`GunRun.apk` is then in the same folder. It holds translated code, so please keep it to yourself. On the phone, the app
+asks for your ROM sets once.
+
+The app does for the games what the launcher does on a PC (`Setup.java`, as in `launcher/slug/go.cpp`), so they open the
+same menu. `SLUG_PHONE` leaves out what a phone has no use for (`shared/slug_phone.h`) and makes the menu's words fit
+fingers. Set it on a PC to see the same menu there.
 
 With `SLUG_INTERPRETED=1`, `games12/build.py 1` needs no ROMs and no translated code. The game then runs on the 68000
 emulator, and Full width is the same as Widescreen.
