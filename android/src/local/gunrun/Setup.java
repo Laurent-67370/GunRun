@@ -318,7 +318,8 @@ final class Setup {
     // Where the saves are now, nothing made or moved
     File savesNow() {
         File all = new File(home, "saves"), full = new File(all, game.equals("mslug2t") ? "turbo-full" : "full");
-        return full.isDirectory() ? new File(all, savesName()) : newEngine() ? all : home;
+        File before = game.equals("mslug2t") ? new File(home.getAbsoluteFile().getParentFile(), "mslug2t") : home;
+        return full.isDirectory() ? new File(all, savesName()) : newEngine() ? all : before;
     }
 
     private static File[] list(File folder) {
