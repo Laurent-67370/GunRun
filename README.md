@@ -297,7 +297,7 @@ level's own scenery, taken from your copy of the game. Where a game never had an
 - **Speed, 1 to 5 and X:** Optimized gets rid of most of the original slowdown. Arcade keeps it.
 - **Less input lag:** several options, with a readout that shows what they do.
 - **Pick a mission:** start any mission, at its beginning or at a later part such as "Part 2: Market". In 1 to 6 you can
-  also start right at the boss.
+  also start right at the boss. A picture shows you where you'll begin.
 - **Score attack** with a score table for each game.
 - **Speedrun:** a whole game against the clock, from landing in Mission 1 to the last hit on the last boss.
 - **Boss Rush:** every mission's boss, one after the other, against the clock. Or pick one boss and fight just that one.
@@ -305,8 +305,8 @@ level's own scenery, taken from your copy of the game. Where a game never had an
 - **Cheats:** first weapon, infinite ammo, grenades, lives, time and vehicle armor, invincibility, and calling in a Slug
   (not in 6). All off unless you turn them on.
 - **Capture:** screenshots, videos, and the last 30 seconds as a video.
-- **The picture:** RetroArch's shaders with their settings, bilinear filtering, your own shader presets,
-  borders for 4:3 and for screens wider than the picture, HDR, V-Sync.
+- **The picture:** RetroArch's shaders with their settings, bilinear and bicubic filtering, your own shader presets,
+  borders for 4:3 and for screens wider than the picture, HDR (Subtle or Strong), V-Sync.
 - **Boss health bar** with the boss's name. Off unless you turn it on. In Boss Rush it's always there.
 - **Your own soundtrack:** play your own music files in place of a game's music. The game's page in the launcher has the
   folder for them, and a list of the songs is in there.
@@ -497,15 +497,11 @@ The game never sees that picture. Its logic, timing and difficulty stay as they 
 
 **Main focus now: Android, Mac and Linux on ARM**
 
-These are built from 1.0.5. Work on 1.1 starts once GunRun runs on all of them.
+These are built from 1.0.6. Work on 1.1 starts once GunRun runs on all of them.
 
 - **Android version**
 - **Mac version**, for Apple silicon first, then Intel.
 - **Linux on ARM**
-
-**Also coming**
-
-- **Pictures of the starting places** in Pick a mission, so you see where you'll begin.
 
 **Planned for 1.1, after that**
 
