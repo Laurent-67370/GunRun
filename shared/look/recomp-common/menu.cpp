@@ -46,14 +46,17 @@ static int LockOf(const MenuFeature &feature) {
     return lock == -1 && AreaFixed(feature.title) ? 1 : lock;
 }
 
-static bool s_usesPad = false;
+static bool s_usesPad = false, s_select = true; // (Select alone closes the menu)
 
-void MenuUsesPad(bool pad) { s_usesPad = pad; }
+void MenuUsesPad(bool pad, bool select) {
+    s_usesPad = pad;
+    s_select = select;
+}
 
 // "Enter or A": the key, or the button
 static std::string ByInput(const std::string &name) {
     if (name == "Esc") {
-        return s_usesPad ? "L3" : name;
+        return !s_usesPad ? name : s_select ? "Select" : "Start+Select";
     }
     const size_t at = name.find(" or ");
     return at == std::string::npos ? name : s_usesPad ? name.substr(at + 4) : name.substr(0, at);

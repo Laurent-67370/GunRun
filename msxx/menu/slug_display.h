@@ -8,12 +8,13 @@ struct DisplayRow {
     int part; // 0: above the first heading
 };
 
-constexpr const char *kDisplayParts[] = {"", "Picture", "Look", "On-screen info"};
+constexpr const char *kDisplayParts[] = {"", "Picture", "Look", "On-screen info", "CRT"};
 constexpr DisplayRow kDisplayRows[] = {{"Preset", 0}, {"Screen shape", 1}, {"Play area", 1}, {"Picture size", 1},
-    {"Full screen", 1}, {"60fps", 1}, {"Shader", 2}, {"Graphics driver", 2}, {"Shader list", 2},
-    {"Border", 2}, {"HDR", 2}, {"HDR settings", 2}, {"Brighter picture", 2}, {"Arcade black bars", 2},
+    {"Overscan", 1}, {"Full screen", 1}, {"60fps", 1}, {"Shader", 2}, {"Graphics driver", 2},
+    {"Shader list", 2}, {"Border", 2}, {"HDR", 2}, {"HDR settings", 2}, {"Brighter picture", 2}, {"Arcade black bars", 2},
     {"Screen flashes", 2},
-    {"FPS counter", 3}, {"Input lag readout", 3}, {"Overlay opacity", 3}};
+    {"FPS counter", 3}, {"Input lag readout", 3}, {"Overlay opacity", 3},
+    {"CRT output (experimental)", 4}, {"CRT type", 4}, {"CRT screen", 4}};
 
 // Its place in the list, or -1: a row without a place stays behind the one before it
 inline int DisplayPlace(const std::string &title) {

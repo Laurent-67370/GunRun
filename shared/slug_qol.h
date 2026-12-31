@@ -45,13 +45,32 @@
         "On", "Off")                                                                                                   \
     X(show_credits, "Game", "Show credits",                                                                            \
         "The number of coins at the bottom of the screen. With Free play on, you don't need it.",                      \
-        "On", "Off")
+        "On", "Off")                                                                                                   \
+    X(boss_health, "Display", "Boss health bar", SLUG_BOSS_WORDS, "Off", "On")
+
+#define SLUG_BOSS_WORDS "Shows a boss's name and how much health he has left, at the top of the screen."
+
+// ... and one that says itself when it changes (slug_music.h)
+#define SLUG_MUSIC(X)                                                                                                  \
+    X(custom_soundtrack, "Audio", "Custom soundtrack",                                                                 \
+        "Plays your own music instead of the game's, from the game's soundtrack folder. Give a file the name of the "   \
+        "song it replaces (songs.txt in the folder lists them), or put in any music and it plays one file after "       \
+        "another. Ogg, MP3, FLAC and WAV. If you change this while you play, it starts with the next song.",            \
+        "On", "On, shuffled", "Off")
+
+// The two right after Volume (slug_parts.h)
+#define SLUG_LEVELS "100%", "90%", "80%", "70%", "60%", "50%", "40%", "30%", "20%", "10%", "Muted"
+#define SLUG_VOLUMES(X)                                                                                                \
+    X(music_volume, "Audio", "Music volume", "How loud the music is.", SLUG_LEVELS)                                    \
+    X(effects_volume, "Audio", "Effects volume", "How loud the sound effects and voices are.", SLUG_LEVELS)
 
 enum {
 
 #define X(key, ...) SLUG_QOL_##key,
     SLUG_QOL(X)
     SLUG_FLASH(X)
+    SLUG_MUSIC(X)
+    SLUG_VOLUMES(X)
 #undef X
         SLUG_QOL_COUNT
 };

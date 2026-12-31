@@ -55,6 +55,8 @@
 #include "../../../slug/places.h"
 #include "../../../slug/shortcuts.h"
 #include "../../../../shared/look/recomp-common/slug_display.h"
+#include "../../../../shared/slug_boss_late.h"
+#include "../../../../shared/slug_boss_neo.h"
 #include "../../../../shared/slug_crt.h"
 #include "../../../../shared/slug_either.h"
 #include "../../../../shared/slug_names.h"
@@ -315,7 +317,7 @@ const launcher::Description& the_description() {
 // Who a game is, as the launcher keeps it: a port's one game, or one of a collection's.
 struct Target {
     const launcher::Description* about = nullptr;
-    std::string id, name, folder_name, exe, genre, series, released, added, hardware, orientation, mod_of, file_section = "game", video_section = "video"; // (folder_name: its folder's, a collection's game's)
+    std::string id, name, folder_name, exe, genre, series, blurb, released, added, hardware, orientation, mod_of, file_section = "game", video_section = "video"; // (folder_name: its folder's, a collection's game's)
     bool version = false;
     std::string mod_author, mod_url;
     std::string cover_name;  // (CollectionGame::cover_name, or "")
@@ -356,6 +358,7 @@ std::vector<Target> targets() {
             target.genre = game.genre ? game.genre : "";
             target.cover_name = game.cover_name ? game.cover_name : "";
             target.released = game.released ? game.released : "";
+            target.blurb = game.blurb ? game.blurb : "";
             target.added = game.added ? game.added : "";
             target.hardware = game.hardware ? game.hardware : "";
             target.orientation = game.orientation ? game.orientation : "";
@@ -820,8 +823,8 @@ static void use_menu_buttons(const recomp::Ini& prefs) {
 #else
     setenv("RECOMP_MENU_TABS", tabs, 1);
 #endif
-    // (and whether the mouse pointer is hidden in the games whatever the mouse does: [launcher] hide_pointer, idle_cursor.h)
-    const char* pointer = prefs.get("launcher", "hide_pointer") == "1" ? "1" : "0";
+    // (and whether the mouse pointer is hidden in the games whatever the mouse does: [launcher] hide_pointer, on unless "0"; idle_cursor.h)
+    const char* pointer = prefs.get("launcher", "hide_pointer") == "0" ? "0" : "1";
 #ifdef _WIN32
     _putenv_s("RECOMP_HIDE_POINTER", pointer);
 #else
@@ -1043,6 +1046,7 @@ App::App(SDL_Window* window, const std::function<void()>& waiting)
         slot->genre = target.genre;
         slot->cover_name = target.cover_name;
         slot->released = target.released;
+        slot->blurb = target.blurb;
         slot->added = target.added;
         slot->hardware = target.hardware;
         slot->orientation = target.orientation;
@@ -1285,6 +1289,17 @@ App::App(SDL_Window* window, const std::function<void()>& waiting)
     for (size_t which = 0; which < slots_.size(); which++) {
         if (own_layout(which)) {
             own_bindings_[which] = recomp::LoadBindings(slots_[which]->settings.path().u8string(), slots_[which]->about->bindings);
+            if (recomp::SettleHotkeys(own_bindings_[which], slots_[which]->about->bindings)) {
+                write_bindings(*slots_[which], slots_[which]->about->bindings, own_bindings_[which]);
+            }
+        }
+    }
+    // (a control only one game has may be on a hotkey of the others)
+    if (recomp::SettleHotkeys(bindings_, shared_table())) {
+        for (size_t which = 0; which < slots_.size(); which++) {
+            if (!own_layout(which)) {
+                write_bindings(*slots_[which], shared_table(), bindings_);
+            }
         }
     }
 #ifdef LAUNCHER_UPDATE_REPO
@@ -1401,7 +1416,7 @@ bool App::any_running() const {
 }
 
 bool App::navigation_paused() const {
-    if (capture_action_ >= 0 || nav_hold_ || pad_setup_on_ || (big_picture_.on && !menu_open_ && !menu_wanted_)) {
+    if (capture_action_ >= 0 || nav_hold_ || pad_setup_on_ || (big_picture_.on && !menu_open_ && !menu_wanted_ && !big_picture_.leave_open && !big_picture_.leave_wanted && !update_shown())) {
         return true;
     }
     if (collection_) {
@@ -3221,6 +3236,33 @@ void App::set_feature(Slot& one, size_t index, int value) {
     }
     recomp::SetFeature(one.settings, one.features, index, value);
     one.settings.save();
+    ask_for_coin(&one, one.features[index].name, value);
+}
+
+// Free play switched off, and the first player's gamepad has no button for the coins: the Controllers page asks for one
+// (one: the game, with a layout of its own; otherwise every game's)
+void App::ask_for_coin(const Slot* one, const std::string& name, int value) {
+    if ((name != "free_play" && name != "coins") || value != 1 || !interactive_ || !SDL_HasGamepad() || capture_action_ >= 0) {
+        return;
+    }
+    const int slot = bind_slot_;
+    bind_slot_ = -1;
+    for (size_t i = 0; one && i < slots_.size(); i++) {
+        if (slots_[i].get() == one && own_layout(i)) {
+            bind_slot_ = static_cast<int>(i);
+        }
+    }
+    const int coin = recomp::ActionNamed(bind_table(), "coin");
+    if (coin < 0 || bind_layout().pad[0][coin] != recomp::PadInput{}) {
+        bind_slot_ = slot;
+        return;
+    }
+    bind_player_ = 0;
+    capture_action_ = coin;
+    capture_gamepad_ = true;
+    bind_note_row_ = -1;
+    bind_note_ = Tr("Free play is off, so you need a button for coins. Press the one you want on your gamepad.");
+    page_ = place_of(Page::Controllers);
 }
 
 void App::set_menu_choices(Slot& one, size_t index, const std::vector<bool>& offered) {
@@ -3663,7 +3705,8 @@ void App::frame() {
     start_game_step();
 #ifdef LAUNCHER_UPDATE_REPO
     // The new version installed: it is started, and this one quits (not for pictures, which start nothing)
-    if (interactive_ && !relaunched_ && updater_->status().state == launcher::Updater::State::Installed && updater_->relaunch()) {
+    if (interactive_ && !relaunched_ && updater_->status().state == launcher::Updater::State::Installed &&
+        updater_->relaunch(big_picture_.on ? std::vector<std::string>{"--big-picture"} : std::vector<std::string>{})) {
         relaunched_ = true;
         SDL_Event quit{};
         quit.type = SDL_EVENT_QUIT;
@@ -3692,7 +3735,9 @@ void App::frame() {
         float top = px(kBar);
 #ifdef LAUNCHER_UPDATE_REPO
         ImGui::SetCursorScreenPos(viewport->Pos + ImVec2(0, top));
-        top += update_banner(viewport->Size.x);
+        if (!update_in_bar_) {  // (a window too narrow for the button at the top)
+            top += update_banner(viewport->Size.x);
+        }
 #endif
 #ifdef LAUNCHER_MESSAGES_URL
         ImGui::SetCursorScreenPos(viewport->Pos + ImVec2(0, top));
@@ -4364,6 +4409,9 @@ void App::page(float width, float height) {
         break;
     }
     browser();
+#ifdef LAUNCHER_UPDATE_REPO
+    update_window();
+#endif
     first_question();
     if (!(kind == Page::Library && tabbed())) {  // The Library fills the page by itself: nothing to scroll
         ui::gap(40);
@@ -4574,7 +4622,7 @@ void App::display_cards(size_t which, float width) {
         }
         display.end();
     }
-    if (one.about->mute_argument || !one.about->folders.empty()) {
+    if (!about_.launcher_features_only && (one.about->mute_argument || !one.about->folders.empty())) {
         ui::gap(24);
         ui::text("SOUND", Font::Semibold, ui::size::kDetail, p.secondary);
         ui::gap(10);
@@ -8247,24 +8295,8 @@ void App::update_card(float width, bool top, bool always, bool titled) {
         case State::Available:
         case State::NotInstalled:
         case State::Downloaded:
-            // (the release's page: what is new, and its downloads)
-            if (ui::button(status.state == State::NotInstalled ? "Releases" : "What's new", Kind::Secondary, 120.0f, !status.notes_url.empty()) &&
-                interactive_) {  // (pictures for a test open nothing)
-                SDL_OpenURL(status.notes_url.c_str());
-            }
-            ImGui::SameLine(0.0f, px(10));
-            if (status.state == State::NotInstalled && !status.download_url.empty()) {
-                // (Android, a release without checksums: the new APK, which the browser downloads, for the system's installer)
-                if (ui::button("Download", Kind::Primary, 120.0f) && interactive_) {
-                    SDL_OpenURL(status.download_url.c_str());
-                }
-            } else if (status.state == State::Downloaded) {
-                // (Android: the installer again, if the player said not now or had to allow it in Settings first)
-                if (ui::button("Install", Kind::Primary, 120.0f, !running)) {
-                    updater_->install();
-                }
-            } else if (ui::button("Update", Kind::Primary, 120.0f, status.state == State::Available && !running)) {
-                updater_->install();
+            if (ui::button("Update available", Kind::Primary, 170.0f)) {
+                show_update();
             }
             break;
         case State::Installing:
@@ -8273,7 +8305,7 @@ void App::update_card(float width, bool top, bool always, bool titled) {
             ui::progress_bar(ImHashStr("update-progress"), static_cast<float>(status.fraction), 250.0f, 6.0f);
             break;
         default:
-            if (ui::button(status.state == State::Checking ? "Checking…###check" : "Check now###check", Kind::Secondary, 150.0f, !updater_->busy())) {
+            if (ui::button(status.state == State::Checking ? "Checking…###check" : "Check for updates###check", Kind::Secondary, 170.0f, !updater_->busy())) {
                 updater_->check();
             }
             break;
@@ -8369,18 +8401,8 @@ float App::update_banner(float width) {
                 updater_->check();
             }
         } else {
-            const bool releases = status.state == State::NotInstalled;
-            if (ui::button(releases ? "Releases" : "What's new", Kind::NoticeQuiet, 120.0f, !status.notes_url.empty()) && interactive_) {
-                SDL_OpenURL(status.notes_url.c_str());  // (pictures for a test open nothing)
-            }
-            ImGui::SameLine(0.0f, px(10));
-            if (releases) {
-                // (Android, a release without checksums: the new APK, for the browser to download)
-                if (!status.download_url.empty() && ui::button("Download", Kind::Notice, 120.0f) && interactive_) {
-                    SDL_OpenURL(status.download_url.c_str());
-                }
-            } else if (ui::button(status.state == State::Downloaded ? "Install" : "Update", Kind::Notice, 120.0f, !running)) {
-                updater_->install();
+            if (ui::button("Update available", Kind::Notice, 170.0f)) {
+                show_update();
             }
         }
     });
@@ -8452,9 +8474,149 @@ float App::message_banner(float width, bool below_another) {
 #endif
 
 void App::show_update() {
-    page_ = 0;
+    update_wanted_ = true;
+    const launcher::Updater::State state = updater_->status().state;
+    if (!update_news() && state != launcher::Updater::State::Checking && !updater_->busy()) {
+        updater_->check();
+    }
+}
+
+// The release's words: its headings, points and paragraphs, without the Markdown
+static void release_words(const std::string& notes, float width) {
+    const ui::Palette& p = ui::palette();
+    std::istringstream lines(notes);
+    for (std::string line; std::getline(lines, line);) {
+        while (!line.empty() && (line.back() == '\r' || line.back() == ' ')) {
+            line.pop_back();
+        }
+        bool heading = false, point = false;
+        if (!line.empty() && line[0] == '#') {
+            heading = true;
+            line.erase(0, line.find_first_not_of("# ") == std::string::npos ? line.size() : line.find_first_not_of("# "));
+        } else if (line.rfind("- ", 0) == 0 || line.rfind("* ", 0) == 0) {
+            point = true;
+            line.erase(0, 2);
+        } else if (line.size() > 4 && line.rfind("**", 0) == 0 && line.find("**", 2) == line.size() - 2) {
+            heading = true;
+        }
+        for (size_t at; (at = line.find("**")) != std::string::npos;) {
+            line.erase(at, 2);
+        }
+        line.erase(std::remove(line.begin(), line.end(), '`'), line.end());
+        for (size_t mid = 0; (mid = line.find("](", mid)) != std::string::npos;) {  // [words](address): the words
+            const size_t open = line.rfind('[', mid), close = line.find(')', mid);
+            if (open == std::string::npos || close == std::string::npos) {
+                break;
+            }
+            line.erase(mid, close - mid + 1);
+            line.erase(open, 1);
+        }
+        if (line.empty()) {
+            ui::gap(6);
+            continue;
+        }
+        const float in = point ? px(16) : 0.0f;
+        const ImVec2 at = ImGui::GetCursorScreenPos();
+        if (point) {
+            ImGui::GetWindowDrawList()->AddCircleFilled(at + ImVec2(px(5), px(10)), px(2), p.secondary);
+            ImGui::SetCursorScreenPos(at + ImVec2(in, 0));
+        }
+        ui::text(line.c_str(), heading ? Font::Semibold : Font::Regular, heading ? ui::size::kLead : ui::size::kBody, heading ? p.text : p.secondary, width - in);
+        ImGui::SetCursorScreenPos(ImVec2(at.x, ImGui::GetCursorScreenPos().y));
+        ui::gap(4);
+    }
+}
+
+void App::update_window() {
+    using State = launcher::Updater::State;
+    const ui::Palette& p = ui::palette();
+    const bool asked = update_wanted_;
+    if (asked) {
+        ImGui::OpenPopup("##update");
+        update_wanted_ = false;
+    }
+    const ImGuiViewport* viewport = ImGui::GetMainViewport();
+    const float wide = std::min(px(620), viewport->Size.x - px(48)), inner = wide - px(48);
+    ImGui::SetNextWindowPos(viewport->GetCenter(), ImGuiCond_Always, ImVec2(0.5f, 0.5f));
+    ImGui::SetNextWindowSize(ImVec2(wide, 0.0f));
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(px(24), px(22)));
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowRounding, px(14));
+    update_open_ = ImGui::BeginPopupModal("##update", nullptr,
+        ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoSavedSettings);
+    if (update_open_) {
+        const launcher::Updater::Status status = updater_->status();
+        const bool working = status.state == State::Installing || status.state == State::Installed;
+        const bool ready = status.state == State::Available || status.state == State::Downloaded;
+        const bool news = update_news(), running = any_running();
+        const std::string title = news ? TrFormat(status.state == State::Installed ? "Version {}, installed" : "Version {} is out", {status.version})
+                                       : TrFormat("Version {}", {LAUNCHER_VERSION});
+        ui::text(title.c_str(), Font::Semibold, 19.0f, p.text);
+        ui::gap(8);
+        std::string detail = Tr(status.message);
+        if (ready && running) {
+            detail += Tr(" Quit the games that are running first.");
+        }
+        ui::text(detail.c_str(), Font::Regular, ui::size::kBody, p.secondary, inner);
+        ui::gap(14);
+        if (news && !status.notes.empty()) {
+            ui::text("What's new", Font::Semibold, ui::size::kDetail, p.accent);
+            ui::gap(6);
+            const float tall = std::min(px(330), viewport->Size.y - px(300));
+            if (ImGui::BeginChild("##notes", ImVec2(inner, std::max(px(80), tall)))) {
+                release_words(status.notes, inner - px(20));
+                // (a gamepad and the arrow keys: the buttons are beside each other, so up and down are the words')
+                const float by = (ImGui::IsKeyDown(ImGuiKey_DownArrow) || ImGui::IsKeyDown(ImGuiKey_GamepadDpadDown) || ImGui::IsKeyDown(ImGuiKey_GamepadLStickDown) ? 1.0f : 0.0f) -
+                    (ImGui::IsKeyDown(ImGuiKey_UpArrow) || ImGui::IsKeyDown(ImGuiKey_GamepadDpadUp) || ImGui::IsKeyDown(ImGuiKey_GamepadLStickUp) ? 1.0f : 0.0f);
+                if (by != 0.0f) {
+                    ImGui::SetScrollY(ImGui::GetScrollY() + by * px(700) * ImGui::GetIO().DeltaTime);
+                    ui::request_frames(2);
+                }
+            }
+            ImGui::EndChild();
+            ui::gap(16);
+        }
+        if (working) {
+            ui::progress_bar(ImHashStr("update-window"), static_cast<float>(status.fraction), inner / px(1), 6.0f);
+            ui::request_frames(2);
+        } else {
+            if (ready) {
+                if (ui::button("Update now", Kind::Primary, 150.0f, !running)) {
+                    updater_->install();
+                }
+            } else if (status.state == State::NotInstalled) {
+                // (a copy that can't replace its own files: the page with the downloads, or Android's new APK)
+                const std::string& page = status.download_url.empty() ? status.notes_url : status.download_url;
+                if (ui::button("Download", Kind::Primary, 150.0f, !page.empty()) && interactive_) {
+                    SDL_OpenURL(page.c_str());
+                }
+            } else if (ui::button(status.state == State::Checking ? "Checking…###check" : "Check for updates###check", Kind::Primary, 190.0f, !updater_->busy())) {
+                updater_->check();
+            }
+            if (ImGui::IsWindowAppearing() || asked) {
+                ui::focus_item();
+            }
+            ImGui::SameLine(0.0f, px(10));
+            if (ui::button(news ? "Later" : "Close", Kind::Secondary, 110.0f) || (!asked && !ImGui::IsWindowAppearing() &&
+                    (ImGui::IsKeyPressed(ImGuiKey_Escape, false) || ImGui::IsKeyPressed(ImGuiKey_GamepadFaceRight, false)))) {
+                ImGui::CloseCurrentPopup();
+            }
+        }
+        if (status.state == State::Checking) {
+            ui::request_frames(2);
+        }
+        ImGui::EndPopup();
+    }
+    ImGui::PopStyleVar(2);
 }
 #endif
+
+bool App::update_shown() const {
+#ifdef LAUNCHER_UPDATE_REPO
+    return update_wanted_ || update_open_;
+#else
+    return false;
+#endif
+}
 
 bool App::update_news() const {
 #ifdef LAUNCHER_UPDATE_REPO
@@ -10392,6 +10554,9 @@ void App::feature_row(float width, const FeatureRow& feature, Set set, Offered o
         if (own_shader_feature(info) && !feature.fixed) {
             own_shader_rows(width, feature, [&](int value) { set(feature, value); });
         }
+        if (info.name == "custom_soundtrack") {
+            music_folder_row(width);
+        }
         if (info.flags & recomp::kFeatureMenuChoices) {
             menu_choices(width, feature, offered(feature), [&](const std::vector<bool>& to) { set_offered(feature, to); });
         }
@@ -10529,6 +10694,50 @@ void App::more_shaders_row(float width) {
 }
 
 // Border: Off, and every picture in the borders folder beside the shaders one, and those that come with the games
+void App::music_folder_row(float width) {
+    // Each game has its own songs, so only a game's own page has this row
+    if (own_shader_slots_.size() != 1 || own_shader_slots_.front()->about->folders.empty()) {
+        return;
+    }
+    Slot& one = *own_shader_slots_.front();
+    size_t which = 0;
+    while (which < slots_.size() && slots_[which].get() != &one) {
+        which++;
+    }
+    const launcher::FolderChoice& choice = one.about->folders.front();
+    const std::string chosen = prefs_.get(one.file_section, choice.key);
+    const std::string detail = chosen.empty() ? Tr(choice.detail) : ui::fit_start(chosen, Font::Regular, ui::size::kDetail, width - px(420));
+    inset_separator(width);
+    row(width, choice.title, detail.c_str(), chosen.empty() ? 270.0f : 370.0f, 36.0f, [&] {
+        if (!chosen.empty()) {
+            if (ui::button("Clear##music", Kind::Secondary, 90.0f)) {
+                set_folder_choice(which, 0, "");
+            }
+            ImGui::SameLine(0.0f, px(10));
+        }
+        if (ui::button("Open folder##music", Kind::Secondary, 130.0f)) {
+            const std::filesystem::path folder =
+                chosen.empty() ? one.settings.path().parent_path() / "soundtrack" : std::filesystem::u8path(chosen);
+            std::error_code error;
+            std::filesystem::create_directories(folder, error);
+            SDL_OpenURL(file_url(folder).c_str());
+        }
+        ImGui::SameLine(0.0f, px(10));
+        if (ui::button("Choose…##music", Kind::Secondary, 130.0f)) {
+            // (the system's folder dialog wants a mouse or a keyboard)
+            if (ui::gamepad_in_use()) {
+                open_browser(which, true);
+                browse_choice_ = 0;
+                if (!chosen.empty()) {
+                    list_folder(std::filesystem::u8path(chosen));
+                }
+            } else {
+                choose_folder_for(which, 0);
+            }
+        }
+    });
+}
+
 void App::border_rows(float width) {
     const std::filesystem::path folder = own_shaders_.parent_path() / "borders";
     const auto now = std::chrono::steady_clock::now();
@@ -10619,7 +10828,7 @@ static std::string slug_group(const recomp::FeatureInfo& f) {
         {"shape", "area", "picture", "integer_scale", "overscan", "hdr", "shader", "vsync", "fps60", "input_lag", "shader_driver",
              "crt_output", "crt_monitor", "crt_display"})
         if (f.name == n) return "Display";
-    if (f.name == "volume") return "Audio";
+    for (const char* n : {"volume", "music_volume", "effects_volume"}) if (f.name == n) return "Audio";
     for (const char* n : {"speed", "boot", "system_mode"}) if (f.name == n) return "System";
     return "Game"; // What changes how it plays: difficulty, lives, Vulcan Fix, blood...
 }
@@ -10925,6 +11134,9 @@ bool App::actions_meet(const recomp::BindTable& table, int one, int other) const
     if (!collection_ || &table != &shared_table() || collection_->game_actions.empty()) {
         return true;
     }
+    if (recomp::IsHotkey(table.actions[one].name) || recomp::IsHotkey(table.actions[other].name)) {
+        return true;
+    }
     const auto extra = [&](int action) {
         return std::any_of(collection_->game_actions.begin(), collection_->game_actions.end(),
             [&](const auto& it) { return std::strcmp(it.action, table.actions[action].name) == 0; });
@@ -11079,7 +11291,13 @@ void App::bind(int player, bool gamepad, int action, SDL_Scancode key, recomp::P
             for (int other = 0; other < table.count; other++) {
                 if ((who != player || other != action) && key != SDL_SCANCODE_UNKNOWN && b.key[who][other] == key &&
                     (other == action || actions_meet(table, action, other))) {
-                    b.key[who][other] = who == player ? was : SDL_SCANCODE_UNKNOWN;
+                    // (a hotkey doesn't move to the key a control had: it has none, and that is said)
+                    const bool lost = recomp::IsHotkey(table.actions[other].name) && !recomp::IsHotkey(table.actions[action].name);
+                    b.key[who][other] = who == player && !lost ? was : SDL_SCANCODE_UNKNOWN;
+                    if (lost) {
+                        bind_note_ = TrFormat("{} was the hotkey for \"{}\". That hotkey has no key now.",
+                            {key_label(key), table.actions[other].title});
+                    }
                 }
             }
         }
@@ -11091,6 +11309,7 @@ void App::bind(int player, bool gamepad, int action, SDL_Scancode key, recomp::P
 // While an action waits to be given a key or a button: the next one pressed is it. Escape leaves things as
 // they were; Backspace or Delete leaves the action with nothing.
 bool App::capture(const SDL_Event& event) {
+    bind_note_row_ = capture_action_;
     if (event.type == SDL_EVENT_KEY_DOWN) {
         SDL_Scancode key = event.key.scancode;
         if (event.key.repeat) {
@@ -11098,6 +11317,9 @@ bool App::capture(const SDL_Event& event) {
         }
         if (key == SDL_SCANCODE_BACKSPACE || key == SDL_SCANCODE_DELETE) {
             bind(bind_player_, capture_gamepad_, capture_action_, SDL_SCANCODE_UNKNOWN, {});
+        } else if (key != SDL_SCANCODE_ESCAPE && !capture_gamepad_ && recomp::ReservedKey(key)) {
+            bind_note_ = key == SDL_SCANCODE_F1 ? Tr("F1 always opens the menu, so it can't do anything else.")
+                                                : Tr("F11 always switches full screen, so it can't do anything else.");
         } else if (key != SDL_SCANCODE_ESCAPE && !capture_gamepad_) {
             bind(bind_player_, false, capture_action_, key, {});
         } else if (key != SDL_SCANCODE_ESCAPE) {
@@ -11447,12 +11669,22 @@ void App::controllers_page(float width) {
                     ImGui::SetCursorScreenPos(at + ImVec2(kKeys ? px(kChip + kChipGap) : 0.0f, 0));
                     ui::text("Gamepad", Font::Semibold, ui::size::kDetail, p.secondary);
                 });
+            bool hotkeys = false;
             for (int action = 0; action < table.count; action++) {
+                const bool hotkey = recomp::IsHotkey(table.actions[action].name), key_only = recomp::KeyOnly(table.actions[action].name);
+                if (key_only && (!kKeys || bind_player_ > 0)) {
+                    continue;  // (one key for the program, with player 1's)
+                }
                 inset_separator(width);
+                if (hotkey && !hotkeys) {
+                    hotkeys = true;
+                    row(width, "Hotkeys", "These work in every game that has them. Esc, F1 and F11 can't be changed.", 0.0f, 18.0f, [] {});
+                    inset_separator(width);
+                }
                 ImGui::PushID(action);
-                row(width, table.actions[action].title, "", kChips, 34.0f, [&] {
+                row(width, table.actions[action].title, bind_note_row_ == action ? bind_note_.c_str() : "", kChips, 34.0f, [&] {
                     ImVec2 at = ImGui::GetCursorScreenPos();
-                    for (int gamepad = kKeys ? 0 : 1; gamepad < 2; gamepad++) {
+                    for (int gamepad = kKeys ? 0 : 1; gamepad < (key_only ? 1 : 2); gamepad++) {
                         bool waiting = capture_action_ == action && capture_gamepad_ == (gamepad != 0);
                         std::string label = waiting ? (gamepad ? "Press a button..." : "Press a key...")
                                             : gamepad ? pad_label(layout_shown.pad[bind_player_][action], bind_type)
@@ -11470,13 +11702,14 @@ void App::controllers_page(float width) {
             }
             buttons.end();
             ui::gap(8);
-            if (!bind_note_.empty()) {
+            if (!bind_note_.empty() && bind_note_row_ < 0) {
                 ui::text(bind_note_.c_str(), Font::Regular, ui::size::kDetail, p.text, width);
                 ui::gap(8);
             }
             ui::text(kKeys ? "While it's waiting for a button, Esc cancels and Backspace clears it. If you pick a key "
                              "or button that's already in use, the two swap. Clear keyboard removes all of this "
-                             "player's keys. The left stick on a gamepad always moves you."
+                             "player's keys. The left stick on a gamepad always moves you. You can also change your "
+                             "buttons in a game: open its menu and pick Set up buttons."
                            : "While a button waits: Back on the phone leaves it as it was. Giving a button that is in use swaps the two. A gamepad's "
                              "left stick always works as the directions.",
                      Font::Regular, ui::size::kDetail, p.secondary, width);
@@ -11556,8 +11789,8 @@ void App::controllers_page(float width) {
 #ifdef __ANDROID__
             "The gamepad buttons that open the in-game menu. Start and Select together always do; so do the Menu button on the touch controls and the phone's Back key.",
 #else
-            "The gamepad buttons that open the in-game menu. Start and Select together always work, and so do Esc and "
-            "F1 on the keyboard.",
+            "The gamepad buttons that open the in-game menu. If Select does something else in a game, use Start and Select together. Esc and "
+            "F1 always work on the keyboard.",
 #endif
             300.0f, 36.0f, [&] {
                 if (ui::dropdown("##menu-button", names, index, 300.0f)) {
@@ -11596,7 +11829,7 @@ void App::controllers_page(float width) {
 #ifndef __ANDROID__
         inset_separator(width);
         // (for an arcade cabinet or a TV: no pointer over the game, even when a mouse is knocked; idle_cursor.h)
-        const bool hide = prefs_.get("launcher", "hide_pointer") == "1";
+        const bool hide = prefs_.get("launcher", "hide_pointer") != "0";
         row(width, "Hide the mouse pointer",
             "Keeps the pointer hidden while you play, even if you move the mouse. It still shows in the in-game menu. "
             "Turn this off and it hides after two seconds, then comes back when you move the mouse.",
@@ -11847,6 +12080,36 @@ void App::top_bar(float width) {
             right = big_at.x - origin.x - px(4);
         }
     }
+#ifdef LAUNCHER_UPDATE_REPO
+    // (a new version, or looking for one: left of Big Picture)
+    update_in_bar_ = false;
+    if (recomp::HostFolder().empty()) {
+        const bool news = update_news();
+        const char* words = news ? Tr("Update available") : Tr("Check for updates");
+        const ImVec2 words_size = ui::text_size(words, Font::Semibold, ui::size::kDetail);
+        const ImVec2 box(words_size.x + px(28), px(36));
+        const ImVec2 box_at = origin + ImVec2(right - px(12) - box.x, (height - box.y) / 2);
+        if (box_at.x > x + px(16)) {
+            update_in_bar_ = true;
+            ImGui::SetCursorScreenPos(box_at);
+            const bool pressed = ImGui::InvisibleButton("##top-update", box, ImGuiButtonFlags_EnableNav);
+            const bool hovered = ImGui::IsItemHovered();
+            list->AddRectFilled(box_at, box_at + box, news ? p.accent : hovered ? p.control_hover : p.control, px(4));
+            if (ImGui::IsItemFocused() && ui::focus_shown()) {
+                list->AddRect(box_at - ImVec2(px(3), px(3)), box_at + box + ImVec2(px(3), px(3)), news ? p.text : p.accent, px(4), px(2));
+            }
+            ImGui::SetCursorScreenPos(box_at + ImVec2(px(14), (box.y - words_size.y) / 2));
+            ui::text(words, Font::Semibold, ui::size::kDetail, news ? p.primary_text : p.text);
+            if (hovered) {
+                ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
+            }
+            if (pressed) {
+                show_update();
+            }
+            right = box_at.x - origin.x - px(4);
+        }
+    }
+#endif
     // (the Start up card's Restart and shut down on: Shut down here too, at the right, always to hand; a second press
     // does it, and the ring or the mouse leaving it puts it down)
     // (where there's room right of the tabs: in a narrow window, the Start up card's alone)
@@ -12366,7 +12629,25 @@ void App::select_row(const std::vector<size_t>& games, float width, float height
     const float slot_w = std::min(px(240), std::floor((width - edge * 2 - gap * (n - 1)) / n));
     const char* title = "Game select";
     const float unit = std::max(2.0f, std::round(px(width > px(700) ? 4.0f : 3.0f)));
-    const float head = unit * 7 + px(18), marker = px(44), foot = px(52);
+    // The names under the slots: whole, and with their numbers on a second line when one doesn't fit on one
+    const auto cut = [](const std::string& words) {
+        const size_t last = words.rfind(' ');
+        return last == words.find(' ') ? std::string::npos : last;  // ("Metal Slug" has no number)
+    };
+    float name_size = 14.0f;
+    bool two_lines = false;
+    for (const size_t which : games) {
+        const std::string words = slots_[which]->name;
+        two_lines = two_lines || ui::text_size(words.c_str(), Font::Semibold, name_size).x > slot_w;
+    }
+    for (const size_t which : games) {
+        const std::string words = slots_[which]->name, first = words.substr(0, cut(words));
+        while (two_lines && name_size > 10.0f && ui::text_size(first.c_str(), Font::Semibold, name_size).x > slot_w + gap - px(2)) {
+            name_size -= 1.0f;
+        }
+    }
+    const float line = px(20);
+    const float head = unit * 7 + px(18), marker = px(44), foot = px(52) + (two_lines ? line : 0.0f);
     const float slot_h = std::clamp(height - head - marker - foot - px(12), px(120), slot_w * 3.5f);
     start.y += std::max(0.0f, std::round((height - head - marker - slot_h - foot - px(12)) * 0.4f));
     const float row_w = slot_w * n + gap * (n - 1);
@@ -12499,13 +12780,19 @@ void App::select_row(const std::vector<size_t>& games, float width, float height
                                    : fold && chosen != which ? short_name(chosen)
                                                              : std::string();
         const auto centred = [&](const std::string& words, Font font, float size, float y, ImU32 ink) {
-            const std::string fit = ui::fit_end(words, font, size, slot_w);
+            const std::string fit = ui::fit_end(words, font, size, slot_w + gap);
             ImGui::SetCursorScreenPos(ImVec2(at.x + (slot_w - ui::text_size(fit.c_str(), font, size).x) / 2, y));
             ui::text(fit.c_str(), font, size, ink);
         };
-        centred(name, Font::Semibold, 14.0f, to.y + px(12), picked ? p.accent : usable ? p.text : p.secondary);
+        const ImU32 ink = picked ? p.accent : usable ? p.text : p.secondary;
+        const std::string words = name;
+        const size_t last = two_lines ? cut(words) : std::string::npos;  // (its number on a line of its own)
+        centred(words.substr(0, last), Font::Semibold, name_size, to.y + px(12), ink);
+        if (last != std::string::npos) {
+            centred(words.substr(last + 1), Font::Semibold, name_size, to.y + px(12) + line, ink);
+        }
         if (!status.empty()) {
-            centred(status, Font::Regular, ui::size::kDetail, to.y + px(32), p.secondary);
+            centred(status, Font::Regular, ui::size::kDetail, to.y + px(12) + line * (two_lines ? 2 : 1), p.secondary);
         }
     }
     focus_tile_ = false;
@@ -13602,6 +13889,12 @@ void App::library_pane(size_t which, float width, float height) {
                 ImGui::OpenPopup("##missions");
                 mission_picked = 0;
             }
+            if (modes) {
+                ImGui::SetCursorScreenPos(line + ImVec2(beside, px(42)));
+                if (noted(ui::button("Boss Rush", Kind::Secondary, half / ui::scale(), !one.game.running()))) {
+                    ImGui::OpenPopup("##bossrush");
+                }
+            }
             const bool opening = ImGui::IsPopupOpen("##missions");
             ImGui::SetNextWindowPos(line + ImVec2(beside, px(42)), ImGuiCond_Always);
             ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(px(10), px(10)));
@@ -13681,35 +13974,74 @@ void App::library_pane(size_t which, float width, float height) {
                 ImGui::PopStyleVar();
                 ImGui::SetNextWindowPos(line + ImVec2(half + px(8), px(42)), ImGuiCond_Always);
             }
-            if (ImGui::IsPopupOpen("##speedrun")) {
+            // The two runs against the clock
+            const auto run_box = [&](const char* id, const char* title, SDL_Texture* look, const char* what,
+                                     const char* rules, const std::string& start, const std::vector<std::string>& bosses = {},
+                                     int* boss = nullptr) {
                 static float run_height = 0.0f; // (never out of the window at the bottom)
+                static int fresh = 0;
                 ImGui::SetNextWindowPos(line + ImVec2(0, std::min(px(84),
                     ImGui::GetIO().DisplaySize.y - px(8) - run_height - line.y)), ImGuiCond_Always);
                 ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(px(16), px(14)));
-                if (ImGui::BeginPopup("##speedrun", ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoMove)) {
+                if (ImGui::BeginPopup(id, ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoMove)) {
                     const float words = inner - px(32);
-                    ui::text("Speedrun", Font::Semibold, 18.0f, p.text);
+                    ui::text(title, Font::Semibold, 18.0f, p.text);
                     ui::gap(8);
-                    static SDL_Texture* look = mode_picture("speedrun", SDL_SCALEMODE_LINEAR);
                     show_picture(look, words);
-                    ui::text("Play the whole game against the clock.", Font::Regular, ui::size::kBody, p.text, words);
+                    ui::text(what, Font::Regular, ui::size::kBody, p.text, words);
                     ui::gap(6);
-                    ui::text("For one player, from Mission 1. The time starts when you land and stops with the last hit on "
-                             "the last boss. Your own difficulty, lives and speed count, and you can continue. No saves, "
-                             "rewind, fast forward, cheats or training.",
-                        Font::Regular, ui::size::kDetail, p.secondary, words);
+                    ui::text(rules, Font::Regular, ui::size::kDetail, p.secondary, words);
+                    if (boss) {
+                        ui::gap(10);
+                        ui::text("Boss", Font::Semibold, ui::size::kDetail, p.text);
+                        ui::gap(6);
+                        ui::dropdown("##boss", bosses, *boss, words / ui::scale());
+                    }
                     ui::gap(12);
                     if (ui::button("Start", Kind::Primary, words / ui::scale())) {
-                        play(which, {"--start", "speedrun"});
+                        play(which, {"--start", start});
                         ImGui::CloseCurrentPopup();
                     }
-                    if (ImGui::IsWindowAppearing()) {
+                    // (on Start: a second time too, as opening puts it on the first thing in the box by itself)
+                    fresh = ImGui::IsWindowAppearing() ? 2 : std::max(fresh - 1, 0);
+                    if (fresh) {
                         ui::focus_item();
                     }
                     run_height = ImGui::GetWindowHeight();
                     ImGui::EndPopup();
                 }
                 ImGui::PopStyleVar();
+            };
+            const bool rush = ImGui::IsPopupOpen("##bossrush");
+            if (rush || ImGui::IsPopupOpen("##speedrun")) {
+                static SDL_Texture* const looks[] = {
+                    mode_picture("speedrun", SDL_SCALEMODE_LINEAR), mode_picture("bossrush", SDL_SCALEMODE_LINEAR)};
+                SDL_Texture* look = looks[rush];
+                if (rush) {
+                    // All of them, or one mission's (kept while the launcher is open)
+                    static std::map<std::string, int> picked;
+                    int& boss = picked[one.id];
+                    std::vector<std::string> bosses = one.id == "mslugxx" ? slugboss::BossNames(slugboss::kXx)
+                        : one.id == "mslug6"                              ? slugboss::BossNames(slugboss::kSix)
+                        : one.id == "mslug"                               ? slugboss::BossNames('1')
+                        : one.id == "mslugx"                              ? slugboss::BossNames('X')
+                                                                          : slugboss::BossNames(one.id.back());
+                    bosses.insert(bosses.begin(), "All bosses");
+                    run_box("##bossrush", "Boss Rush", look,
+                        boss ? "Fight one boss against the clock." : "Fight every mission's boss against the clock.",
+                        boss ? "For one player. The time only runs during the fight. Your own difficulty, lives and speed "
+                               "count, and you can continue. No saves, rewind, fast forward, cheats or training."
+                             : "For one player. When you beat a boss, you go on to the next mission's. The time only runs "
+                               "during the fights. Your own difficulty, lives and speed count, and you can continue. No "
+                               "saves, rewind, fast forward, cheats or training.",
+                        boss ? "bossrush" + std::to_string(boss) : std::string("bossrush"), bosses, &boss);
+                } else {
+                    run_box("##speedrun", "Speedrun", look, "Play the whole game against the clock.",
+                        "For one player, from Mission 1. The time starts when you land and stops with the last hit on "
+                        "the last boss. Your own difficulty, lives and speed count, and you can continue. No saves, "
+                        "rewind, fast forward, cheats or training.",
+                        "speedrun");
+                }
             }
             // (never out of the window at the bottom)
             ImGui::SetNextWindowPos(line + ImVec2(mission_picked ? 0.0f : beside, std::min(px(42),

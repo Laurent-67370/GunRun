@@ -3,6 +3,7 @@
 // Modified by deaconblue5 for GunRun, December 2026.
 // The in-game menu (menu.h).
 #include "menu.h"
+#include "slug_crt.h"
 #include "slug_popup.h"
 #include "slug_display.h"
 #include "menu_buttons.h"
@@ -29,18 +30,23 @@ const char *MenuLockedWords = "";
 static std::function<bool()> s_fourThree;
 static const char *const kFourThreeWords = "4:3 always uses the original play area. Your own choice is back as soon as the picture is wider.";
 
+// On a CRT: slug_crt.h (the shared folder of all the games)
+namespace crt { static void Rows(MenuConfig &config); }
+static int CrtLock(const std::string &title) { return slug_crt_on() ? slug::CrtLocked(title) : -1; }
+
 static bool AreaFixed(const std::string &title) { return title == "Play area" && s_fourThree && s_fourThree(); }
 
 static int LockOf(const MenuFeature &feature) {
+    if (const int crt = CrtLock(feature.title); crt != -1) return crt;
     const int lock = MenuLock ? MenuLock(feature.category, feature.title) : -1;
     return lock == -1 && AreaFixed(feature.title) ? 1 : lock;
 }
-static bool s_usesPad = false;
-void MenuUsesPad(bool pad) { s_usesPad = pad; }
+static bool s_usesPad = false, s_select = true;  // (Select alone closes the menu)
+void MenuUsesPad(bool pad, bool select) { s_usesPad = pad; s_select = select; }
 // ("Enter or A": the key, or the button)
 static std::string ByInput(const std::string &name) {
     if (name == "Esc") {
-        return s_usesPad ? "Start+Select" : name;
+        return !s_usesPad ? name : s_select ? "Select" : "Start+Select";
     }
     const size_t at = name.find(" or ");
     return at == std::string::npos ? name : s_usesPad ? name.substr(at + 4) : name.substr(0, at);
@@ -120,6 +126,9 @@ static bool RowLocked(const MenuConfig &config, const std::vector<MenuRow> &firs
     if (kind == kRowFeature) {
         return index < config.features.size() && LockOf(config.features[index]) != -1;
     }
+    if (kind == kRowCommand && index < config.commands.size() && CrtLock(config.commands[index].title) != -1) {
+        return true;
+    }
     if (!MenuLock) {
         return false;
     }
@@ -134,6 +143,7 @@ static bool RowLocked(const MenuConfig &config, const std::vector<MenuRow> &firs
     }
 }
 void Menu::Configure(MenuConfig config) {
+    crt::Rows(config);
     m_config = std::move(config);
     s_fourThree = [this, own = m_config.value] {
         for (size_t i = 0; own && i < m_config.features.size(); i++) {
@@ -297,7 +307,7 @@ void Menu::PageRows(const std::string &name, bool tabbed) {
     }
     const auto pages = [&] {
         for (const MenuPage &under : m_config.pages) {
-            if (under.parent == name && under.name != name && std::find(slugUnlisted.begin(), slugUnlisted.end(), under.name) == slugUnlisted.end() && Exists(under.name) && !(tabbed && InTab(under.name))) {
+            if (under.parent == name && under.name != name && std::find(slugUnlisted.begin(), slugUnlisted.end(), under.name) == slugUnlisted.end() && Exists(under.name) && !(tabbed && InTab(under.name)) && CrtLock(under.name) == -1) {
                 m_rows.push_back({kRowPage, 0, under.name});
             }
         }
@@ -576,8 +586,20 @@ int SlugAnswer() {
     popup.answer = 0;
     return said;
 }
+} // namespace recomp
+#define SLUG_CRT_CHANGE_WORDS                                                                       \
+    "The game will restart from its title, and what you did since its last save is lost. On a CRT " \
+    "it has the original play area."
+#include "slug_crt.inc"
+namespace recomp {
+
 static bool PopupSaid(int which) { // (true: the menu closes)
     popup.on = false;
+    if (crt::question) {
+        const bool note = crt::question == crt::kWhy;
+        crt::Said(which == 0);
+        return note || which == 0;
+    }
     popup.answer = which + 1;
     return which == 0;
 }
@@ -595,7 +617,7 @@ Menu::Chosen Menu::RowButtons(unsigned pressed) {
     }
     const Row row = m_rows[static_cast<size_t>(std::clamp(m_selected, 0, static_cast<int>(m_rows.size()) - 1))];
     const bool press = pressed & kMenuConfirm;
-    if (MenuLock && (press || (row.kind == kRowSpeed && (pressed & (kMenuLeft | kMenuRight)))) && RowLocked(m_config, m_first, row.kind, row.index, row.page)) {
+    if ((MenuLock || slug_crt_on()) && (press || (row.kind == kRowSpeed && (pressed & (kMenuLeft | kMenuRight)))) && RowLocked(m_config, m_first, row.kind, row.index, row.page)) {
         return {};
     }
     // Rows with several values: Left and Right go through them (Confirm goes on to the next, around)
@@ -2032,7 +2054,7 @@ void Menu::DrawTabbed(uint32_t *pixels, int width, int height) const {
     } else if (chosen) {
         Describe(*chosen, title, value, valueKind, description);
         if (RowLocked(m_config, m_first, chosen->kind, chosen->index, chosen->page)) {
-            description = Tr(chosen->kind == kRowFeature && AreaFixed(m_config.features[chosen->index].title) ? kFourThreeWords : MenuLockedWords);
+            description = Tr(chosen->kind == kRowFeature && CrtLock(m_config.features[chosen->index].title) != -1 ? SLUG_CRT_LOCKED : chosen->kind == kRowFeature && AreaFixed(m_config.features[chosen->index].title) ? kFourThreeWords : MenuLockedWords);
         }
     }
     const std::string note = Tr(m_note);

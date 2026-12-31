@@ -143,6 +143,11 @@ def build_practice(build, key):
     objects = []
     for source in (*tools, 'lib/neogecomp/recomp-common/settings.cpp'):
         objects.append(build.cc(source, [*CPP20, MUSASHI, *folders]))
+    # The player's own music: 3, 4 and 5's player, with this game's list of songs
+    songs = '-DSLUG_GAME_HEADER="../../../shared/training/nc/runtime/game.h"'
+    for source in ('shared/slug_music12.cpp', 'lib/neogecomp/port/soundtrack.cpp', 'lib/neogecomp/machine/soundtrack.cpp'):
+        objects.append(build.cc(source, [*QUIET, songs, *folders, *include(SHARED)], source.split('/')[-2] + '_music.o'))
+    objects.append(OBJECTS / 'neogecomp/decoders.cpp.obj')
     for source in ('games12/runngun.cpp', f'games12/{GAMES[key].folder}/game.cpp'):
         objects.append(build.cc(source, [*CPP20, *include(SHARED / 'training/nc/runtime'), *folders]))
     return objects
