@@ -79,11 +79,24 @@ final class Games {
             "268-p2cr.p2", "fbf6b61e",
             "268-v1c.v1", "ae31d60c",
             "268-v2c.v2", "c40613ed"),
+        // An Atomiswave board, not a Neo Geo: bios0.ic23 is awbios.zip's, and the player's files are put back into one
+        // zip for the core (Game6Activity)
+        new Game("mslug6", "Metal Slug 6",
+            "ax3001p01.fmem1", "af67dbce",
+            "ax3001m01.mrom1", "e56417ee",
+            "ax3002m01.mrom2", "1be3bbc1",
+            "ax3003m01.mrom3", "4fe37370",
+            "ax3004m01.mrom4", "2f4c4c6f",
+            "bios0.ic23", "719b2b0b"),
     };
 
     // 3, 4 and 5 run on the other engine (games345), with SDL 3
     static boolean newEngine(Game g) {
         return g.id.equals("mslug3") || g.id.equals("mslug4") || g.id.equals("mslug5");
+    }
+
+    static boolean neoGeo(Game g) {
+        return !g.id.equals("mslug6");
     }
 
     static Game byId(String id) {

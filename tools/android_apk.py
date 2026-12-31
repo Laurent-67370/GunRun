@@ -29,7 +29,8 @@ SDL = slugbuild.SDL2
 SDL3 = slugbuild.SDL3  # Only for 3, 4 and 5
 WORK = slugbuild.MADE / 'apk'
 KEY = slugbuild.P / 'android-debug.keystore'
-GAMES = ('mslug', 'mslug2', 'mslugx', 'mslug3', 'mslug4', 'mslug5')
+GAMES = ('mslug', 'mslug2', 'mslugx', 'mslug3', 'mslug4', 'mslug5', 'mslug6')
+MORE = {'mslug6': ('libms6core.so', 'libms6_game.so')}  # What a game's library loads (ms6/android/build.sh)
 OLDEST, TARGET = '29', '35'  # (Android 10: tools/android.py)
 
 
@@ -87,8 +88,9 @@ def make_apk(tools, android_jar, games):
         file.write(WORK / 'classes.dex', 'classes.dex')
         # The games the first screen offers (LauncherActivity.java)
         file.writestr('assets/games.txt', ''.join(game + '\n' for game in games))
+        more = [slugbuild.OUT / name for game in games for name in MORE.get(game, ())]
         # Not compressed, and aligned below: Android loads a library from the APK as it lies there
-        for library in (SDL / 'lib/libSDL2.so', SDL3 / 'lib/libSDL3.so', *games.values()):
+        for library in (SDL / 'lib/libSDL2.so', SDL3 / 'lib/libSDL3.so', *games.values(), *more):
             file.write(library, f'lib/arm64-v8a/{library.name}', compress_type=zipfile.ZIP_STORED)
     aligned = WORK / 'aligned.apk'
     run(tools / 'zipalign', '-f', '-P', '16', '4', apk, aligned)

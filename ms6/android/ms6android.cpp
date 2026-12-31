@@ -1,0 +1,522 @@
+// SPDX-License-Identifier: GPL-3.0-only
+// GunRun for Android: a small player for Metal Slug 6. It loads the same core and game library as player/ms6play.cpp
+// and shows the picture with OpenGL ES 3. It has none of that player's menu, saves or extras yet: only the picture in
+// 16:9, the sound, the keys of the touch controls, a gamepad and pause.
+//
+//     --roms FOLDER   holds mslug6.zip (with awbios.zip beside it)
+//     --save FOLDER   the board's memory, and the start that is kept after the first one
+//
+// Checks on a PC: --frames N, --keys "FROM-TO name,...", --shot FRAME:FILE.ppm
+#include <SDL3/SDL.h>
+#include <SDL3/SDL_main.h>
+#include <SDL3/SDL_opengles2.h>
+#include <GLES3/gl3.h>
+
+#include <algorithm>
+#include <cstdarg>
+#include <cstdio>
+#include <cstdlib>
+#include <cstring>
+#include <dlfcn.h>
+#include <map>
+#include <string>
+#include <sys/stat.h>
+#include <vector>
+
+#include "libretro.h"
+
+namespace {
+
+constexpr int kLargest = 2048;  // The side of the texture the core draws into
+constexpr int kQueuedMilliseconds = 60;
+
+std::string save_folder;
+retro_hw_render_callback render = {};
+retro_system_av_info video_info = {};
+GLuint picture = 0;
+GLuint picture_target = 0;
+unsigned picture_width = 0;
+unsigned picture_height = 0;
+bool picture_ready = false;
+bool leave = false;
+bool paused = false;
+bool away = false;
+unsigned buttons = 0;
+std::vector<int16_t> sound;
+SDL_Gamepad *gamepad = nullptr;
+
+struct Key {
+	const char *name;
+	SDL_Scancode code;
+	SDL_GamepadButton pad;
+	unsigned button;
+};
+
+// The board's buttons: shoot B, jump A, grenade Y, Slug attack X, change of weapon R (player/ms6play.cpp)
+const Key kKeys[] = {
+	{"up", SDL_SCANCODE_UP, SDL_GAMEPAD_BUTTON_DPAD_UP, RETRO_DEVICE_ID_JOYPAD_UP},
+	{"down", SDL_SCANCODE_DOWN, SDL_GAMEPAD_BUTTON_DPAD_DOWN, RETRO_DEVICE_ID_JOYPAD_DOWN},
+	{"left", SDL_SCANCODE_LEFT, SDL_GAMEPAD_BUTTON_DPAD_LEFT, RETRO_DEVICE_ID_JOYPAD_LEFT},
+	{"right", SDL_SCANCODE_RIGHT, SDL_GAMEPAD_BUTTON_DPAD_RIGHT, RETRO_DEVICE_ID_JOYPAD_RIGHT},
+	{"shoot", SDL_SCANCODE_Z, SDL_GAMEPAD_BUTTON_WEST, RETRO_DEVICE_ID_JOYPAD_B},
+	{"jump", SDL_SCANCODE_X, SDL_GAMEPAD_BUTTON_SOUTH, RETRO_DEVICE_ID_JOYPAD_A},
+	{"grenade", SDL_SCANCODE_C, SDL_GAMEPAD_BUTTON_EAST, RETRO_DEVICE_ID_JOYPAD_Y},
+	{"weapon", SDL_SCANCODE_V, SDL_GAMEPAD_BUTTON_NORTH, RETRO_DEVICE_ID_JOYPAD_R},
+	{"slug", SDL_SCANCODE_B, SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER, RETRO_DEVICE_ID_JOYPAD_X},
+	{"start", SDL_SCANCODE_1, SDL_GAMEPAD_BUTTON_START, RETRO_DEVICE_ID_JOYPAD_START},
+	{"coin", SDL_SCANCODE_3, SDL_GAMEPAD_BUTTON_BACK, RETRO_DEVICE_ID_JOYPAD_SELECT},
+};
+
+[[noreturn]] void fail(const std::string &why) {
+	fprintf(stderr, "%s\n", why.c_str());
+	fflush(stderr);
+#ifdef __ANDROID__
+	SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "Metal Slug 6", why.c_str(), nullptr);
+#endif
+	_Exit(1);
+}
+
+void write_log(retro_log_level level, const char *format, ...) {
+	if (level < RETRO_LOG_WARN && !getenv("MS6_LOG"))
+		return;
+	static int lines = 0;
+	if (++lines > 400)  // The core names every byte the game reads of the BIOS
+		return;
+	va_list values;
+	va_start(values, format);
+	vfprintf(stderr, format, values);
+	va_end(values);
+}
+
+uintptr_t current_target() {
+	return picture_target;
+}
+
+retro_proc_address_t find_function(const char *name) {
+	return reinterpret_cast<retro_proc_address_t>(SDL_GL_GetProcAddress(name));
+}
+
+bool answer_option(retro_variable *option) {
+	static const std::map<std::string, const char *> options = {
+		{"reicast_internal_resolution", "640x480"},
+		{"reicast_threaded_rendering", "disabled"},
+		{"reicast_hle_bios", "disabled"},
+		{"reicast_enable_dsp", "enabled"},
+		{"reicast_allow_service_buttons", "enabled"},
+		{"reicast_alpha_sorting", "per-triangle (normal)"},
+	};
+	const auto found = options.find(option->key);
+	option->value = found == options.end() ? nullptr : found->second;
+	return option->value != nullptr;
+}
+
+bool environment(unsigned command, void *data) {
+	switch (command) {
+	case RETRO_ENVIRONMENT_GET_SYSTEM_DIRECTORY:
+	case RETRO_ENVIRONMENT_GET_SAVE_DIRECTORY:
+		*static_cast<const char **>(data) = save_folder.c_str();
+		return true;
+	case RETRO_ENVIRONMENT_SET_PIXEL_FORMAT:
+		return true;
+	case RETRO_ENVIRONMENT_GET_LOG_INTERFACE:
+		static_cast<retro_log_callback *>(data)->log = write_log;
+		return true;
+	case RETRO_ENVIRONMENT_GET_PREFERRED_HW_RENDER:
+		*static_cast<unsigned *>(data) = RETRO_HW_CONTEXT_OPENGLES3;
+		return true;
+	case RETRO_ENVIRONMENT_SET_HW_RENDER: {
+		auto *asked = static_cast<retro_hw_render_callback *>(data);
+		if (asked->context_type != RETRO_HW_CONTEXT_OPENGLES2)  // What it says for ES 3, too (glsm.c)
+			return false;
+		asked->get_current_framebuffer = current_target;
+		asked->get_proc_address = find_function;
+		render = *asked;
+		return true;
+	}
+	case RETRO_ENVIRONMENT_GET_VARIABLE:
+		return answer_option(static_cast<retro_variable *>(data));
+	case RETRO_ENVIRONMENT_GET_VARIABLE_UPDATE:
+		*static_cast<bool *>(data) = false;
+		return true;
+	case RETRO_ENVIRONMENT_GET_CAN_DUPE:
+		*static_cast<bool *>(data) = true;
+		return true;
+	case RETRO_ENVIRONMENT_SET_SYSTEM_AV_INFO:
+		video_info = *static_cast<retro_system_av_info *>(data);
+		return true;
+	case RETRO_ENVIRONMENT_SET_GEOMETRY:
+		video_info.geometry = *static_cast<retro_game_geometry *>(data);
+		return true;
+	case RETRO_ENVIRONMENT_SHUTDOWN:
+		leave = true;
+		return true;
+	default:
+		return false;
+	}
+}
+
+void take_picture(const void *data, unsigned width, unsigned height, size_t) {
+	if (data != RETRO_HW_FRAME_BUFFER_VALID)
+		return;
+	picture_width = width;
+	picture_height = height;
+	picture_ready = true;
+}
+
+void take_sample(int16_t left, int16_t right) {
+	sound.push_back(left);
+	sound.push_back(right);
+}
+
+size_t take_samples(const int16_t *data, size_t count) {
+	sound.insert(sound.end(), data, data + 2 * count);
+	return count;
+}
+
+void poll_input() {}
+
+int16_t read_input(unsigned port, unsigned device, unsigned, unsigned button) {
+	if (port != 0 || (device & 0xff) != RETRO_DEVICE_JOYPAD)
+		return 0;
+	if (button == RETRO_DEVICE_ID_JOYPAD_MASK)
+		return static_cast<int16_t>(buttons);
+	return button < 16 && (buttons >> button & 1);
+}
+
+void read_buttons() {
+	const bool *keys = SDL_GetKeyboardState(nullptr);
+	buttons = 0;
+	for (const Key &key : kKeys)
+		if (keys[key.code] || (gamepad && SDL_GetGamepadButton(gamepad, key.pad)))
+			buttons |= 1u << key.button;
+	if (!gamepad)
+		return;
+	constexpr int kFar = 14000;
+	const int across = SDL_GetGamepadAxis(gamepad, SDL_GAMEPAD_AXIS_LEFTX);
+	const int down = SDL_GetGamepadAxis(gamepad, SDL_GAMEPAD_AXIS_LEFTY);
+	if (across < -kFar)
+		buttons |= 1u << RETRO_DEVICE_ID_JOYPAD_LEFT;
+	if (across > kFar)
+		buttons |= 1u << RETRO_DEVICE_ID_JOYPAD_RIGHT;
+	if (down < -kFar)
+		buttons |= 1u << RETRO_DEVICE_ID_JOYPAD_UP;
+	if (down > kFar)
+		buttons |= 1u << RETRO_DEVICE_ID_JOYPAD_DOWN;
+}
+
+void read_events() {
+	SDL_Event event;
+	while (SDL_PollEvent(&event)) {
+		switch (event.type) {
+		case SDL_EVENT_QUIT:
+			leave = true;
+			break;
+		case SDL_EVENT_DID_ENTER_BACKGROUND:
+		case SDL_EVENT_WINDOW_FOCUS_LOST:
+			away = true;
+			break;
+		case SDL_EVENT_WILL_ENTER_FOREGROUND:
+		case SDL_EVENT_WINDOW_FOCUS_GAINED:
+			away = false;
+			break;
+		case SDL_EVENT_KEY_DOWN:
+			if (event.key.repeat)
+				break;
+			if (event.key.scancode == SDL_SCANCODE_AC_BACK || event.key.scancode == SDL_SCANCODE_ESCAPE)
+				leave = true;
+			if (event.key.scancode == SDL_SCANCODE_F1)
+				paused = !paused;
+			break;
+		case SDL_EVENT_GAMEPAD_ADDED:
+			if (!gamepad)
+				gamepad = SDL_OpenGamepad(event.gdevice.which);
+			break;
+		case SDL_EVENT_GAMEPAD_REMOVED:
+			if (gamepad && SDL_GetGamepadID(gamepad) == event.gdevice.which) {
+				SDL_CloseGamepad(gamepad);
+				gamepad = nullptr;
+			}
+			break;
+		default:
+			break;
+		}
+	}
+}
+
+void make_target() {
+	GLuint depth = 0;
+	glGenTextures(1, &picture);
+	glBindTexture(GL_TEXTURE_2D, picture);
+	glTexStorage2D(GL_TEXTURE_2D, 1, GL_RGBA8, kLargest, kLargest);
+	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+	glGenRenderbuffers(1, &depth);
+	glBindRenderbuffer(GL_RENDERBUFFER, depth);
+	glRenderbufferStorage(GL_RENDERBUFFER, GL_DEPTH24_STENCIL8, kLargest, kLargest);
+	glGenFramebuffers(1, &picture_target);
+	glBindFramebuffer(GL_FRAMEBUFFER, picture_target);
+	glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, picture, 0);
+	glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_DEPTH_STENCIL_ATTACHMENT, GL_RENDERBUFFER, depth);
+	if (glCheckFramebufferStatus(GL_FRAMEBUFFER) != GL_FRAMEBUFFER_COMPLETE)
+		fail("OpenGL ES: the picture's framebuffer is not complete");
+	glClearColor(0, 0, 0, 1);
+	glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT | GL_STENCIL_BUFFER_BIT);
+}
+
+// The core leaves its own state behind and expects to find it again: only what a blit reads is changed, and put back
+void show(SDL_Window *window) {
+	int width = 0;
+	int height = 0;
+	SDL_GetWindowSizeInPixels(window, &width, &height);
+	const GLboolean scissor = glIsEnabled(GL_SCISSOR_TEST);
+	GLfloat clear[4];
+	GLboolean mask[4];
+	glGetFloatv(GL_COLOR_CLEAR_VALUE, clear);
+	glGetBooleanv(GL_COLOR_WRITEMASK, mask);
+	glDisable(GL_SCISSOR_TEST);
+	glColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
+	glBindFramebuffer(GL_DRAW_FRAMEBUFFER, 0);
+	glClearColor(0, 0, 0, 1);
+	glClear(GL_COLOR_BUFFER_BIT);
+	if (picture_width && picture_height) {
+		// Wide pictures are 16:9 and the board's own 4:3, whatever their size in pixels
+		const double shape = picture_width > 700 ? 16.0 / 9 : 4.0 / 3;
+		const int shown_width = std::min(width, static_cast<int>(height * shape + 0.5));
+		const int shown_height = std::min(height, static_cast<int>(width / shape + 0.5));
+		const int left = (width - shown_width) / 2;
+		const int low = (height - shown_height) / 2;
+		const int from = render.bottom_left_origin ? 0 : picture_height;
+		const int to = render.bottom_left_origin ? picture_height : 0;
+		glBindFramebuffer(GL_READ_FRAMEBUFFER, picture_target);
+		glBlitFramebuffer(0, from, picture_width, to, left, low, left + shown_width, low + shown_height,
+				GL_COLOR_BUFFER_BIT, GL_LINEAR);
+	}
+	SDL_GL_SwapWindow(window);
+	glClearColor(clear[0], clear[1], clear[2], clear[3]);
+	glColorMask(mask[0], mask[1], mask[2], mask[3]);
+	if (scissor)
+		glEnable(GL_SCISSOR_TEST);
+	glBindFramebuffer(GL_FRAMEBUFFER, picture_target);
+}
+
+void write_picture(const std::string &file) {
+	std::vector<unsigned char> pixels(picture_width * picture_height * 4);
+	glBindFramebuffer(GL_FRAMEBUFFER, picture_target);
+	glReadPixels(0, 0, picture_width, picture_height, GL_RGBA, GL_UNSIGNED_BYTE, pixels.data());
+	FILE *out = fopen(file.c_str(), "wb");
+	if (!out)
+		return;
+	fprintf(out, "P6\n%u %u\n255\n", picture_width, picture_height);
+	for (unsigned line = 0; line < picture_height; line++) {
+		const unsigned y = render.bottom_left_origin ? picture_height - 1 - line : line;
+		for (unsigned x = 0; x < picture_width; x++)
+			fwrite(&pixels[(y * picture_width + x) * 4], 1, 3, out);
+	}
+	fclose(out);
+}
+
+struct Held {
+	unsigned from;
+	unsigned to;
+	unsigned button;
+};
+
+std::vector<Held> read_script(const std::string &text) {
+	std::vector<Held> script;
+	for (size_t at = 0; at < text.size();) {
+		const size_t end = std::min(text.find(',', at), text.size());
+		unsigned from = 0;
+		unsigned to = 0;
+		char name[16] = {};
+		if (sscanf(text.substr(at, end - at).c_str(), "%u-%u %15s", &from, &to, name) == 3)
+			for (const Key &key : kKeys)
+				if (!strcmp(key.name, name))
+					script.push_back({from, to, key.button});
+		at = end + 1;
+	}
+	return script;
+}
+
+struct Core {
+	void *library = nullptr;
+
+	template <typename Function> Function *find(const char *name) const {
+		auto *found = reinterpret_cast<Function *>(dlsym(library, name));
+		if (!found)
+			fail(std::string("The core has no ") + name);
+		return found;
+	}
+};
+
+// The operator's settings GunRun starts with (gameSettings in player/ms6play.cpp): the language is English
+void set_language(unsigned char *memory) {
+	memory[0x386913] = 0;
+	memory[0x38693F] = 0;
+}
+
+}  // namespace
+
+int main(int count, char **values) {
+	std::string roms;
+	std::string script_text;
+	std::map<unsigned, std::string> shots;
+	unsigned frames = 0;
+	for (int i = 1; i + 1 < count; i += 2) {
+		const std::string name = values[i];
+		const std::string value = values[i + 1];
+		if (name == "--roms")
+			roms = value;
+		else if (name == "--save")
+			save_folder = value;
+		else if (name == "--frames")
+			frames = atoi(value.c_str());
+		else if (name == "--keys")
+			script_text = value;
+		else if (name == "--shot")
+			shots[atoi(value.c_str())] = value.substr(value.find(':') + 1);
+	}
+	if (roms.empty() || save_folder.empty())
+		fail("--roms FOLDER --save FOLDER");
+	if (const char *log = getenv("RECOMP_LOG"))
+		if (freopen(log, "w", stderr))
+			setvbuf(stderr, nullptr, _IOLBF, 0);
+	mkdir(save_folder.c_str(), 0755);
+	mkdir((save_folder + "/dc").c_str(), 0755);
+
+	// The core reads these. A library's bare name: Android finds it in the app
+	const char *const kGame = "libms6_game.so";
+	setenv("VNBA_GAME_MODULE_PATH", kGame, 0);
+	setenv("VNBA_BOOT_SNAPSHOT", (save_folder + "/ms6_boot.state").c_str(), 1);
+	setenv("VNBA_WS_MODE", "on", 0);
+	setenv("MS6_WIDTH", "854", 0);
+	setenv("MS6_AREA", "full", 0);
+
+	if (!SDL_Init(SDL_INIT_VIDEO | SDL_INIT_AUDIO | SDL_INIT_GAMEPAD))
+		fail(std::string("SDL: ") + SDL_GetError());
+	SDL_GL_SetAttribute(SDL_GL_CONTEXT_PROFILE_MASK, SDL_GL_CONTEXT_PROFILE_ES);
+	SDL_GL_SetAttribute(SDL_GL_CONTEXT_MAJOR_VERSION, 3);
+	SDL_GL_SetAttribute(SDL_GL_CONTEXT_MINOR_VERSION, 0);
+	SDL_GL_SetAttribute(SDL_GL_DOUBLEBUFFER, 1);
+	SDL_Window *window = SDL_CreateWindow("Metal Slug 6", 1280, 720, SDL_WINDOW_OPENGL | SDL_WINDOW_RESIZABLE);
+	if (!window || !SDL_GL_CreateContext(window))
+		fail(std::string("Window or OpenGL ES 3: ") + SDL_GetError());
+	SDL_GL_SetSwapInterval(0);
+	fprintf(stderr, "%s, %s\n", glGetString(GL_RENDERER), glGetString(GL_VERSION));
+	glClearColor(0, 0, 0, 1);
+	glClear(GL_COLOR_BUFFER_BIT);
+	SDL_GL_SwapWindow(window);
+
+	Core core;
+	const char *core_file = getenv("MS6_CORE");
+	core.library = dlopen(core_file ? core_file : "libms6core.so", RTLD_NOW | RTLD_LOCAL);
+	if (!core.library)
+		fail(dlerror());
+	core.find<decltype(retro_set_environment)>("retro_set_environment")(environment);
+	core.find<decltype(retro_set_video_refresh)>("retro_set_video_refresh")(take_picture);
+	core.find<decltype(retro_set_audio_sample)>("retro_set_audio_sample")(take_sample);
+	core.find<decltype(retro_set_audio_sample_batch)>("retro_set_audio_sample_batch")(take_samples);
+	core.find<decltype(retro_set_input_poll)>("retro_set_input_poll")(poll_input);
+	core.find<decltype(retro_set_input_state)>("retro_set_input_state")(read_input);
+	core.find<decltype(retro_init)>("retro_init")();
+	const std::string zip = roms + "/mslug6.zip";
+	const retro_game_info game = {zip.c_str(), nullptr, 0, nullptr};
+	if (!core.find<decltype(retro_load_game)>("retro_load_game")(&game))
+		fail("The core could not load " + zip);
+	core.find<decltype(retro_get_system_av_info)>("retro_get_system_av_info")(&video_info);
+	make_target();
+	if (render.context_reset)
+		render.context_reset();
+	auto *run = core.find<decltype(retro_run)>("retro_run");
+	auto *memory = core.find<decltype(retro_get_memory_data)>("retro_get_memory_data");
+
+	const int rate = static_cast<int>(video_info.timing.sample_rate + 0.5);
+	const SDL_AudioSpec format = {SDL_AUDIO_S16, 2, rate};
+	SDL_AudioStream *stream =
+			SDL_OpenAudioDeviceStream(SDL_AUDIO_DEVICE_DEFAULT_PLAYBACK, &format, nullptr, nullptr);
+	const int wanted = rate * 4 * kQueuedMilliseconds / 1000;
+	if (stream) {
+		const std::vector<char> silence(wanted);
+		SDL_PutAudioStreamData(stream, silence.data(), wanted);
+		SDL_ResumeAudioStreamDevice(stream);
+	} else {
+		fprintf(stderr, "no sound: %s\n", SDL_GetError());
+	}
+
+	// The core gives each picture with the sound that belongs to it: that sound is the game's clock
+	const std::vector<Held> script = read_script(script_text);
+	const std::string kept_start = save_folder + "/ms6_boot.state";
+	bool started = false;
+	unsigned started_at = 0;
+	Uint64 due = SDL_GetTicksNS();
+	Uint64 work = 0;
+	unsigned slow = 0;
+	unsigned measured = 0;
+	for (unsigned frame = 1; !leave && (!frames || frame <= frames); frame++) {
+		read_events();
+		if (paused || away) {
+			if (stream)
+				SDL_PauseAudioStreamDevice(stream);
+			while (!leave && (paused || away)) {
+				SDL_Delay(20);
+				read_events();
+			}
+			if (stream)
+				SDL_ResumeAudioStreamDevice(stream);
+			due = SDL_GetTicksNS();
+		}
+		read_buttons();
+		for (const Held &held : script)
+			if (frame >= held.from && frame <= held.to)
+				buttons |= 1u << held.button;
+		if (!started) {  // Not before the first start is kept: it must hold the game as it is
+			struct stat found;
+			started = stat(kept_start.c_str(), &found) == 0;
+			started_at = frame;
+		} else if (frame - started_at < 1200) {
+			set_language(static_cast<unsigned char *>(memory(RETRO_MEMORY_SYSTEM_RAM)));
+		}
+		sound.clear();
+		picture_ready = false;
+		const Uint64 before = SDL_GetTicksNS();
+		run();
+		const Uint64 took = SDL_GetTicksNS() - before;
+		const Uint64 lasts = sound.size() / 2 * SDL_NS_PER_SECOND / rate;
+		if (started && lasts) {
+			work += took;
+			measured++;
+			slow += took > lasts;
+			if (measured % 1800 == 0)
+				fprintf(stderr, "picture %u: %.1f ms of work each, %u of %u too slow\n", frame,
+						work / 1e6 / measured, slow, measured);
+		}
+		if (stream && !sound.empty()) {
+			const int queued = SDL_GetAudioStreamQueued(stream);
+			// Up to 0.5 % faster or slower, not to be heard, keeps the queue as long as it should be
+			const float off = static_cast<float>(queued - wanted) / wanted;
+			SDL_SetAudioStreamFrequencyRatio(stream, 1 + 0.005f * std::clamp(off, -1.0f, 1.0f));
+			if (queued < wanted * 4)
+				SDL_PutAudioStreamData(stream, sound.data(), static_cast<int>(sound.size() * 2));
+		}
+		if (shots.count(frame) && picture_width)
+			write_picture(shots[frame]);
+		if (!frames) {
+			due += lasts;
+			const Uint64 now = SDL_GetTicksNS();
+			if (now < due)
+				SDL_DelayPrecise(due - now);
+			else if (now - due > SDL_NS_PER_SECOND / 10)
+				due = now;  // It stood still for a moment: no race to catch up
+		}
+		if (picture_ready)
+			show(window);
+	}
+	if (measured)
+		fprintf(stderr, "%.2f ms of work for each of %u pictures, %u too slow\n", work / 1e6 / measured, measured, slow);
+	core.find<decltype(retro_unload_game)>("retro_unload_game")();  // Writes the board's memory
+	fflush(nullptr);
+#ifdef __ANDROID__
+	return 0;  // Game6Activity ends the process
+#else
+	_Exit(0);
+#endif
+}

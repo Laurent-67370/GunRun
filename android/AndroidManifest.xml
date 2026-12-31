@@ -1,10 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- GunRun for Android: Metal Slug 1, 2, 3, 4, 5 and X (tools/android_apk.py). The ROM sets are the player's own: the
+<!-- GunRun for Android: Metal Slug 1 to 6 and X (tools/android_apk.py). The ROM sets are the player's own: the
      first screen copies them into the app's own storage. -->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     package="local.gunrun.mslug"
-    android:versionCode="17"
-    android:versionName="0.17">
+    android:versionCode="18"
+    android:versionName="0.18">
     <uses-sdk android:minSdkVersion="29" android:targetSdkVersion="35" />
     <uses-feature android:glEsVersion="0x00020000" />
     <uses-feature android:name="android.hardware.touchscreen" android:required="false" />
@@ -38,6 +38,15 @@
             android:exported="false"
             android:screenOrientation="sensorLandscape"
             android:process=":game3"
+            android:launchMode="singleTask"
+            android:theme="@android:style/Theme.DeviceDefault.NoActionBar.Fullscreen"
+            android:configChanges="layoutDirection|locale|orientation|uiMode|screenLayout|screenSize|smallestScreenSize
+|keyboard|keyboardHidden|navigation"
+            android:preferMinimalPostProcessing="true" />
+        <activity android:name="local.gunrun.Game6Activity"
+            android:exported="false"
+            android:screenOrientation="sensorLandscape"
+            android:process=":game6"
             android:launchMode="singleTask"
             android:theme="@android:style/Theme.DeviceDefault.NoActionBar.Fullscreen"
             android:configChanges="layoutDirection|locale|orientation|uiMode|screenLayout|screenSize|smallestScreenSize

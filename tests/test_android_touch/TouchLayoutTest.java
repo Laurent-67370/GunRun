@@ -3,7 +3,7 @@
 package local.gunrun;
 
 public class TouchLayoutTest {
-    static final String[] NAMES = {"FIRE", "JUMP", "GRENADE", "START", "PAUSE", "STICK"};
+    static final String[] NAMES = {"FIRE", "JUMP", "GRENADE", "START", "PAUSE", "WEAPON", "STICK"};
     static int failed = 0;
     static void check(boolean ok, String what) {
         if (!ok)
@@ -14,6 +14,7 @@ public class TouchLayoutTest {
     static void screen(int w, int h) {
         float u = Math.min(w, h);
         TouchLayout t = new TouchLayout();
+        t.weapon = true;
         t.fit(w, h);
         String on = " (" + w + "x" + h + ")";
         boolean inside = true, apart = true, centres = true, clearOfGear = true;
@@ -29,7 +30,8 @@ public class TouchLayoutTest {
         check(apart, "no two controls overlap" + on);
         check(centres, "a control's centre hits that control" + on);
         check(clearOfGear, "nothing covers the settings wheel" + on);
-        float sx = t.x[5] * w, sy = t.y[5] * h, sr = 1.35f * t.r[5] * u;
+        float sx = t.x[TouchLayout.STICK] * w, sy = t.y[TouchLayout.STICK] * h,
+              sr = 1.35f * t.r[TouchLayout.STICK] * u;
         boolean free = true;
         for (int a = 0; a < 360; a += 5)
             free &= t.hit(sx + sr * (float) Math.cos(a), sy + sr * (float) Math.sin(a), w, h, false) < 0;
@@ -94,6 +96,7 @@ public class TouchLayoutTest {
 
     static void settings() {
         TouchLayout t = new TouchLayout();
+        t.weapon = true;
         int w = 2400, h = 1080;
         t.move(0, -500, 99999, w, h);
         float r = t.r[0] * Math.min(w, h), before = t.r[1];
@@ -116,7 +119,7 @@ public class TouchLayoutTest {
             t.opacity(-0.1f);
         check(Math.abs(t.alpha - 0.1f) < 1e-5, "opacity stops at 10 %");
         t.vibrate = t.autoFire = false;
-        t.move(5, 700, 500, w, h);
+        t.move(TouchLayout.STICK, 700, 500, w, h);
         TouchLayout back = TouchLayout.load(t.save());
         boolean same = Math.abs(back.alpha - t.alpha) < 1e-3 && !back.vibrate && !back.autoFire && !back.fresh;
         for (int i = 0; i < TouchLayout.COUNT; i++)
@@ -124,6 +127,14 @@ public class TouchLayoutTest {
                 && Math.abs(back.r[i] - t.r[i]) < 1e-3;
         check(same, "save then load gives the same layout");
         TouchLayout def = new TouchLayout();
+        // Version 0.17's line, without the change of weapon: every button stays where the player put it
+        TouchLayout kept = TouchLayout.load("2 0.9 0.8 0.13 0.8 0.85 0.11 0.85 0.5 0.1 0.05 0.2 0.07 0.95 0.1 0.06"
+            + " 0.2 0.7 0.17 0.450 1 1");
+        check(kept.x[TouchLayout.STICK] == 0.2f && kept.y[TouchLayout.STICK] == 0.7f && kept.x[0] == 0.9f
+                && kept.x[TouchLayout.WEAPON] == def.x[TouchLayout.WEAPON] && !kept.fresh,
+            "a line from before the weapon button keeps its places");
+        check(def.hit(def.x[TouchLayout.WEAPON] * 2400, def.y[TouchLayout.WEAPON] * 1080, 2400, 1080, true)
+                != TouchLayout.WEAPON, "the weapon button is not there in the other games");
         String old = "1"
             + " 0.5 0.5 0.1".repeat(7) + " 0.450 0.1600 1"; // (version 0.10's, with A B C D Coin Start Menu)
         for (String bad : new String[] {null, "", "2 1 2 3", "2 a b c", old}) {
@@ -136,6 +147,7 @@ public class TouchLayoutTest {
     public static void main(String[] args) {
         if (args.length == 2) { // (the default places on a screen, for a picture of them)
             TouchLayout t = new TouchLayout();
+        t.weapon = true;
             t.fit(Integer.parseInt(args[0]), Integer.parseInt(args[1]));
             for (int i = 0; i < TouchLayout.COUNT; i++)
                 System.out.println(NAMES[i] + " " + t.x[i] + " " + t.y[i] + " " + t.r[i]);

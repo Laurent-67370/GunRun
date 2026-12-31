@@ -39,7 +39,8 @@ final class GameScreen {
         if (layout == null)
             return;
         int all = ViewGroup.LayoutParams.MATCH_PARENT;
-        layout.addView(new TouchPad(activity, keys), new ViewGroup.LayoutParams(all, all));
+        boolean weapon = chosen(activity).id.equals("mslug6");
+        layout.addView(new TouchPad(activity, keys, weapon), new ViewGroup.LayoutParams(all, all));
     }
 
     static void hideBars(Activity activity) {

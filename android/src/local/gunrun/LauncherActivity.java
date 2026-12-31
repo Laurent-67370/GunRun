@@ -186,7 +186,7 @@ public class LauncherActivity extends Activity {
         for (int i = 0; i < games.size(); i++) {
             Games.Game g = games.get(i);
             List<String> m = Games.missing(dir, g);
-            boolean ready = m.isEmpty() && bios.isEmpty();
+            boolean ready = m.isEmpty() && (bios.isEmpty() || !Games.neoGeo(g));
             any |= ready;
             play.get(i).setText(ready ? getString(R.string.play, g.title)
                                       : getString(R.string.game_to_add, g.title, m.isEmpty() ? "neogeo" : g.id));
@@ -228,9 +228,15 @@ public class LauncherActivity extends Activity {
                 busy = false;
                 refresh(note);
                 if (note == null)
-                    startActivity(new Intent(this, Games.newEngine(g) ? Game3Activity.class : GameActivity.class));
+                    startActivity(new Intent(this, screen(g)));
             });
         }).start();
+    }
+
+    private static Class<?> screen(Games.Game g) {
+        if (!Games.neoGeo(g))
+            return Game6Activity.class;
+        return Games.newEngine(g) ? Game3Activity.class : GameActivity.class;
     }
 
     private int gameProcess() {

@@ -26,9 +26,11 @@ public class TouchPad extends View {
     }
 
     private static final int[] KEYS = {
-        KeyEvent.KEYCODE_Z, KeyEvent.KEYCODE_X, KeyEvent.KEYCODE_C, KeyEvent.KEYCODE_1, KeyEvent.KEYCODE_F1};
+        KeyEvent.KEYCODE_Z, KeyEvent.KEYCODE_X, KeyEvent.KEYCODE_C, KeyEvent.KEYCODE_1, KeyEvent.KEYCODE_F1,
+        KeyEvent.KEYCODE_V};
     private static final int[] NAMES = {
-        R.string.fire, R.string.jump, R.string.grenade, R.string.start, R.string.pause, R.string.stick};
+        R.string.fire, R.string.jump, R.string.grenade, R.string.start, R.string.pause, R.string.weapon,
+        R.string.stick};
     private static final String[] LETTERS = {"A", "B", "C"}; // (as the game's own menus and screens call them)
     private static final int[] DIRS = {
         KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_DOWN, KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT};
@@ -52,11 +54,12 @@ public class TouchPad extends View {
     private final Paint fill = new Paint(Paint.ANTI_ALIAS_FLAG), line = new Paint(Paint.ANTI_ALIAS_FLAG),
                         text = new Paint(Paint.ANTI_ALIAS_FLAG);
 
-    public TouchPad(Context c, Keys keys) {
+    public TouchPad(Context c, Keys keys, boolean weapon) {
         super(c);
         this.keys = keys;
         prefs = c.getSharedPreferences("touch", Context.MODE_PRIVATE);
         layout = TouchLayout.load(prefs.getString("layout", null));
+        layout.weapon = weapon;
         java.util.Arrays.fill(finger, -1);
         line.setStyle(Paint.Style.STROKE);
         text.setTextAlign(Paint.Align.CENTER);
@@ -303,6 +306,8 @@ public class TouchPad extends View {
         float u = unit(), alpha = editing ? Math.max(layout.alpha, 0.6f) : layout.alpha;
         line.setStrokeWidth(Math.max(3, u / 160));
         for (int i = 0; i < TouchLayout.STICK; i++) {
+            if (i == TouchLayout.WEAPON && !layout.weapon)
+                continue;
             float x = layout.x[i] * w, y = layout.y[i] * h, r = layout.r[i] * u;
             boolean held = finger[i] >= 0, letter = i < LETTERS.length;
             fill.setColor(

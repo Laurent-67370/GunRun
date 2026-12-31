@@ -32,9 +32,11 @@
     <string name="grenade">GRENADE</string>
     <string name="start">START</string>
     <string name="pause">PAUSE</string>
+    <string name="weapon">WEAPON</string>
     <string name="stick">STICK</string>
     <string name="auto_fire_on">Auto-fire on</string>
     <string name="auto_fire_off">Auto-fire off</string>
     <string name="stopped">The game stopped</string>
     <string name="copy_text">Copy</string>
+    <string name="first_start">First start: the game is being made ready. This can take a minute.</string>
 </resources>

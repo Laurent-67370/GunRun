@@ -7,7 +7,7 @@ package local.gunrun;
 import java.util.Locale;
 
 final class TouchLayout {
-    static final int FIRE = 0, JUMP = 1, GRENADE = 2, START = 3, PAUSE = 4, STICK = 5, COUNT = 6;
+    static final int FIRE = 0, JUMP = 1, GRENADE = 2, START = 3, PAUSE = 4, WEAPON = 5, STICK = 6, COUNT = 7;
     // The default. Fire, jump and grenade lie in an arc around the right thumb, fire and jump side by side, so it can
     // slide from one to the other; the stick rests where the left thumb falls. Start and the pause menu lie in the
     // black strips a 20:9 phone has beside the 16:9 picture (0.218 of the short side wide). Each: the edge it is
@@ -19,10 +19,12 @@ final class TouchLayout {
         {0, 0.215f, 0.465f, 0.105f},
         {1, 0.110f, -0.220f, 0.070f},
         {0, 0.110f, -0.095f, 0.065f},
+        {0, 0.470f, 0.390f, 0.085f},
         {1, 0.300f, 0.300f, 0.170f},
     };
     static final float MIN_R = 0.04f, MAX_R = 0.25f;
     final float[] x = new float[COUNT], y = new float[COUNT], r = new float[COUNT];
+    boolean weapon; // change of weapon, a button only Metal Slug 6 has; not in the saved line
     boolean fresh; // the default, not yet placed on a screen
     float alpha = 0.45f; // how opaque the controls are, 0.1 .. 1
     boolean vibrate = true;
@@ -59,6 +61,8 @@ final class TouchLayout {
         float s = Math.min(w, h), best = Float.MAX_VALUE;
         int found = -1;
         for (int i = 0; i < (all ? COUNT : STICK); i++) {
+            if (i == WEAPON && !weapon)
+                continue;
             float dx = px - x[i] * w, dy = py - y[i] * h, reach = 1.3f * r[i] * s, d = (float) Math.hypot(dx, dy);
             if (d <= reach && d / r[i] < best) {
                 best = d / r[i];
@@ -100,7 +104,7 @@ final class TouchLayout {
     }
 
     String save() {
-        StringBuilder b = new StringBuilder("2");
+        StringBuilder b = new StringBuilder("3");
         for (int i = 0; i < COUNT; i++)
             b.append(String.format(Locale.ROOT, " %.4f %.4f %.4f", x[i], y[i], r[i]));
         b.append(String.format(Locale.ROOT, " %.3f %d %d", alpha, vibrate ? 1 : 0, autoFire ? 1 : 0));
@@ -114,16 +118,19 @@ final class TouchLayout {
         if (line == null)
             return t;
         String[] p = line.trim().split("\\s+");
-        if (p.length != 1 + 3 * COUNT + 3 || !p[0].equals("2"))
+        boolean older = p[0].equals("2"); // Before the change of weapon, which then keeps its default place
+        int count = older ? COUNT - 1 : COUNT;
+        if (p.length != 1 + 3 * count + 3 || !older && !p[0].equals("3"))
             return t;
         try {
             TouchLayout n = new TouchLayout();
-            for (int i = 0; i < COUNT; i++) {
-                n.x[i] = clamp(Float.parseFloat(p[1 + 3 * i]), 0, 1);
-                n.y[i] = clamp(Float.parseFloat(p[2 + 3 * i]), 0, 1);
-                n.r[i] = clamp(Float.parseFloat(p[3 + 3 * i]), MIN_R, MAX_R);
+            for (int from = 0; from < count; from++) {
+                int i = older && from == WEAPON ? STICK : from;
+                n.x[i] = clamp(Float.parseFloat(p[1 + 3 * from]), 0, 1);
+                n.y[i] = clamp(Float.parseFloat(p[2 + 3 * from]), 0, 1);
+                n.r[i] = clamp(Float.parseFloat(p[3 + 3 * from]), MIN_R, MAX_R);
             }
-            int k = 1 + 3 * COUNT;
+            int k = 1 + 3 * count;
             n.alpha = clamp(Float.parseFloat(p[k]), 0.1f, 1f);
             n.vibrate = !p[k + 1].equals("0");
             n.autoFire = !p[k + 2].equals("0");
