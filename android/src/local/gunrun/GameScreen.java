@@ -3,6 +3,7 @@
 package local.gunrun;
 
 import android.app.Activity;
+import android.app.AlertDialog;
 import android.graphics.Bitmap;
 import android.graphics.Rect;
 import android.os.Handler;
@@ -22,8 +23,12 @@ import java.io.File;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
+import java.text.DateFormat;
+import java.util.Date;
 import java.util.Locale;
 import java.util.Map;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
 
 final class GameScreen {
     // For a game that is started again (Setup): how the last one ended, and whether to load the player's place
@@ -66,6 +71,38 @@ final class GameScreen {
             variable(one.getKey(), one.getValue());
         useLanguage();
         return setup;
+    }
+
+    // On the game's own thread, before it starts. Android took the app away in the middle of a game, and ended it: on from
+    // there, if the player wants to (again: Android itself starts the game once more, as if it had never been away)
+    static void goOn(Activity activity, File left, boolean again) {
+        boolean[] yes = {again};
+        if (left == null || !again && activity.getIntent().getIntExtra(START, 0) != 0)
+            return;
+        CountDownLatch answered = new CountDownLatch(again ? 0 : 1);
+        if (!again)
+            activity.runOnUiThread(()
+                -> new AlertDialog.Builder(activity)
+                       .setTitle(R.string.go_on)
+                       .setMessage(when(left))
+                       .setPositiveButton(R.string.go_on_yes, (dialog, which) -> yes[0] = true)
+                       .setNegativeButton(R.string.go_on_no, null)
+                       .setOnDismissListener(dialog -> answered.countDown())
+                       .show());
+        try {
+            while (!answered.await(100, TimeUnit.MILLISECONDS) && !activity.isDestroyed())
+                ;
+        } catch (InterruptedException e) {
+            return;
+        }
+        if (!yes[0])
+            return;
+        variable("SLUG_LOAD", "100");
+        variable("SLUG_START", "");
+    }
+
+    static String when(File file) {
+        return DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.SHORT).format(new Date(file.lastModified()));
     }
 
     // The menu is in the phone's language, where there is a table for it

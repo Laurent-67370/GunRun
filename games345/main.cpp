@@ -591,11 +591,22 @@ struct Controls {
     // (forced controls as held: autofire put in as the frame reads them, as for the host's own. Run-ahead's kept frames)
     bool forcedAutofire = false;
 
+    // Android takes the app away: SDL says so while it is asked for events, and doesn't answer the next question until the
+    // app is back. While the board reads its controls, in the middle of a frame, there is nothing whole to save, so
+    // it is not asked again before the loop has (leaving)
+    mutable bool reading = false, leaving = false;
+    void Pump() const {
+        if (leaving) return;
+        reading = true;
+        SDL_PumpEvents();
+        reading = false;
+    }
+
     // The controls as Read would make them now, with nothing changed (the coin's pulse, the test switch's hold): the
     // players' as held (before autofire) and the switches. True when nothing but the players' sticks and buttons is
     // held or under way (no coin, Start, test or service): only then may run-ahead keep its frames
     bool Sample(uint32_t out[3]) const {
-        SDL_PumpEvents();
+        Pump();
         const bool *keys = SDL_GetKeyboardState(nullptr);
         if (touch && touch->Shown()) {
             return false; // (the touch screen's controls are read once a frame, a tap lasting some frames: not asked twice)
@@ -662,7 +673,7 @@ struct Controls {
             }
             return;
         }
-        SDL_PumpEvents();
+        Pump();
         const bool *keys = SDL_GetKeyboardState(nullptr);
         uint32_t p1 = port::BoundBits(*table, *bindings, 0, keys, pads[0]);
         if (touch) {
@@ -6372,7 +6383,28 @@ int main(int argc, char **argv) {
                 }
             });
     };
+    // The app may not come back: the autosave now, written when this returns
+    const auto leaves = [&] {
+        controls.leaving = false;
+        const int mission = slugqol::Mission(SlugFacts(), board->ram.data());
+        if (!mission || booting || netOn || replaying || replayRun.playing || matches.playing || slugattack::On() ||
+            SlugQol("autosave", features) != 0 || board->featureWords[slugdebug::kOpened]) {
+            return;
+        }
+        qolSave(mission);
+        qolWriter.Wait();
+    };
+#ifdef __ANDROID__
+    std::function<void()> leavesNow = [&] { controls.reading ? void(controls.leaving = true) : leaves(); };
+    SDL_AddEventWatch(
+        [](void *now, SDL_Event *e) {
+            if (e->type == SDL_EVENT_WILL_ENTER_BACKGROUND) (*static_cast<std::function<void()> *>(now))();
+            return true;
+        },
+        &leavesNow);
+#endif
     while (running) {
+        if (controls.leaving) leaves();
         if (slugMenu) {
             if (!menu.IsOpen() && !recomp::SlugAsking() && slugArea() == areaFirst) {
                 presetUndoSpeed = -1; // kept: the next visit's Cancel goes back to here

@@ -1208,6 +1208,7 @@ static int s_menu_w, s_menu_h, s_menu_x, s_menu_y; // x, y: where the menu is in
 static int s_pulse_coin, s_pulse_test;
 int qol_fps60(void);
 void qol_fps60_set(int on);
+void qol_leaves(const uint32_t *fb);
 static int s_preset_undo60;
 static int s_preset_undo[2] = {-1, -1}; // Speed and stretching before a preset was picked
 static Uint32 s_preset_when;
@@ -1503,6 +1504,7 @@ static int menu_open(const uint32_t *game) {
         SDL_Event e;
         int did = SM_NONE, panel = slug_buttons_open();
         while (did == SM_NONE && SDL_PollEvent(&e)) {
+            if (e.type == SDL_APP_WILLENTERBACKGROUND) qol_leaves(game);
             if (e.type == SDL_WINDOWEVENT && e.window.event == SDL_WINDOWEVENT_FOCUS_GAINED) slug_buttons_again();
             if (e.type == SDL_QUIT) {
                 now_write();
@@ -1748,6 +1750,7 @@ static int qol_wait(const uint32_t *fb) {
     while (qol_away()) {
         SDL_Event e;
         if (!SDL_WaitEventTimeout(&e, 100)) continue;
+        if (e.type == SDL_APP_WILLENTERBACKGROUND && fb) qol_leaves(fb);
         if (e.type == SDL_QUIT) return 0;
         if (e.type == SDL_CONTROLLERDEVICEADDED) pad_added(e.cdevice.which);
         if (e.type == SDL_CONTROLLERDEVICEREMOVED) pad_removed(e.cdevice.which);
@@ -1957,6 +1960,7 @@ bool window_frame(const uint32_t *fb, ng_input_t *in) {
     SDL_Event e;
     while (SDL_PollEvent(&e)) {
         if (e.type == SDL_WINDOWEVENT && e.window.event == SDL_WINDOWEVENT_FOCUS_GAINED) slug_buttons_again();
+        if (e.type == SDL_APP_WILLENTERBACKGROUND) qol_leaves(last);
         lag_heard(&e);
         pointer_heard(&e);
         if (e.type == SDL_QUIT) return false;

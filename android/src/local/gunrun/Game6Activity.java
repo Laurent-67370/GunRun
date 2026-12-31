@@ -16,9 +16,7 @@ import java.io.File;
 import java.io.FileOutputStream;
 import java.io.IOException;
 import java.nio.file.Files;
-import java.text.DateFormat;
 import java.util.Arrays;
-import java.util.Date;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipOutputStream;
 
@@ -49,7 +47,7 @@ public class Game6Activity extends SDLActivity {
         else if (!again() && place().exists())
             new AlertDialog.Builder(this)
                 .setTitle(R.string.go_on)
-                .setMessage(when(place()))
+                .setMessage(GameScreen.when(place()))
                 .setPositiveButton(R.string.go_on_yes, (dialog, which) -> ask(LOAD))
                 .setNegativeButton(R.string.go_on_no, null)
                 .show();
@@ -77,10 +75,6 @@ public class Game6Activity extends SDLActivity {
             shape = area = 0;
         }
         return new File(save(), "states-" + (shape == 2 ? "4x3" : area == 1 ? "original" : "full") + "/slot0.state");
-    }
-
-    private static String when(File file) {
-        return DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.SHORT).format(new Date(file.lastModified()));
     }
 
     @Override

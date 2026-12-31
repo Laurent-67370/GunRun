@@ -35,6 +35,7 @@ public final class SetupTest {
         old();
         startedAgain();
         shapes();
+        away();
         System.exit(failed == 0 ? 0 : 1);
     }
 
@@ -104,6 +105,22 @@ public final class SetupTest {
         now.leaveAgain(Setup.AGAIN);
         again = Setup.takeAgain(home);
         same("another language", List.of(again[0], again[1]), List.of(77, 0));
+    }
+
+    // Taken away by Android in the middle of a game
+    private static void away() throws Exception {
+        File home = folder();
+        Setup now = new Setup(home, "mslug");
+        File save = new File(home, "mslug-100.slot");
+        write(save, "");
+        same("never away", now.left() == null, true);
+        Setup.away(home, true);
+        same("away", now.left(), save);
+        save.setLastModified(System.currentTimeMillis() - 60000);
+        same("an older autosave", now.left() == null, true);
+        write(save, "");
+        Setup.away(home, false);
+        same("back", now.left() == null, true);
     }
 
     // Screen shape, Play area and Machine: a save folder for each kind of save, and the way back to its place

@@ -286,6 +286,30 @@ final class Setup {
         Files.write(again(home).toPath(), (code + (load ? " 0" : "")).getBytes(StandardCharsets.UTF_8));
     }
 
+    // Android took the app away (true), or the player came back to it (false)
+    static void away(File home, boolean away) {
+        File mark = new File(home, "away");
+        try {
+            if (away)
+                Files.write(mark.toPath(), new byte[] {'1'});
+            else
+                mark.delete();
+        } catch (IOException e) {
+            mark.delete();
+        }
+    }
+
+    // The autosave made as the app was taken away, when the player has not come back since: else null
+    File left() {
+        long when = new File(home, "away").lastModified();
+        File[] files = saves().listFiles();
+        for (File file : files == null || when == 0 ? new File[0] : files)
+            if (file.getName().matches("state100\\.bin|.*-100\\.slot")
+                && Math.abs(file.lastModified() - when) < 15000)
+                return file;
+        return null;
+    }
+
     // {the code or 0, 1 to load the place the player was at}, once
     static int[] takeAgain(File home) {
         int[] found = {0, 0};

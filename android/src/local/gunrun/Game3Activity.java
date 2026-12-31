@@ -24,6 +24,8 @@ public class Game3Activity extends SDLActivity {
     private Games.Game game;
     private File home;
     private Setup setup;
+    private File left;
+    private boolean again; // Android starts it once more, after it ended it itself
     private GameMenu menu;
 
     @Override
@@ -33,6 +35,8 @@ public class Game3Activity extends SDLActivity {
         try {
             prepare();
             setup = GameScreen.prepare(this, home, game.id);
+            left = setup.left();
+            again = saved != null;
         } catch (IOException | ErrnoException e) {
             Log.e("GunRun", "prepare", e);
         }
@@ -93,6 +97,19 @@ public class Game3Activity extends SDLActivity {
     }
 
     @Override
+    protected void onStart() {
+        super.onStart();
+        Setup.away(home, false);
+    }
+
+    @Override
+    protected void onStop() {
+        super.onStop();
+        if (!isFinishing())
+            Setup.away(home, true);
+    }
+
+    @Override
     protected void onDestroy() {
         super.onDestroy();
         System.exit(0);
@@ -112,6 +129,7 @@ public class Game3Activity extends SDLActivity {
 
     @Override
     protected String[] getArguments() {
+        GameScreen.goOn(this, left, again);
         String speed = setup == null || setup.fast() ? "2" : "1";
         return new String[] {"--roms", sets().getPath(), "--cpu-speed", speed, "--settings", settings().getPath(),
             "--saves", (setup == null ? new File(home, "saves") : setup.saves()).getPath(), "--software"};
