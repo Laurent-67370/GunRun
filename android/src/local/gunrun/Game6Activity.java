@@ -5,6 +5,7 @@
 package local.gunrun;
 
 import android.app.AlertDialog;
+import android.content.pm.PackageManager;
 import android.os.Bundle;
 import android.os.Process;
 import android.util.Log;
@@ -39,6 +40,11 @@ public class Game6Activity extends SDLActivity {
         GameScreen.variable("MS6_LOADED", getString(R.string.loaded));
         GameScreen.variable("MS6_NOT_SAVED", getString(R.string.not_saved));
         GameScreen.variable("MS6_NOT_LOADED", getString(R.string.not_loaded));
+        String build = "title-" + version() + ".state"; // An older version's could not suit this one
+        GameScreen.variable("MS6_BUILD", String.valueOf(version()));
+        File[] old = save().listFiles((folder, name) -> name.startsWith("title-") && !name.equals(build));
+        for (File file : old != null ? old : new File[0])
+            file.delete();
         super.onCreate(saved);
         GameScreen.addControls(this, mLayout, (code, down) -> {
             if (code == KeyEvent.KEYCODE_F1) {
@@ -58,6 +64,14 @@ public class Game6Activity extends SDLActivity {
                      .setMessage(when(slot(0)))
                      .setPositiveButton(R.string.go_on_yes, (dialog, which) -> ask(LOAD))
                      .setNegativeButton(R.string.go_on_no, null));
+    }
+
+    private long version() {
+        try {
+            return getPackageManager().getPackageInfo(getPackageName(), 0).getLongVersionCode();
+        } catch (PackageManager.NameNotFoundException e) {
+            return 0;
+        }
     }
 
     private File slot(int number) {

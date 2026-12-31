@@ -375,6 +375,21 @@ decltype(retro_serialize) *write_state = nullptr;
 decltype(retro_unserialize) *read_state = nullptr;
 decltype(retro_get_memory_data) *game_memory = nullptr;
 
+// With free play the game leaves out its logos. Only on the way to the title: a coin is asked for again after it
+void set_free_play(bool on) {
+	auto *memory = static_cast<unsigned char *>(game_memory(RETRO_MEMORY_SYSTEM_RAM));
+	for (const unsigned at : {0xeb9d18u, 0xeb9d90u, 0x405deeu})
+		memory[at] = on;
+}
+
+// The title says CREDIT or FREE PLAY at the bottom (toSelect in player/ms6play.cpp)
+bool title_shows() {
+	const auto *memory = static_cast<const unsigned char *>(game_memory(RETRO_MEMORY_SYSTEM_RAM));
+	const bool credit = memory[0x405602] == 'C' && memory[0x405642] == 'R' && memory[0x405682] == 'E';
+	const bool free = memory[0x405682] == 'F' && memory[0x4056c2] == 'R' && memory[0x405702] == 'E';
+	return credit || free;
+}
+
 std::string slot_file(int slot) {
 	return save_folder + "/slot" + std::to_string(slot) + ".state";
 }
@@ -385,9 +400,7 @@ bool in_game() {
 	return started && memory[0x333f90] == 3 && memory[0x3d3b10] == 1;
 }
 
-bool save_game(int slot) {
-	if (!in_game())
-		return false;
+bool write_state_file(const std::string &file) {
 	std::vector<unsigned char> state(state_size());
 	if (!write_state(state.data(), state.size()))
 		return false;
@@ -397,7 +410,6 @@ bool save_game(int slot) {
 		return false;
 	StateHead head = kStateHead;
 	head.size = static_cast<uint32_t>(state.size());
-	const std::string file = slot_file(slot);
 	const std::string part = file + ".part";
 	FILE *out = fopen(part.c_str(), "wb");
 	if (!out)
@@ -408,8 +420,8 @@ bool save_game(int slot) {
 	return written && rename(part.c_str(), file.c_str()) == 0;
 }
 
-bool load_game(int slot) {
-	FILE *in = fopen(slot_file(slot).c_str(), "rb");
+bool read_state_file(const std::string &file) {
+	FILE *in = fopen(file.c_str(), "rb");
 	if (!in)
 		return false;
 	StateHead head = {};
@@ -431,6 +443,20 @@ bool load_game(int slot) {
 	if (uncompress(state.data(), &size, packed.data(), packed.size()) != Z_OK || size != head.size)
 		return false;
 	return read_state(state.data(), state.size());
+}
+
+bool save_game(int slot) {
+	return in_game() && write_state_file(slot_file(slot));
+}
+
+bool load_game(int slot) {
+	return read_state_file(slot_file(slot));
+}
+
+// The game at its title, kept by the first start of each version of the app: the next ones begin there
+std::string title_file() {
+	const char *build = getenv("MS6_BUILD");
+	return save_folder + "/title-" + (build ? build : "0") + ".state";
 }
 
 void tell(const char *variable) {
@@ -583,13 +609,16 @@ int main(int count, char **values) {
 	const std::string kept_start = save_folder + "/ms6_boot.state";
 	unsigned started_at = 0;
 	bool own_settings = true;  // Not in a loaded game, which holds its own
-	Uint64 due = SDL_GetTicksNS();
+	bool hurries = !getenv("MS6_LOGOS");  // To the title: as fast as it goes, without picture or sound
+	bool title_was_away = false;
+	const Uint64 began = SDL_GetTicksNS();
+	Uint64 due = began;
 	Uint64 work = 0;
 	unsigned slow = 0;
 	unsigned measured = 0;
 	for (unsigned frame = 1; !leave && (!frames || frame <= frames); frame++) {
 		read_events();
-		if (paused || away) {
+		if ((paused || away) && !hurries) {  // (the way to the title goes on behind a question of the app)
 			if (stream)
 				SDL_PauseAudioStreamDevice(stream);
 			while (!leave && (paused || away)) {
@@ -614,10 +643,36 @@ int main(int count, char **values) {
 		if (asks.count(frame))
 			asked = asks[frame];
 		if (asked == kQuit || (started && frame - started_at >= 3)) {  // Not before the kept start is in place
-			if (do_asked())
+			if (do_asked()) {
 				own_settings = false;
+				if (hurries) {
+					hurries = false;
+					due = SDL_GetTicksNS();
+				}
+			}
 			played = played || in_game();
 		}
+		if (hurries && started && frame > started_at) {
+			const unsigned since = frame - started_at;
+			constexpr unsigned kTooLong = 3000;
+			if (since == 3 && read_state_file(title_file())) {
+				hurries = false;
+			} else {
+				const bool title = title_shows();
+				title_was_away = title_was_away || !title;
+				const bool there = since > 30 && title_was_away && title;
+				hurries = !there && since < kTooLong;
+				set_free_play(hurries);
+				if (there)
+					write_state_file(title_file());
+			}
+			if (!hurries) {
+				due = SDL_GetTicksNS();
+				fprintf(stderr, "title at picture %u, after %.1f s\n", frame, (due - began) / 1e9);
+			}
+		}
+		if (hurries)
+			buttons = 0;
 		sound.clear();
 		picture_ready = false;
 		const Uint64 before = SDL_GetTicksNS();
@@ -632,7 +687,7 @@ int main(int count, char **values) {
 				fprintf(stderr, "picture %u: %.1f ms of work each, %u of %u too slow\n", frame,
 						work / 1e6 / measured, slow, measured);
 		}
-		if (stream && !sound.empty()) {
+		if (stream && !sound.empty() && !hurries) {
 			const int queued = SDL_GetAudioStreamQueued(stream);
 			// Up to 0.5 % faster or slower, not to be heard, keeps the queue as long as it should be
 			const float off = static_cast<float>(queued - wanted) / wanted;
@@ -642,7 +697,7 @@ int main(int count, char **values) {
 		}
 		if (shots.count(frame) && picture_width)
 			write_picture(shots[frame]);
-		if (!frames) {
+		if (!frames && !hurries) {
 			due += lasts;
 			const Uint64 now = SDL_GetTicksNS();
 			if (now < due)
@@ -650,7 +705,7 @@ int main(int count, char **values) {
 			else if (now - due > SDL_NS_PER_SECOND / 10)
 				due = now;  // It stood still for a moment: no race to catch up
 		}
-		if (picture_ready)
+		if (picture_ready && !hurries)
 			show(window);
 	}
 	if (measured)
