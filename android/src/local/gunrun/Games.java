@@ -26,6 +26,9 @@ final class Games {
     static final String[] BIOS = {
         "000-lo.lo", "5a86cff2", "sfix.sfix", "c2ea0cfd", "sm1.sm1", "94416d67", "sp-s2.sp1", "9036d879"};
 
+    // The home console's system ROM (neogeo.zip as well): one of them, only for the setting Machine
+    static final String[] CONSOLE = {"neo-epo.bin", "d27a71f1", "neo-po.bin", "16d0c132"};
+
     static final Game[] ALL = {
         new Game("mslug", "Metal Slug", "201-c1.c1", "72813676", "201-c2.c2", "96f62574", "201-c3.c3", "5121456a",
             "201-c4.c4", "f4ad59a3", "201-m1.m1", "c28b3253", "201-p1.p1", "08d8daa5", "201-s1.s1", "2f55958d",
@@ -117,11 +120,12 @@ final class Games {
         return null;
     }
 
+    // The settings, saves and scores. 2 and 2 Turbo are one game with two versions, as on the PC
     static File home(File games, Game g) {
-        return new File(games, g.id);
+        return new File(games, g.id.equals("mslug2t") ? "mslug2" : g.id);
     }
     static File roms(File games, Game g) {
-        return new File(home(games, g), "files");
+        return new File(new File(games, g.id), "files");
     }
     // Where a game finds a file: 2 Turbo's pictures and sounds are Metal Slug 2's
     static File path(File games, Game g, int i) {
@@ -139,6 +143,9 @@ final class Games {
         for (int i = 0; i < BIOS.length; i += 2)
             if (BIOS[i + 1].equals(c))
                 return new File(bios(games), BIOS[i]);
+        for (int i = 0; i < CONSOLE.length; i += 2)
+            if (CONSOLE[i + 1].equals(c))
+                return new File(bios(games), CONSOLE[i]);
         for (Game g : ALL)
             for (int i = 0; i < g.files.length; i += 2)
                 if (g.files[i + 1].equals(c))

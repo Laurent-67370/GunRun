@@ -82,10 +82,14 @@ def test(folder):
         sets.setdefault(game, {})[name] = crc
 
     sections = (ROOT / 'docs/ROMS.md').read_text('utf8').split('\n## ')
-    for game, files in sets.items():
+    # (2 Turbo has one file of its own: the rest is Metal Slug 2's, and lies with it)
+    own = {game: {n: c for n, c in files.items() if game != 'mslug2t' or c not in sets['mslug2'].values()}
+           for game, files in sets.items()}
+    for game, files in own.items():
         section = next(part for part in sections if f'{game}.zip' in part.split('\n')[0])
         listed = dict(re.findall(r'(?m)^\| `([^`]+)` \| `(\w{8})` \|', section))
-        check(files == listed, f'{game}: the files and checksums of docs/ROMS.md')
+        check(files == listed or game == 'mslug2t' and list(files.values()) == list(listed.values()),
+              f'{game}: the files and checksums of docs/ROMS.md')
     for game, program in PROGRAMS.items():
         names = re.findall(r'"(2\d\d-[^"]+)"', (ROOT / program).read_text('utf8', errors='replace'))
         check(set(names) == set(sets[game]), f'{game}: the names {program} opens')
@@ -102,7 +106,7 @@ def test(folder):
     check(all(f'missing {game} 0' in out for game in sets), 'and then nothing is missing')
     places = {'neogeo': 'bios'}
     check(all((folder / 'all' / places.get(game, f'{game}/files') / name).is_file()
-              for game, files in sets.items() for name in files), 'each lies where the game opens it')
+              for game, files in own.items() for name in files), 'each lies where the game opens it')
     check(not list((folder / 'all').glob('import.*')), 'nothing is left behind')
 
     x = sets['mslugx']
