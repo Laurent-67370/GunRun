@@ -76,14 +76,14 @@ std::vector<Row> ROWS = {
 	{"hit_box_shot", 0, "Hit boxes", "Player attacks", "Your shots, grenades, explosions and knife.", {"Cyan", "Yellow", "Red", "Pink", "Orange", "Green", "Blue", "Purple", "White", "Hidden"}},
 	{"hit_box_pickup", 0, "Hit boxes", "Pickups", "Where you can pick an item up.", {"Orange", "Yellow", "Red", "Pink", "Green", "Cyan", "Blue", "Purple", "White", "Hidden"}},
 	{"practice_point", 0, recomp::layout::kTraining, "Practice point", "Marks a moment you can go back to as often as you like. Set it with the \\ key or the left trigger. Go back with Backspace or by clicking the left stick. Replay (the ] key, or click the right stick) shows your last try and hands you the controls when it ends.", {}},
-	{"rewind", 0, recomp::layout::kTraining, "Rewind", "Hold R or the left trigger to run the game backwards, up to about a minute. Let go and you play on from there. If the practice point is on too, the left trigger rewinds and the \\ key sets the point.", {}},
+	{"rewind", 0, recomp::layout::kTraining, "Rewind", "Hold R or the left trigger to run the game backwards, up to 90 seconds. Let go and you play on from there. If the practice point is on too, the left trigger rewinds and the \\ key sets the point.", {}},
 	{"rewind_countdown", 0, recomp::layout::kTraining, "Countdown after rewind", "Gives you a countdown to get ready when you let go of rewind. Off goes straight back to the game.", {"Off", "1 second", "3 seconds", "5 seconds"}},
 	{"fast_forward", 0, recomp::layout::kTraining, "Fast forward", "Hold Tab or the right trigger to speed through a part you want to skip.", {}},
 	{"start_mission", 0, recomp::layout::kTraining, SLUG_MISSION, SLUG_MISSION_WORDS, {SLUG_MISSION_OFF, "Mission 2", "Mission 3", "Mission 4", "Mission 5"}},
 	{"start_point", 0, recomp::layout::kTraining, SLUG_PART, "Pick where your first mission starts. That can be the beginning, one of its later parts, or its boss. The missions after it start at the beginning. To go there right now, use Start there.", {"Beginning", "Part 2", "Part 3", "Part 4", "Part 5", "Boss"}},
 	{"start_weapon", 0, recomp::layout::kCheats, "First weapon", "The weapon you have at the start of every life.", {WEAPONS6}},
 	{"infinite_ammo", 0, recomp::layout::kCheats, "Infinite ammo", "Special weapons never run out.", {}},
-	{"invincible", 0, recomp::layout::kCheats, "Invincibility", "Nothing can hit you.", {}},
+	{"invincible", 0, recomp::layout::kCheats, "Invincibility", "Nothing can hurt you.", {}},
 	{"infinite_health", 0, recomp::layout::kCheats, "Infinite vehicle armor", "Your vehicle never breaks down. Its armor fills back up after every hit.", {}},
 	{"infinite_lives", 0, recomp::layout::kCheats, "Infinite lives", "You never run out of lives.", {}},
 	{"infinite_bombs", 0, recomp::layout::kCheats, "Infinite grenades", "Grenades never run out.", {}},
@@ -138,14 +138,14 @@ void configure() {
 	mc.slots = 99;
 	mc.slotInfo = [](int slot) { recomp::MenuSlotInfo i; if (slot6info) { const Slot6 s = slot6info(slot); i.used = s.used; i.when = s.when; } return i; };
 	mc.commands.push_back({slug::kControls, "Set up buttons", "Shows a picture of the controls. Press the button you want for each one as it lights up, then try them out. Start keeps them. The launcher's Controllers page has the same buttons."});
-	mc.commands.push_back({slug::kControls, "Reset buttons", "Puts every key and gamepad button back as it first was, for both players. Press it twice."});
+	mc.commands.push_back({slug::kControls, "Reset buttons", "Puts every key and gamepad button back to the default, for both players. Press it twice."});
 	mc.commands.push_back({recomp::layout::kTabCapture, SLUG_CAP_VIDEO, SLUG_CAP_VIDEO_WORDS});
 	mc.commands.push_back({recomp::layout::kTabCapture, SLUG_CAP_LAST, SLUG_CAP_LAST_WORDS});
 	mc.commands.push_back({recomp::layout::kTabCapture, SLUG_CAP_SHOT, SLUG_CAP_SHOT_WORDS});
 	mc.commands.push_back({recomp::layout::kTabCapture, SLUG_CAP_RUN, "Remembers every button you press, so the game can play the same run back exactly. Choose this again to stop. Loading a save, a reset, going back to a practice point or changing a cheat also ends it. Key: F8."});
 	mc.commands.push_back({recomp::layout::kTabCapture, SLUG_CAP_PLAY, SLUG_CAP_PLAY_WORDS});
 	mc.commands.push_back({recomp::layout::kTabCapture, SLUG_CAP_FOLDER, SLUG_CAP_FOLDER_WORDS});
-	mc.commands.push_back({recomp::layout::kTraining, "Frame advance", "Pauses the game. Then the hotkeys go on from there: O for the next picture, P to play on, unless you changed them."});
+	mc.commands.push_back({recomp::layout::kTraining, "Frame advance", "Lets you study the game one picture at a time. This pauses it. Then O goes on to the next picture, and P plays on, unless you changed those hotkeys."});
 	mc.commands.push_back({recomp::layout::kTraining, SLUG_START, SLUG_START_WORDS});
 	mc.commands.push_back({recomp::layout::kGame, "Score attack", "Get the highest score you can on one credit. For one player, from Mission 1, with the arcade's difficulty and 3 lives. "
 			"No continues or cheats. Your best scores are kept. This leaves the game you're in."});

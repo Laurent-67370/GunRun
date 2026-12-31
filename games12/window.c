@@ -24,6 +24,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include "font8x8_basic.h"
+#include "steam_pad.h"
 #include "../shared/slug_winsize.h"
 #include "../shared/slug_crt.h"
 

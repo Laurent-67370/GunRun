@@ -132,7 +132,7 @@ static const std::vector<recomp::FeatureInfo> &Settings() {
             "HDR doesn't work on a Mac yet. The picture stays the normal one.",
 #else
             "Brighter highlights on an HDR screen, like the Steam Deck OLED's. On any other screen the picture stays "
-            "as it is. Set the brightness in the game's own menu, under Display.",
+            "as it is. Set the brightness in the game's own menu, under Display, Advanced.",
 #endif
             flags, {"Off", "On"}});
         // New settings go here at the end: the ones above are read by their place in the list.

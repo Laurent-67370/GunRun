@@ -54,7 +54,8 @@
 #include "steam.h"
 #include "../../../slug/places.h"
 #include "../../../slug/shortcuts.h"
-#include "../../../../shared/look/recomp-common/slug_display.h"
+#include "../../../../shared/slug_help.h"
+#include "../../../../shared/slug_layout.h"
 #include "../../../../shared/slug_boss_late.h"
 #include "../../../../shared/slug_boss_neo.h"
 #include "../../../../shared/slug_crt.h"
@@ -8655,9 +8656,8 @@ void App::board_card(size_t which, float width) {
     std::vector<FeatureRow> rows;
     for (size_t i = 0; i < one.features.size(); i++) {
         const recomp::FeatureInfo& info = one.features[i];
-        // (and the rows of its Training and Cheats tabs)
-        if ((info.category == about_.board_category || info.flags & recomp::kFeatureOwn) &&
-            !(info.flags & recomp::kFeatureSession) &&
+        // Every option of the game, in the same tabs as in its own menu
+        if (in_launcher(info) && !(info.flags & recomp::kFeatureSession) &&
             (!one.about->feature_shown || one.about->feature_shown(info.name, one.file_path))) {
             rows.push_back({&one.features[i], values[i], "", i, hidden_choices(one, i)});
         }
@@ -9848,6 +9848,15 @@ void App::saves_look() {
 }
 
 // Only the rows this game has. 6 has no choice of speed or machine.
+static bool s_brief = false;  // the rows leave their words to the help above them (feature_list)
+static std::string s_said;     // ... the last row's
+static std::string row_words(const std::string& words) {
+    if (!s_brief) {
+        return words;
+    }
+    s_said = words;
+    return "";
+}
 template <class S> static bool rom_word(const S& one) { return std::string(one.about->file_heading) == "ROM SET"; }
 static bool has_row(const std::vector<recomp::FeatureInfo>& rows, const char* name) {
     return std::any_of(rows.begin(), rows.end(), [&](const recomp::FeatureInfo& f) { return f.name == name; });
@@ -10278,9 +10287,9 @@ void App::features_page(float width) {
         if (std::max({shape, area, speed, stretch}) < shared_.size()) {
             int style =
                 style_of(shared_value(shape), shared_value(area), shared_value(speed), shared_value(stretch), fps60);
-            const std::string words = std::string(Tr("Not sure? Leave it on Modern.")) + " " +
+            const std::string words = row_words( std::string(Tr("Not sure? Leave it on Modern.")) + " " +
                 Tr(style < custom_of(fps60) ? kStyles[style].words
-                                            : "Your own mix of the screen, play area and speed settings below.");
+                                            : "Your own mix of the screen, play area and speed settings below."));
             row(width, "Preset",
                 words.c_str(),
                 190.0f, 36.0f, [&] {
@@ -10302,7 +10311,7 @@ void App::features_page(float width) {
         for (const launcher::Toggle& toggle : slots_.front()->about->display) {
             if (toggle.global) {
                 const bool on = toggle_on(*slots_.front(), toggle);
-                row(width, toggle.title, toggle.detail, 42.0f, 24.0f, [&] {
+                row(width, toggle.title, row_words(Tr(toggle.detail)).c_str(), 42.0f, 24.0f, [&] {
                     if (ui::toggle(toggle.key, on)) {
                         set_toggle(*slots_.front(), toggle, !on);
                     }
@@ -10518,17 +10527,18 @@ void App::feature_row(float width, const FeatureRow& feature, Set set, Offered o
     ImGui::PushID(info.name.c_str());
     ImGui::PushID(static_cast<int>(feature.index));
     // (in the player's language before anything is put after it: the whole is not in the tables)
-    std::string detail = Tr(info.description);
+    std::string detail = Tr(slug::HelpFor(info.title, info.description));
     if (!feature.note.empty()) {
         detail += " " + feature.note;
     }
-    if (own_shader_feature(info)) {
-    }
-    if (info.choices.empty()) {
-        bool on = feature.value != 0;
+    detail = row_words(detail);
+    const bool on_first = info.choices.size() == 2 && info.choices[0] == "On" && info.choices[1] == "Off";
+    if (info.choices.empty() || on_first ||
+        (info.choices.size() == 2 && info.choices[0] == "Off" && info.choices[1] == "On")) {
+        const bool on = (feature.value != 0) != on_first;
         row(width, info.title.c_str(), detail.c_str(), 42.0f, 24.0f, [&] {
             if (ui::toggle("##on", on) && !feature.fixed) {
-                set(feature, on ? 0 : 1);
+                set(feature, on == on_first);
             }
         });
     } else {
@@ -10551,7 +10561,7 @@ void App::feature_row(float width, const FeatureRow& feature, Set set, Offered o
                 set(feature, numbers[static_cast<size_t>(at)]);
             }
         });
-        if (own_shader_feature(info) && !feature.fixed) {
+        if (own_shader_feature(info) && !feature.fixed && !s_brief) {  // (in tabs: under Advanced)
             own_shader_rows(width, feature, [&](int value) { set(feature, value); });
         }
         if (info.name == "custom_soundtrack") {
@@ -10661,9 +10671,9 @@ void App::more_shaders_row(float width) {
     std::error_code error;
     std::string detail = folder.empty()
         ? Tr("Already have RetroArch? Choose its shaders folder and you'll find its presets in every game's menu, "
-             "under Display, Shader list. The launcher doesn't copy or change any of them.")
+             "under Display, Advanced, Shader list. The launcher doesn't copy or change any of them.")
         : folder + ". " +
-            Tr("You'll find its presets in every game's menu, under Display, Shader list. The launcher doesn't copy or "
+            Tr("You'll find its presets in every game's menu, under Display, Advanced, Shader list. The launcher doesn't copy or "
                "change any of them.");
     if (!folder.empty() && !std::filesystem::is_directory(recomp::shaders::PathOf(folder), error)) {
         detail = TrFormat("{} isn't there any more. Choose it again, or remove it.", {folder});
@@ -10832,6 +10842,25 @@ static std::string slug_group(const recomp::FeatureInfo& f) {
     for (const char* n : {"speed", "boot", "system_mode"}) if (f.name == n) return "System";
     return "Game"; // What changes how it plays: difficulty, lives, Vulcan Fix, blood...
 }
+// Its tab, whether it is under Advanced there, and its place: slug_layout.h, as in the games' menus
+struct SlugPlace {
+    std::string tab;
+    bool more;
+    int at;
+};
+static SlugPlace slug_place(const std::string& title, const std::string& group) {
+    const int at = slug::SpotOf(title);
+    std::string tab = slug::TabOf(group);
+    if (tab == "Cheats") {
+        return {tab, false, at};
+    }
+    if (at < slug::kSpotCount) {
+        tab = slug::TabOf(slug::kSpots[at].tab);
+        return tab.empty() || tab == "Play" ? SlugPlace{"Game", true, at} : SlugPlace{tab, slug::kSpots[at].more, at};
+    }
+    return {!tab.empty() ? tab : group == "HDR settings" ? "Display" : group == "Debug" || group == "Hit boxes" ? "Training" : "Game",
+            true, at};
+}
 template <typename Set, typename Offered, typename SetOffered>
 void App::feature_list(float width, const std::vector<FeatureRow>& given, const char* none, Set set_one, Offered offered, SetOffered set_offered,
                        bool whole, bool search_here) {
@@ -10869,7 +10898,31 @@ void App::feature_list(float width, const std::vector<FeatureRow>& given, const 
         row.info = &size;
         row.value = row.value ? 1 : whole_pixels.value ? 2 : 0;
     }
+    // Fast forward and its speed: one row too
+    recomp::FeatureInfo fast;
+    FeatureRow fast_on{}, fast_speed{};
+    std::vector<int> speeds;
+    if (named("fast_forward") != rows.end() && named("fast_forward_speed") != rows.end()) {
+        fast_speed = *named("fast_forward_speed");
+        rows.erase(named("fast_forward_speed"));
+        FeatureRow& row = *named("fast_forward");
+        fast_on = row;
+        fast = *row.info;
+        fast.choices = slug::FastChoices(fast_speed.info->choices, speeds);
+        row.info = &fast;
+        row.hidden.clear();
+        if (row.value) {
+            row.value = static_cast<int>(std::find(speeds.begin(), speeds.end(), fast_speed.value) - speeds.begin()) + 1;
+        }
+    }
     const auto set = [&](const FeatureRow& feature, int value) {
+        if (feature.info == &fast) {
+            if (value) {
+                set_one(fast_speed, speeds[static_cast<size_t>(value - 1)]);
+            }
+            set_one(fast_on, value != 0);
+            return;
+        }
         if (feature.info != &size) {
             set_one(feature, value);
             return;
@@ -10905,7 +10958,7 @@ void App::feature_list(float width, const std::vector<FeatureRow>& given, const 
         matches = 0;
         for (size_t i = 0; i < rows.size(); i++) {
             const recomp::FeatureInfo& feature = *rows[i].info;
-            std::string text = feature.title + "\n" + feature.description + "\n" + feature.category + "\n" +
+            std::string text = feature.title + "\n" + slug::HelpFor(feature.title, feature.description) + "\n" + feature.description + "\n" + feature.category + "\n" +
                 slug_group(feature) + "\n" + feature.name;
             for (const std::string& choice : feature.choices) {
                 text += "\n" + choice;
@@ -10922,98 +10975,184 @@ void App::feature_list(float width, const std::vector<FeatureRow>& given, const 
     if (whole) {
         ui::gap(20);
     }
-    // Overscan: only with 4:3
-    const bool wide = named("shape") != rows.end() && named("shape")->value != 2;
-    // What draws the shaders: only while there is one
+    // What draws the shaders: only while there is one. And no row that does nothing now
     const auto none_chosen = std::any_of(
         rows.begin(), rows.end(), [](const FeatureRow& r) { return r.info->name == "shader" && r.value == 0; });
-    for (size_t i = 0; i < rows.size(); i++) {
-        shown[i] = shown[i] && !(none_chosen && rows[i].info->name == "shader_driver") &&
-            !(wide && rows[i].info->name == "overscan");
-    }
-    std::vector<std::string> categories;
-    for (size_t i = 0; i < rows.size(); i++) {
-        const std::string category = slug_group(*rows[i].info);
-        if (shown[i] && std::find(categories.begin(), categories.end(), category) == categories.end()) {
-            categories.push_back(category);
+    const auto value_of = [&](const char* title) {
+        for (const FeatureRow& row : rows) {
+            if (row.info->title == title) {
+                return row.value;
+            }
+        }
+        return -1;
+    };
+    struct Line {
+        std::string title;
+        int row;  // -1 Preset, -2 Full screen: the launcher's own
+        SlugPlace place;
+    };
+    std::vector<Line> lines;
+    const auto line = [&](const std::string& title, const std::string& group, int row) {
+        lines.push_back({title, row, slug_place(title, group)});
+    };
+    if (whole && words.empty()) {  // (the launcher's own rows: Global settings only)
+        if (display_first_ && !crt) {  // (its presets are of the rows locked now)
+            line("Preset", "Display", -1);
+        }
+        if (display_full_) {
+            line("Full screen", "Display", -2);
         }
     }
-    // In the usual order
-    const auto place = [](const std::string& c) {
-        return c == "Game"       ? 0
-            : c == "Display"     ? 1
-            : c == "Audio"       ? 2
-            : c == "Controls"    ? 3
-            : c == SLUG_LESS_LAG ? 4
-            : c == "System"      ? 5
-                                 : 6;
-    };
-    std::stable_sort(categories.begin(), categories.end(),
-        [&](const std::string& x, const std::string& y) { return place(x) < place(y); });
-    for (const std::string& category : categories) {
-        std::string upper = category;
-        std::transform(upper.begin(), upper.end(), upper.begin(), [](unsigned char c) { return static_cast<char>(std::toupper(c)); });
-        if (whole || categories.size() > 1) {
+    for (size_t i = 0; i < rows.size(); i++) {
+        if (shown[i] && !(none_chosen && rows[i].info->name == "shader_driver") && !slug::Idle(rows[i].info->title, value_of)) {
+            line(rows[i].info->title, slug_group(*rows[i].info), static_cast<int>(i));
+        }
+    }
+    std::stable_sort(lines.begin(), lines.end(), [](const Line& a, const Line& b) { return a.place.at < b.place.at; });
+    std::vector<std::string> tabs;
+    for (const char* tab : slug::kTabOrder) {
+        if (std::any_of(lines.begin(), lines.end(), [&](const Line& one) { return one.place.tab == tab; })) {
+            tabs.push_back(tab);
+        }
+    }
+    // (a page of settings: a tab at a time, the words of the row chosen above them. A few rows, or what a search found:
+    // all of it, each with its words)
+    const bool by_tab = rows.size() > 12 && words.empty();
+    static std::string tab_now, help_title, help;
+    static std::vector<std::string> open;
+    const std::string tab_was = tab_now;
+    ImVec2 help_at{};
+    const float help_height = px(104);
+    if (by_tab) {
+        if (std::find(tabs.begin(), tabs.end(), tab_now) == tabs.end()) {
+            tab_now = tabs.front();
+        }
+        const float left = ImGui::GetCursorScreenPos().x;
+        for (const std::string& tab : tabs) {
+            if (&tab != &tabs.front()) {
+                ImGui::SameLine(0.0f, px(8));
+                if (ImGui::GetCursorScreenPos().x + ui::text_size(Tr(tab).c_str(), Font::Semibold, ui::size::kBody).x + px(36) > left + width) {
+                    ImGui::NewLine();
+                    ui::gap(8);
+                }
+            }
+            if (ui::button(tab.c_str(), tab == tab_now ? Kind::Primary : Kind::Secondary)) {
+                tab_now = tab;
+            }
+        }
+        ui::gap(14);
+        help_at = ImGui::GetCursorScreenPos();
+        ImGui::Dummy(ImVec2(width, help_height));
+        ui::gap(12);
+        if (tab_now != tab_was) {
+            help_title.clear();
+        }
+    }
+    const ImGuiWindow* page = ImGui::GetCurrentWindow();
+    const float stuck = std::max(help_at.y, page->InnerRect.Min.y);  // (it stays in sight)
+    float covered = 0.0f;
+    for (const std::string& tab : tabs) {
+        if (by_tab && tab != tab_now) {
+            continue;
+        }
+        if (!by_tab && (whole || tabs.size() > 1)) {
+            std::string upper = Tr(tab);
+            std::transform(upper.begin(), upper.end(), upper.begin(), [](unsigned char c) { return static_cast<char>(std::toupper(c)); });
             ui::text(upper.c_str(), Font::Semibold, ui::size::kDetail, p.secondary);
             ui::gap(10);
         }
         Card card(width);
         bool first = true;
-        if (category == "Display") {  // (in the order of the games' menus, with their headings: slug_display.h)
-            struct Line {
-                std::string title, heading;
-                int row;
-            };
-            std::vector<Line> lines;
-            const bool own = whole && !feature_search_[0];  // (the rows that are the launcher's: Global settings only)
-            if (own && display_first_ && !crt) {  // (its presets are of the rows locked now)
-                lines.push_back({"Preset", "", -1});
-            }
-            if (own && display_full_) {
-                lines.push_back({"Full screen", "", -2});
-            }
-            for (size_t i = 0; i < rows.size(); i++) {
-                if (slug_group(*rows[i].info) == category && shown[i]) {
-                    lines.push_back({rows[i].info->title, "", static_cast<int>(i)});
+        const auto draw = [&](bool more) {
+            for (const Line& one : lines) {
+                if (one.place.tab != tab || (by_tab && one.place.more != more)) {
+                    continue;
                 }
-            }
-            slug::DisplayOrder(lines, [](const Line& line) { return line.title; });
-            for (const Line& line : lines) {
-                if (!line.heading.empty()) {
-                    ui::gap(first ? 10 : 18);
-                    std::string name = Tr(line.heading.c_str());
-                    std::transform(name.begin(), name.end(), name.begin(), [](unsigned char c) { return static_cast<char>(std::toupper(c)); });
-                    ImGui::SetCursorPosX(ImGui::GetCursorPosX() + px(16));
-                    ui::text(name.c_str(), Font::Semibold, ui::size::kDetail, p.accent);
-                } else if (!first) {
+                if (!first) {
                     inset_separator(width);
                 }
                 first = false;
-                if (line.row == -1) {
+                const ImVec2 from = ImGui::GetCursorScreenPos();
+                s_brief = by_tab;
+                s_said.clear();
+                if (one.row == -1) {
                     display_first_();
-                } else if (line.row == -2 && crt) {
-                    row(width, line.title.c_str(), Tr(SLUG_CRT_LOCKED), 190.0f, 36.0f,
+                } else if (one.row == -2 && crt) {
+                    row(width, one.title.c_str(), row_words(Tr(SLUG_CRT_LOCKED)).c_str(), 190.0f, 36.0f,
                         [&] { ui::button(Tr("On"), Kind::Secondary, 190.0f, false); });
-                } else if (line.row == -2) {
+                } else if (one.row == -2) {
                     display_full_();
                 } else {
-                    feature_row(width, rows[static_cast<size_t>(line.row)], set, offered, set_offered);
+                    feature_row(width, rows[static_cast<size_t>(one.row)], set, offered, set_offered);
+                }
+                s_brief = false;
+                if (!by_tab) {
+                    continue;
+                }
+                const ImRect box(from, ImVec2(from.x + width, ImGui::GetCursorScreenPos().y));
+                const ImRect nav(page->Pos + page->NavRectRel[0].Min, page->Pos + page->NavRectRel[0].Max);
+                const bool focused = ui::focus_shown() && ImGui::IsWindowFocused() && box.Contains(nav.GetCenter());
+                const bool under = ImGui::IsWindowHovered() && ImGui::GetMousePos().y > stuck + help_height &&
+                                   box.Contains(ImGui::GetMousePos());
+                if (focused || (under && !ui::focus_shown()) || help_title.empty()) {
+                    help_title = one.title;
+                }
+                if (help_title == one.title) {
+                    help = s_said;
+                }
+                if (focused && box.Min.y < stuck + help_height && stuck > help_at.y) {
+                    covered = stuck + help_height - box.Min.y;
                 }
             }
-        }
-        for (size_t i = 0; category != "Display" && i < rows.size(); i++) {
-            const recomp::FeatureInfo& feature = *rows[i].info;
-            if (slug_group(feature) != category || !shown[i]) {
-                continue;
-            }
+        };
+        draw(false);
+        if (by_tab && std::any_of(lines.begin(), lines.end(), [&](const Line& one) { return one.place.tab == tab && one.place.more; })) {
+            const auto at = std::find(open.begin(), open.end(), tab);
+            const bool is_open = at != open.end();
             if (!first) {
                 inset_separator(width);
             }
+            row(width, slug::kAdvanced, "", 120.0f, 36.0f, [&] {
+                if (ui::button(is_open ? "Hide" : "Show", Kind::Secondary, 120.0f)) {
+                    if (is_open) {
+                        open.erase(at);
+                    } else {
+                        open.push_back(tab);
+                    }
+                }
+            });
             first = false;
-            feature_row(width, rows[i], set, offered, set_offered);
+            if (is_open) {
+                draw(true);
+                for (const FeatureRow& one : rows) {  // The folders of the shaders and borders, with their own words
+                    if (tab == std::string("Display") && own_shader_feature(*one.info) && !one.fixed) {
+                        inset_separator(width);
+                        own_shader_rows(width, one, [&](int value) { set(one, value); });
+                        break;
+                    }
+                }
+            }
         }
         card.end();
         ui::gap(24);
+    }
+    if (by_tab) {
+        const ImVec2 after = ImGui::GetCursorScreenPos();
+        const ImVec2 at(help_at.x, stuck);
+        ImDrawList* list = ImGui::GetWindowDrawList();
+        list->AddRectFilled(at, at + ImVec2(width, help_height), p.surface, px(4));
+        list->AddRect(at, at + ImVec2(width, help_height), p.accent, px(4), std::max(1.0f, px(1)));
+        list->PushClipRect(at, at + ImVec2(width, help_height), true);
+        ImGui::SetCursorScreenPos(at + ImVec2(px(18), px(12)));
+        ui::text(Tr(help_title).c_str(), Font::Semibold, ui::size::kBody, p.text, width - px(36));
+        ImGui::SetCursorScreenPos(ImVec2(at.x + px(18), ImGui::GetCursorScreenPos().y + px(3)));
+        ui::text(help.c_str(), Font::Regular, ui::size::kDetail, p.secondary, width - px(36));
+        list->PopClipRect();
+        ImGui::SetCursorScreenPos(after);
+        ImGui::Dummy(ImVec2(width, 0));
+        if (covered > 0.0f) {
+            ImGui::SetScrollY(ImGui::GetScrollY() - covered);
+        }
     }
 }
 // ---- Controllers -------------------------------------------------------------------------

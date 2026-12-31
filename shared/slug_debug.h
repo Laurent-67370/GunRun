@@ -59,7 +59,7 @@ inline std::vector<recomp::FeatureInfo> Rows(char game) {
                         : "Press D to destroy every enemy on the screen. D is V on the keyboard and Y on a gamepad, unless you changed it.", 0, {}});
     if (f->paused)
         rows.push_back({"debug_menu", kPage, "Enable debug page",
-            "Lets you open the makers' debug menu in the game, under Esc > Training > Debug. It's mostly in Japanese, and "
+            "Lets you open the makers' debug menu in the game, under Esc > Training > Advanced > Debug. It's mostly in Japanese, and "
             "things can break. Autosave turns off once you've opened it, until you restart the game.",
             0, {}});
     return rows;

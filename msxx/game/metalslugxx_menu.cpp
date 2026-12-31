@@ -185,7 +185,7 @@ void Configure(bool opening = true) {
       {"Controls", "Set up buttons", "Shows a picture of the controls. Press the button you want for each one as it lights up, then try them out. Start "
                                      "keeps them. The launcher's Controllers page has the same buttons. They count instead of the game's own Controls page."},
       {"Controls", "Reset buttons", "Puts every key and gamepad button back to the default, for both players. Press it twice."},
-      {"Training", "Frame advance", "Pauses the game. Then the hotkeys go on from there: O for the next picture, P to play on, unless you changed them."},
+      {"Training", "Frame advance", "Lets you study the game one picture at a time. This pauses it. Then O goes on to the next picture, and P plays on, unless you changed those hotkeys."},
       {"Training", "Start there", "Starts a new game right now, at the place picked in Mission and Start from, after the soldier select. You'll leave the game you're in."}};
   c.commands.insert(c.commands.begin() + 5, {"Game", SLUG_RUN_TITLE, SLUG_RUN_WORDS});  // (below Score attack)
   c.commands.push_back({SLUG_RUSH_TITLE, SLUG_RUSH_ALL, SLUG_RUSH_WORDS});

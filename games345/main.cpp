@@ -2760,10 +2760,8 @@ int main(int argc, char **argv) {
     const recomp::MenuCommand beginRow{kTrainingPage, SLUG_START, SLUG_START_WORDS};
     // (the Training mode page's Frame advance: after the game's own commands)
     const recomp::MenuCommand stepRow{kTrainingPage, "Frame advance",
-                                      "Stops the game, for studying it a frame at a time: then O, Tab or a gamepad's right trigger "
-                                      "goes on by one frame (held: frame after frame), and the frame's number is at the bottom of "
-                                      "the picture. P, or this row again, starts it again. The game runs exactly the frames it "
-                                      "would; the Speed row above slows it instead."};
+        "Lets you study the game one picture at a time. This pauses it. Then O goes on to the next picture, and P plays "
+        "on, unless you changed those hotkeys."};
     // (the Replay slots page's: ReplayRun)
     const recomp::MenuCommand replayRecordRow{kReplaysPage, "Record replay",
                                               "Records your play from now into the Replay slot below, until this row again (or "

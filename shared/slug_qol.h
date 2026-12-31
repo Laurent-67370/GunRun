@@ -48,7 +48,7 @@
         "On", "Off")                                                                                                   \
     X(boss_health, "Display", "Boss health bar", SLUG_BOSS_WORDS, "Off", "On")
 
-#define SLUG_BOSS_WORDS "Shows a boss's name and how much health he has left, at the top of the screen."
+#define SLUG_BOSS_WORDS "Shows a boss's name and how much health it has left, at the top of the screen."
 
 // ... and one that says itself when it changes (slug_music.h)
 #define SLUG_MUSIC(X)                                                                                                  \
