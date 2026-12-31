@@ -527,6 +527,10 @@ static void entrance_floor(void) {
     for (int d = 1; 16 * (d - 1) < left_margin - x; d++)
         memcpy(ring + 128 * ((first + 32 - d) & 31), ring + 128 * first, 128);
 }
+#else
+// Without the translated code the margin is never extended, and these have nothing to do. exec.c still calls them.
+void ms1_ground(uint32_t obj, uint32_t list) { (void)obj; (void)list; }
+void ms1_window(uint32_t obj) { (void)obj; }
 #endif
 
 static void extended(uint8_t *rom, size_t size, int width) {
@@ -633,6 +637,10 @@ const ng_game_t k_mslug = {
 };
 
 unsigned ms1_program(uint8_t **at) {
+#ifndef MSLUG_HAVE_RECOMP
+    (void)at; // Nothing of the program is changed for the margin: as if no game had begun
+    return 0;
+#else
     if (!live_rom) return 0;
     size_t from = 0x969e8, to = 0x96a36;
     for (int i = 0; i < changed_n; i++) {
@@ -646,4 +654,5 @@ unsigned ms1_program(uint8_t **at) {
     }
     *at = live_rom + from;
     return (unsigned)(to - from);
+#endif
 }

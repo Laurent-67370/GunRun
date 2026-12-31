@@ -759,6 +759,10 @@ int ng_main(int argc, char **argv, const ng_game_t *game,
         _putenv("MSLUG_RAW=0");
         _putenv(timing ? "MSLUG_OPTIMIZED=1" : "MSLUG_OPTIMIZED=0");
     }
+#ifdef SLUG_INTERPRETED
+    /* Full width needs the translated code: without it, it's Widescreen. */
+    _putenv("MSLUG_EXTENDED=0");
+#endif
     if (o.input && load_script(o.input)) return 1;
     /* The window's saved settings; the command line wins. Headless runs
      * never read them, so they behave the same everywhere. */
