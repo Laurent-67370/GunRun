@@ -14062,6 +14062,28 @@ void App::library_pane(size_t which, float width, float height) {
                 ImGui::Dummy(size);
                 ui::gap(10);
             };
+            // Pick a mission's and Boss Rush's: where one begins, or a boss (intro/place-GAME-MISSION-PLACE.png, 400 by 224). Only
+            // the one on show is kept. Not in a window too low for it
+            const auto place_picture = [&](int mission, const std::string& place) -> SDL_Texture* {
+                static std::string kept;
+                static SDL_Texture* made = nullptr;
+                const std::string name = "place-" + one.id + "-" + std::to_string(mission) + "-" + place;
+                if (name != kept) {
+                    SDL_DestroyTexture(made);
+                    made = mode_picture(name.c_str(), SDL_SCALEMODE_LINEAR);
+                    kept = name;
+                }
+                return ImGui::GetIO().DisplaySize.y < px(620) ? nullptr : made;
+            };
+            const auto show_place = [&](SDL_Texture* look, float words) {
+                if (look) {
+                    const ImVec2 at = ImGui::GetCursorScreenPos(), size(words, std::round(words * 224 / 400));
+                    ImGui::GetWindowDrawList()->AddImage(reinterpret_cast<ImTextureID>(look), at, at + size);
+                    ImGui::GetWindowDrawList()->AddRect(at, at + size, IM_COL32(20, 19, 12, 255), 0.0f, px(2));
+                    ImGui::Dummy(size);
+                    ui::gap(8);
+                }
+            };
             if (ImGui::IsPopupOpen("##attack")) {
                 ImGui::SetNextWindowPos(line + ImVec2(0, px(42)), ImGuiCond_Always);
                 ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(px(16), px(14)));
@@ -14116,7 +14138,7 @@ void App::library_pane(size_t which, float width, float height) {
             // The two runs against the clock
             const auto run_box = [&](const char* id, const char* title, SDL_Texture* look, const char* what,
                                      const char* rules, const std::string& start, const std::vector<std::string>& bosses = {},
-                                     int* boss = nullptr) {
+                                     int* boss = nullptr, SDL_Texture* face = nullptr) {
                 static float run_height = 0.0f; // (never out of the window at the bottom)
                 static int fresh = 0;
                 ImGui::SetNextWindowPos(line + ImVec2(0, std::min(px(84),
@@ -14126,7 +14148,11 @@ void App::library_pane(size_t which, float width, float height) {
                     const float words = inner - px(32);
                     ui::text(title, Font::Semibold, 18.0f, p.text);
                     ui::gap(8);
-                    show_picture(look, words);
+                    if (face) {
+                        show_place(face, words);
+                    } else {
+                        show_picture(look, words);
+                    }
                     ui::text(what, Font::Regular, ui::size::kBody, p.text, words);
                     ui::gap(6);
                     ui::text(rules, Font::Regular, ui::size::kDetail, p.secondary, words);
@@ -14173,7 +14199,8 @@ void App::library_pane(size_t which, float width, float height) {
                              : "For one player. When you beat a boss, you go on to the next mission's. The time only runs "
                                "during the fights. Your own difficulty, lives and speed count, and you can continue. No "
                                "saves, rewind, fast forward, cheats or training.",
-                        boss ? "bossrush" + std::to_string(boss) : std::string("bossrush"), bosses, &boss);
+                        boss ? "bossrush" + std::to_string(boss) : std::string("bossrush"), bosses, &boss,
+                        boss ? place_picture(boss, "boss") : nullptr);
                 } else {
                     run_box("##speedrun", "Speedrun", look, "Play the whole game against the clock.",
                         "For one player, from Mission 1. The time starts when you land and stops with the last hit on "
@@ -14183,16 +14210,32 @@ void App::library_pane(size_t which, float width, float height) {
                 }
             }
             // (never out of the window at the bottom)
-            ImGui::SetNextWindowPos(line + ImVec2(mission_picked ? 0.0f : beside, std::min(px(42),
+            ImGui::SetNextWindowPos(line + ImVec2(0.0f, std::min(px(42),
                 ImGui::GetIO().DisplaySize.y - px(8) - missions_height - line.y)), ImGuiCond_Always);
             if (opening &&
                 ImGui::BeginPopup("##missions", ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoMove)) {
                 bool fresh = ImGui::IsWindowAppearing() || missions_fresh;
                 missions_fresh = false;
                 const slug::Places& places = slug::PlacesOf(one.id);
-                const float width = (mission_picked ? inner : half) / ui::scale() - 20.0f;
-                const auto item = [&](const char* label) {
+                const float width = inner / ui::scale() - 20.0f;
+                // What the pointer or the gamepad went to last
+                static int seen = 0, on = -1;
+                if (fresh) {
+                    seen = 0, on = -1;
+                }
+                const auto place_name = [&](int place) {
+                    return places.boss && place == places.boss ? std::string("boss") : std::to_string(place);
+                };
+                show_place(mission_picked ? place_picture(mission_picked, place_name(seen))
+                                          : place_picture(seen + 1, "0"), width * ui::scale());
+                const auto item = [&](const char* label, int number) {
                     const bool pressed = ui::button(label, Kind::Secondary, width);
+                    const ImVec2 moved = ImGui::GetIO().MouseDelta;
+                    if (ImGui::IsItemHovered() && (moved.x != 0.0f || moved.y != 0.0f)) {
+                        seen = number;
+                    } else if (ImGui::IsItemFocused() && on != number) {
+                        seen = on = number;
+                    }
                     if (fresh) {
                         ui::focus_item();
                         fresh = false;
@@ -14204,7 +14247,9 @@ void App::library_pane(size_t which, float width, float height) {
                         if (mission > 1) {
                             ui::gap(6);
                         }
-                        if (item(TrFormat("Mission {}", {std::to_string(mission)}).c_str())) {
+                        const std::string title =
+                            TrFormat("Mission {}", {std::to_string(mission)}) + ": " + places.where[mission - 1];
+                        if (item(title.c_str(), mission - 1)) {
                             mission_picked = mission;
                             missions_fresh = true;
                         }
@@ -14220,7 +14265,7 @@ void App::library_pane(size_t which, float width, float height) {
                         if (place) {
                             ui::gap(6);
                         }
-                        if (item(name.c_str())) {
+                        if (item(name.c_str(), place)) {
                             play(which, {"--start", std::to_string(mission), "--from", std::to_string(place)});
                             ImGui::CloseCurrentPopup();
                         }
