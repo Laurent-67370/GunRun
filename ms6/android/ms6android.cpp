@@ -1,12 +1,12 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // GunRun for Android: a small player for Metal Slug 6. It loads the same core and game library as player/ms6play.cpp
 // and shows the picture with OpenGL ES 3. It has none of that player's menu or extras yet: only the picture in 16:9,
-// the sound, the keys of the touch controls, a gamepad, pause and saves (the app's own menu asks for them: Game6Activity).
+// the sound, the keys of the touch controls, a gamepad, pause, 60 fps and saves (Game6Activity's menu asks for them).
 //
 //     --roms FOLDER   holds mslug6.zip (with awbios.zip beside it)
 //     --save FOLDER   the board's memory, and the start that is kept after the first one
 //
-// Checks on a PC: --frames N, --keys "FROM-TO name,...", --shot FRAME:FILE.ppm, --ask FRAME:WHAT
+// Checks on a PC: --frames N, --keys "FROM-TO name,...", --shot FRAME:FILE.ppm, --ask FRAME:WHAT, --paced 1
 #include <SDL3/SDL.h>
 #include <SDL3/SDL_main.h>
 #include <SDL3/SDL_opengles2.h>
@@ -37,6 +37,11 @@ retro_hw_render_callback render = {};
 retro_system_av_info video_info = {};
 GLuint picture = 0;
 GLuint picture_target = 0;
+GLuint half_picture = 0;
+GLuint half_target = 0;
+bool half_ready = false;  // The core made a picture halfway to this one
+unsigned half_width = 0;
+unsigned half_height = 0;
 unsigned picture_width = 0;
 unsigned picture_height = 0;
 bool picture_ready = false;
@@ -47,12 +52,16 @@ unsigned buttons = 0;
 std::vector<int16_t> sound;
 SDL_Gamepad *gamepad = nullptr;
 
-// What the app's menu asks for: 1 to 3 save there, 10 loads the game as it was left, 11 to 13 a save, 99 ends the game
+// What the app's menu asks for: 1 to 3 save there, 10 loads the game as it was left, 11 to 13 a save,
+// 20 and 21 turn 60 fps off and on, 99 ends the game
 std::atomic<int> asked{0};
 constexpr int kLoad = 10;
+constexpr int kSmooth = 20;
 constexpr int kQuit = 99;
 bool started = false;  // The game's own program runs: it can be saved and loaded
 bool played = false;   // A game was in progress since the start
+bool smooth = false;   // 60 fps: the game makes 30 pictures a second, and the core draws one halfway between two
+unsigned smooth_rests = 0;  // Pictures to go without, where the phone was too slow for it
 
 struct Key {
 	const char *name;
@@ -272,8 +281,37 @@ void make_target() {
 	glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT | GL_STENCIL_BUFFER_BIT);
 }
 
+// Called by the core with the halfway picture in picture_target, before it draws the game's own there
+void keep_half() {
+	if (!picture_width || !picture_height)
+		return;
+	if (!half_target) {
+		GLint bound = 0;
+		glGetIntegerv(GL_TEXTURE_BINDING_2D, &bound);
+		glGenTextures(1, &half_picture);
+		glBindTexture(GL_TEXTURE_2D, half_picture);
+		glTexStorage2D(GL_TEXTURE_2D, 1, GL_RGBA8, kLargest, kLargest);
+		glBindTexture(GL_TEXTURE_2D, bound);
+		glGenFramebuffers(1, &half_target);
+		glBindFramebuffer(GL_FRAMEBUFFER, half_target);
+		glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, half_picture, 0);
+	}
+	const GLboolean scissor = glIsEnabled(GL_SCISSOR_TEST);
+	glDisable(GL_SCISSOR_TEST);
+	glBindFramebuffer(GL_READ_FRAMEBUFFER, picture_target);
+	glBindFramebuffer(GL_DRAW_FRAMEBUFFER, half_target);
+	glBlitFramebuffer(0, 0, picture_width, picture_height, 0, 0, picture_width, picture_height, GL_COLOR_BUFFER_BIT,
+			GL_NEAREST);
+	if (scissor)
+		glEnable(GL_SCISSOR_TEST);
+	glBindFramebuffer(GL_FRAMEBUFFER, picture_target);
+	half_width = picture_width;
+	half_height = picture_height;
+	half_ready = true;
+}
+
 // The core leaves its own state behind and expects to find it again: only what a blit reads is changed, and put back
-void show(SDL_Window *window) {
+void show(SDL_Window *window, GLuint source) {
 	int width = 0;
 	int height = 0;
 	SDL_GetWindowSizeInPixels(window, &width, &height);
@@ -296,7 +334,7 @@ void show(SDL_Window *window) {
 		const int low = (height - shown_height) / 2;
 		const int from = render.bottom_left_origin ? 0 : picture_height;
 		const int to = render.bottom_left_origin ? picture_height : 0;
-		glBindFramebuffer(GL_READ_FRAMEBUFFER, picture_target);
+		glBindFramebuffer(GL_READ_FRAMEBUFFER, source);
 		glBlitFramebuffer(0, from, picture_width, to, left, low, left + shown_width, low + shown_height,
 				GL_COLOR_BUFFER_BIT, GL_LINEAR);
 	}
@@ -308,10 +346,11 @@ void show(SDL_Window *window) {
 	glBindFramebuffer(GL_FRAMEBUFFER, picture_target);
 }
 
-void write_picture(const std::string &file) {
+void write_picture(const std::string &file, GLuint source) {
 	std::vector<unsigned char> pixels(picture_width * picture_height * 4);
-	glBindFramebuffer(GL_FRAMEBUFFER, picture_target);
+	glBindFramebuffer(GL_FRAMEBUFFER, source);
 	glReadPixels(0, 0, picture_width, picture_height, GL_RGBA, GL_UNSIGNED_BYTE, pixels.data());
+	glBindFramebuffer(GL_FRAMEBUFFER, picture_target);
 	FILE *out = fopen(file.c_str(), "wb");
 	if (!out)
 		return;
@@ -491,7 +530,10 @@ bool do_asked() {
 	const int what = asked.exchange(0);
 	if (what == kQuit)
 		leave = true;
-	else if (what >= kLoad) {
+	else if (what >= kSmooth) {
+		smooth = what > kSmooth;
+		smooth_rests = 0;
+	} else if (what >= kLoad) {
 		const bool loaded = load_game(what - kLoad);
 		tell(loaded ? "MS6_LOADED" : "MS6_NOT_LOADED");
 		return loaded;
@@ -516,6 +558,7 @@ int main(int count, char **values) {
 	std::string script_text;
 	std::map<unsigned, std::string> shots;
 	std::map<unsigned, int> asks;
+	bool paced = false;  // Checks go as fast as they can, else
 	unsigned frames = 0;
 	for (int i = 1; i + 1 < count; i += 2) {
 		const std::string name = values[i];
@@ -530,6 +573,8 @@ int main(int count, char **values) {
 			script_text = value;
 		else if (name == "--shot")
 			shots[atoi(value.c_str())] = value.substr(value.find(':') + 1);
+		else if (name == "--paced")
+			paced = value == "1";
 		else if (name == "--ask")
 			asks[atoi(value.c_str())] = atoi(value.substr(value.find(':') + 1).c_str());
 	}
@@ -585,6 +630,9 @@ int main(int count, char **values) {
 	if (render.context_reset)
 		render.context_reset();
 	auto *run = core.find<decltype(retro_run)>("retro_run");
+	auto *set_half = core.find<void(int, void (*)())>("ms6_half");
+	const char *smooth_text = getenv("MS6_60");
+	smooth = smooth_text && *smooth_text == '1';
 	state_size = core.find<decltype(retro_serialize_size)>("retro_serialize_size");
 	write_state = core.find<decltype(retro_serialize)>("retro_serialize");
 	read_state = core.find<decltype(retro_unserialize)>("retro_unserialize");
@@ -616,6 +664,10 @@ int main(int count, char **values) {
 	Uint64 work = 0;
 	unsigned slow = 0;
 	unsigned measured = 0;
+	unsigned halves_shown = 0;
+	unsigned halves_late = 0;
+	double late_share = 0;
+	const bool real_time = !frames || paced;
 	for (unsigned frame = 1; !leave && (!frames || frame <= frames); frame++) {
 		read_events();
 		if ((paused || away) && !hurries) {  // (the way to the title goes on behind a question of the app)
@@ -675,6 +727,10 @@ int main(int count, char **values) {
 			buttons = 0;
 		sound.clear();
 		picture_ready = false;
+		half_ready = false;
+		if (smooth_rests)
+			smooth_rests--;
+		set_half(smooth && !hurries && !smooth_rests, keep_half);
 		const Uint64 before = SDL_GetTicksNS();
 		run();
 		const Uint64 took = SDL_GetTicksNS() - before;
@@ -696,8 +752,10 @@ int main(int count, char **values) {
 				SDL_PutAudioStreamData(stream, sound.data(), static_cast<int>(sound.size() * 2));
 		}
 		if (shots.count(frame) && picture_width)
-			write_picture(shots[frame]);
-		if (!frames && !hurries) {
+			write_picture(shots[frame], picture_target);
+		if (shots.count(frame) && half_ready)
+			write_picture(shots[frame] + ".half", half_target);
+		if (real_time && !hurries) {
 			due += lasts;
 			const Uint64 now = SDL_GetTicksNS();
 			if (now < due)
@@ -705,11 +763,35 @@ int main(int count, char **values) {
 			else if (now - due > SDL_NS_PER_SECOND / 10)
 				due = now;  // It stood still for a moment: no race to catch up
 		}
+		// The halfway picture takes the moment of the game's own, which follows half a step later. (In a step of a
+		// sixtieth there is nothing to add)
+		constexpr Uint64 kLongStep = SDL_NS_PER_SECOND / 40;
+		const bool same_size = half_width == picture_width && half_height == picture_height;
+		if (half_ready && picture_ready && !hurries && real_time && same_size && lasts > kLongStep) {
+			const Uint64 own = due + lasts / 2;
+			const bool late = SDL_GetTicksNS() + SDL_NS_PER_SECOND / 180 > own;
+			late_share += (late - late_share) * 0.02;
+			if (!late) {
+				show(window, half_target);
+				halves_shown++;
+				const Uint64 now = SDL_GetTicksNS();
+				if (now < own)
+					SDL_DelayPrecise(own - now);
+			} else {
+				halves_late++;
+				if (late_share > 0.4) {  // Nearly every one for a second: two minutes without, instead of to and fro
+					late_share = 0;
+					smooth_rests = 3600;
+					tell("MS6_TOO_MUCH");
+				}
+			}
+		}
 		if (picture_ready && !hurries)
-			show(window);
+			show(window, picture_target);
 	}
 	if (measured)
 		fprintf(stderr, "%.2f ms of work for each of %u pictures, %u too slow\n", work / 1e6 / measured, measured, slow);
+	fprintf(stderr, "60 fps: %u pictures added, %u too late\n", halves_shown, halves_late);
 	keep_left_game();
 	core.find<decltype(retro_unload_game)>("retro_unload_game")();  // Writes the board's memory
 	fflush(nullptr);

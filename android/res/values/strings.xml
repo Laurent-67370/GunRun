@@ -52,4 +52,7 @@
     <string name="load">Load a save</string>
     <string name="quit">Quit the game</string>
     <string name="empty">empty</string>
+    <string name="smooth_on">60 fps: on</string>
+    <string name="smooth_off">60 fps: off</string>
+    <string name="too_much">60 fps is too much here: off for two minutes</string>
 </resources>

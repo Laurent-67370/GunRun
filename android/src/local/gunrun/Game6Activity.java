@@ -25,8 +25,9 @@ import java.util.zip.ZipOutputStream;
 import org.libsdl3.app.SDLActivity;
 
 public class Game6Activity extends SDLActivity {
-    // What ask() takes (ms6android.cpp): a slot to save to, LOAD + a slot (0: the game as it was left), or QUIT
-    private static final int SLOTS = 3, LOAD = 10, QUIT = 99;
+    // What ask() takes (ms6android.cpp): a slot to save to, LOAD + a slot (0: the game as it was left), SMOOTH
+    // + 1 or 0: 60 fps on or off, or QUIT
+    private static final int SLOTS = 3, LOAD = 10, SMOOTH = 20, QUIT = 99;
     private File home;
     private AlertDialog menu;
 
@@ -36,6 +37,8 @@ public class Game6Activity extends SDLActivity {
     protected void onCreate(Bundle saved) {
         home = Games.home(LauncherActivity.gamesFolder(this), GameScreen.chosen(this));
         GameScreen.variable("RECOMP_LOG", Game3Activity.log(home).getPath());
+        GameScreen.variable("MS6_60", smooth() ? "1" : "0");
+        GameScreen.variable("MS6_TOO_MUCH", getString(R.string.too_much));
         GameScreen.variable("MS6_SAVED", getString(R.string.saved));
         GameScreen.variable("MS6_LOADED", getString(R.string.loaded));
         GameScreen.variable("MS6_NOT_SAVED", getString(R.string.not_saved));
@@ -88,14 +91,22 @@ public class Game6Activity extends SDLActivity {
         menu = builder.show();
     }
 
+    private boolean smooth() {
+        return getPreferences(MODE_PRIVATE).getBoolean("smooth", true);
+    }
+
     private void showMenu() {
         String[] rows = {getString(R.string.resume), getString(R.string.save), getString(R.string.load),
-            getString(R.string.quit)};
+            getString(smooth() ? R.string.smooth_on : R.string.smooth_off), getString(R.string.quit)};
         show(new AlertDialog.Builder(this).setTitle(R.string.pause).setItems(rows, (dialog, which) -> {
             menu = null;
             if (which == 1 || which == 2)
                 showSlots(which == 2);
-            else if (which == 3)
+            else if (which == 3) {
+                boolean on = !smooth();
+                getPreferences(MODE_PRIVATE).edit().putBoolean("smooth", on).apply();
+                ask(on ? SMOOTH + 1 : SMOOTH);
+            } else if (which == 4)
                 ask(QUIT);
         }));
     }

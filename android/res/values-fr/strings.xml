@@ -52,4 +52,7 @@
     <string name="load">Charger une sauvegarde</string>
     <string name="quit">Quitter le jeu</string>
     <string name="empty">vide</string>
+    <string name="smooth_on">60 images/s : activé</string>
+    <string name="smooth_off">60 images/s : désactivé</string>
+    <string name="too_much">60 images/s : trop lourd ici, coupé pendant 2 minutes</string>
 </resources>
