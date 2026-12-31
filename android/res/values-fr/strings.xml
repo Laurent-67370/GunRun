@@ -46,16 +46,19 @@
     <string name="go_on_no">Depuis le début</string>
     <string name="too_much">60 images/s : trop lourd ici, coupé pendant 2 minutes</string>
     <string name="add">Ajouter mes jeux</string>
-    <string name="add_line">Depuis mes fichiers .zip</string>
     <string name="help">Aide</string>
     <string name="later">Plus tard</string>
     <string name="to_add">%1$s.zip à ajouter</string>
     <string name="damaged_short">Un fichier est abîmé</string>
     <string name="never_played">Prêt à jouer</string>
     <string name="played">Joué %1$s</string>
-    <string name="last_played">▶ DERNIER JOUÉ</string>
-    <string name="begin_here">COMMENCE ICI</string>
-    <string name="choose">Choisis un jeu</string>
     <string name="welcome">Bienvenue ! Ajoute d’abord tes fichiers .zip</string>
     <string name="starts">%1$s démarre…</string>
+    <string name="choose">CHOISIS TON JEU</string>
+    <string name="play_large">JOUER</string>
+    <string name="add_large">AJOUTER</string>
+    <string name="add_short">Ajouter</string>
+    <string name="attack">Course au score</string>
+    <string name="race">Contre la montre</string>
+    <string name="settings_hint">Réglages, sauvegardes et triche : bouton PAUSE, pendant le jeu.</string>
 </resources>

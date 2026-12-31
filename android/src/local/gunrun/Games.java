@@ -7,6 +7,7 @@ package local.gunrun;
 
 import java.io.File;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Locale;
 
@@ -97,6 +98,12 @@ final class Games {
 
     static boolean neoGeo(Game g) {
         return !g.id.equals("mslug6");
+    }
+
+    // When it came out
+    static int year(Game g) {
+        int[] years = {1996, 1998, 1999, 2000, 2002, 2003, 2006};
+        return years[Arrays.asList(ALL).indexOf(g)];
     }
 
     static Game byId(String id) {

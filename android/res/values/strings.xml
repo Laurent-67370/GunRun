@@ -46,16 +46,19 @@
     <string name="go_on_no">From the start</string>
     <string name="too_much">60 fps is too much here: off for two minutes</string>
     <string name="add">Add my games</string>
-    <string name="add_line">From my .zip files</string>
     <string name="help">Help</string>
     <string name="later">Later</string>
     <string name="to_add">%1$s.zip to add</string>
     <string name="damaged_short">A file is damaged</string>
     <string name="never_played">Ready to play</string>
     <string name="played">Played %1$s</string>
-    <string name="last_played">▶ LAST PLAYED</string>
-    <string name="begin_here">BEGIN HERE</string>
-    <string name="choose">Choose a game</string>
     <string name="welcome">Welcome! Add your .zip files first</string>
     <string name="starts">%1$s starts…</string>
+    <string name="choose">GAME SELECT</string>
+    <string name="play_large">PLAY</string>
+    <string name="add_large">ADD</string>
+    <string name="add_short">Add</string>
+    <string name="attack">Score attack</string>
+    <string name="race">Speedrun</string>
+    <string name="settings_hint">Settings, saves and cheats: the PAUSE button, in the game.</string>
 </resources>

@@ -54,8 +54,12 @@ def android_sdk():
 
 
 def make_icon(file):
-    """GunRun's logo on a dark square"""
+    """GunRun's logo: as it is, and on a dark square"""
     logo = Image.open(HERE.parent / 'docs/logo.png').convert('RGBA')
+    large = logo.copy()
+    large.thumbnail((480, 480))
+    (file.parents[1] / 'drawable-nodpi').mkdir(parents=True)
+    large.save(file.parents[1] / 'drawable-nodpi/logo.png')  # The first screen's
     logo.thumbnail((176, 176))
     icon = Image.new('RGBA', (192, 192), (20, 18, 16, 255))
     icon.alpha_composite(logo, ((192 - logo.width) // 2, (192 - logo.height) // 2))

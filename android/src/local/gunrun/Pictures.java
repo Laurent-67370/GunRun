@@ -21,21 +21,6 @@ final class Pictures {
         return new Rect(left, top, left + width, top + height);
     }
 
-    // As many cards beside each other as show the largest pictures, when all of them share this room
-    static int columns(int cards, int width, int height) {
-        int best = 1;
-        float largest = 0;
-        for (int columns = 1; columns <= cards; columns++) {
-            int rows = (cards + columns - 1) / columns;
-            float size = Math.min((float) width / columns, (float) height / rows * 16 / 9);
-            if (size > largest) {
-                largest = size;
-                best = columns;
-            }
-        }
-        return best;
-    }
-
     // Not a black screen between two scenes, nor a logo on one color: most of the points must differ from one another
     static boolean worthKeeping(Bitmap picture) {
         final int steps = 24;
