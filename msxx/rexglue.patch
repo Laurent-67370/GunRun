@@ -37,7 +37,7 @@ options           volume, sound filter, pause when away, pads and keyboards for 
  include/rex/ui/window_win.h                        |   1 +
  resources/templates/codegen/init_h.inja            |  32 ++-
  src/audio/audio_system.cpp                         |   8 +-
- src/audio/sdl/sdl_audio_driver.cpp                 |  89 +++++-
+ src/audio/sdl/sdl_audio_driver.cpp                 |  94 +++++-
  src/core/CMakeLists.txt                            |  10 +-
  src/core/clock_posix.cpp                           |   6 +
  src/core/dbg_posix.cpp                             |  12 +
@@ -67,7 +67,7 @@ options           volume, sound filter, pause when away, pads and keyboards for 
  src/kernel/xam/xam_input.cpp                       |  29 ++
  src/kernel/xam/xam_net.cpp                         |   6 +-
  src/kernel/xboxkrnl/xboxkrnl_threading.cpp         |   3 +-
- src/kernel/xboxkrnl/xboxkrnl_video.cpp             |  46 +--
+ src/kernel/xboxkrnl/xboxkrnl_video.cpp             |  49 ++--
  src/system/CMakeLists.txt                          |   4 +
  src/system/kernel_state.cpp                        |  20 +-
  src/system/shared_library.cpp                      |   3 +-
@@ -82,7 +82,7 @@ options           volume, sound filter, pause when away, pads and keyboards for 
  src/ui/d3d12/d3d12_presenter.cpp                   | 102 ++++++-
  src/ui/d3d12/d3d12_provider.cpp                    |   3 +-
  src/ui/imgui_drawer.cpp                            |   8 +-
- src/ui/presenter.cpp                               |  18 ++
+ src/ui/presenter.cpp                               |  26 ++
  src/ui/renderdoc_api.cpp                           |   6 +
  src/ui/rex_app.cpp                                 |  53 +++-
  src/ui/vulkan/vulkan_device.cpp                    |   8 +-
@@ -91,13 +91,13 @@ options           volume, sound filter, pause when away, pads and keyboards for 
  src/ui/vulkan/vulkan_presenter.cpp                 | 202 +++++++++++--
  src/ui/window.cpp                                  |  22 ++
  src/ui/window_gtk.cpp                              |  38 +++
- src/ui/window_win.cpp                              |  13 +-
+ src/ui/window_win.cpp                              |  19 +-
  src/ui/windowed_app_context_win.cpp                |  11 +-
  src/ui/windowed_app_main_posix.cpp                 |   3 +
  thirdparty/CMakeLists.txt                          |  23 +-
  thirdparty/crypto/sha256.cpp                       |   3 +-
  thirdparty/renderdoc/renderdoc_app.h               |   3 +-
- 102 files changed, 3054 insertions(+), 485 deletions(-)
+ 102 files changed, 3140 insertions(+), 486 deletions(-)
 diff --git a/CMakeLists.txt b/CMakeLists.txt
 index 83902e7..013bf64 100644
 --- a/CMakeLists.txt
@@ -1049,7 +1049,7 @@ index fe62017..70ce6ec 100644
    }
  
 diff --git a/src/audio/sdl/sdl_audio_driver.cpp b/src/audio/sdl/sdl_audio_driver.cpp
-index 46719f3..79208b7 100644
+index 46719f3..4b07198 100644
 --- a/src/audio/sdl/sdl_audio_driver.cpp
 +++ b/src/audio/sdl/sdl_audio_driver.cpp
 @@ -3,6 +3,7 @@
@@ -1160,17 +1160,22 @@ index 46719f3..79208b7 100644
        std::memset(data, 0, len);
        if (!SDL_PutAudioStreamData(stream, data, len)) {
          REXAPU_ERROR("SDL_PutAudioStreamData() failed while filling silence: {}", SDL_GetError());
-@@ -183,7 +254,8 @@ void SDLAudioDriver::SDLCallback(void* userdata, SDL_AudioStream* stream, int ad
+@@ -183,7 +254,13 @@ void SDLAudioDriver::SDLCallback(void* userdata, SDL_AudioStream* stream, int ad
      } else {
        auto buffer = driver->frames_queued_.front();
        driver->frames_queued_.pop();
 -      if (REXCVAR_GET(audio_mute)) {
++      if (auto* on_music = rex::options::on_music.load()) {
++        if (const float* music = on_music(driver)) {
++          for (size_t i = 0; i < 2 * channel_samples_; ++i) buffer[i] = rex::byte_swap(rex::byte_swap(buffer[i]) + music[i]);
++        }
++      }
 +      AudioTap(driver, buffer, driver->frames_queued_.size());
 +      if (REXCVAR_GET(audio_mute) || (REXCVAR_GET(audio_mute_unfocused) && rex::options::away)) {
          std::memset(data, 0, len);
        } else {
          switch (driver->sdl_device_channels_) {
-@@ -197,6 +269,19 @@ void SDLAudioDriver::SDLCallback(void* userdata, SDL_AudioStream* stream, int ad
+@@ -197,6 +274,19 @@ void SDLAudioDriver::SDLCallback(void* userdata, SDL_AudioStream* stream, int ad
              assert_unhandled_case(driver->sdl_device_channels_);
              break;
          }
@@ -3945,7 +3950,7 @@ index 4351404..d7b8cdf 100644
      bool is_self_suspend = current_thread && current_thread == thread.get();
      if (is_self_suspend) {
 diff --git a/src/kernel/xboxkrnl/xboxkrnl_video.cpp b/src/kernel/xboxkrnl/xboxkrnl_video.cpp
-index 3e8e12d..c631e2e 100644
+index 3e8e12d..171ebe3 100644
 --- a/src/kernel/xboxkrnl/xboxkrnl_video.cpp
 +++ b/src/kernel/xboxkrnl/xboxkrnl_video.cpp
 @@ -3,6 +3,7 @@
@@ -4008,7 +4013,7 @@ index 3e8e12d..c631e2e 100644
      }
    }
    return uint32_t(std::clamp(configured_height, 480, 0x0FFF));
-@@ -81,6 +77,18 @@ float GetConfiguredVideoModeRefreshRate() {
+@@ -81,6 +77,19 @@ float GetConfiguredVideoModeRefreshRate() {
  }
  }  // namespace
  
@@ -4018,6 +4023,7 @@ index 3e8e12d..c631e2e 100644
 +std::atomic<int> device{0};
 +std::atomic<int> pads_off{0};
 +std::atomic<void (*)(const void*, const float*)> on_sound{nullptr};
++std::atomic<const float* (*)(const void*)> on_music{nullptr};
 +std::atomic<bool> away{false}, held{false}, closing{false};
 +std::atomic<void (*)(uint32_t, void*)> on_pad{nullptr};
 +std::atomic<uint16_t (*)(uint32_t, uint16_t)> on_keys{nullptr};
@@ -4027,7 +4033,16 @@ index 3e8e12d..c631e2e 100644
  namespace rex::kernel::xboxkrnl {
  using namespace rex::system;
  
-@@ -502,6 +510,8 @@ void VdSwap_entry(mapped_void buffer_ptr,      // ptr into primary ringbuffer
+@@ -234,7 +243,7 @@ void VdQueryVideoMode(X_VIDEO_MODE* video_mode) {
+   video_mode->display_width = display_width;
+   video_mode->display_height = display_height;
+   video_mode->is_interlaced = 0;
+-  video_mode->is_widescreen = display_width * 3 >= display_height * 4;
++  video_mode->is_widescreen = display_width * 3 > display_height * 4;
+   video_mode->is_hi_def = display_width >= 1280 || display_height >= 720;
+   video_mode->refresh_rate = refresh_rate_hz;
+   video_mode->video_standard = 1;  // NTSC
+@@ -502,6 +511,8 @@ void VdSwap_entry(mapped_void buffer_ptr,      // ptr into primary ringbuffer
                   frontbuffer_physical_address, uint32_t(*width), uint32_t(*height), dt_ms);
    }
  
@@ -4811,7 +4826,7 @@ index d9364b5..45c5c66 100644
      presenter_->RequestUIPaintFromUIThread();
    }
 diff --git a/src/ui/presenter.cpp b/src/ui/presenter.cpp
-index 86df903..76b59fb 100644
+index 86df903..fc4f668 100644
 --- a/src/ui/presenter.cpp
 +++ b/src/ui/presenter.cpp
 @@ -3,6 +3,7 @@
@@ -4833,7 +4848,7 @@ index 86df903..76b59fb 100644
  REXCVAR_DEFINE_BOOL(present_point_filter, false, "UI/Presenter",
                      "Use nearest-neighbour instead of bilinear for the final guest-output scale")
      .lifecycle(rex::cvar::Lifecycle::kRequiresRestart);
-@@ -987,6 +992,19 @@ Presenter::GuestOutputPaintFlow Presenter::GetGuestOutputPaintFlow(
+@@ -987,6 +992,27 @@ Presenter::GuestOutputPaintFlow Presenter::GetGuestOutputPaintFlow(
      flow.output_x = (int32_t(surface_width_in_paint_connection_) - int32_t(output_width)) / 2;
    }
  
@@ -4848,6 +4863,14 @@ index 86df903..76b59fb 100644
 +      flow.output_x = (int32_t(surface_width_in_paint_connection_) - int32_t(width)) / 2;
 +      flow.output_y = (int32_t(surface_height_in_paint_connection_) - int32_t(height)) / 2;
 +    }
++  }
++
++  // On a CRT (slug_crt.h): as wide as the screen, each line one line or two. The CRT itself makes it 4:3.
++  if (static const bool crt = std::getenv("SLUG_CRT") != nullptr; crt) {
++    output_width = surface_width_in_paint_connection_;
++    output_height = 480 * std::max(1u, surface_height_in_paint_connection_ / 480);
++    flow.output_x = 0;
++    flow.output_y = (int32_t(surface_height_in_paint_connection_) - int32_t(output_height)) / 2;
 +  }
 +
    // Convert the location from surface pixels (which have 1:1 aspect ratio
@@ -5688,7 +5711,7 @@ index f729067..72cf946 100644
        OnFocusUpdate(bool(focus_event->in), destruction_receiver);
        if (destruction_receiver.IsWindowDestroyedOrClosed()) {
 diff --git a/src/ui/window_win.cpp b/src/ui/window_win.cpp
-index fcb4ed2..f2d8cfa 100644
+index fcb4ed2..bcef50b 100644
 --- a/src/ui/window_win.cpp
 +++ b/src/ui/window_win.cpp
 @@ -3,6 +3,7 @@
@@ -5699,7 +5722,20 @@ index fcb4ed2..f2d8cfa 100644
   * Released under the BSD license - see LICENSE in the root for more details. *
   ******************************************************************************
   *
-@@ -316,7 +317,7 @@ bool Win32Window::OpenImpl() {
+@@ -301,6 +302,12 @@ bool Win32Window::OpenImpl() {
+     }
+   }
+ 
++  // The CRT (slug_crt.h): "x y width height ..."
++  if (const char* crt = std::getenv("SLUG_CRT")) {
++    int x = 0, y = 0;
++    if (std::sscanf(crt, "%d %d", &x, &y) == 2) SetWindowPos(hwnd_, nullptr, x, y, 320, 200, SWP_NOZORDER | SWP_NOACTIVATE);
++  }
++
+   if (IsFullscreen()) {
+     // Go fullscreen after setting up everything related to the placement of the
+     // non-fullscreen window.
+@@ -316,7 +323,7 @@ bool Win32Window::OpenImpl() {
    }
  
    // Finally show the window.
@@ -5708,7 +5744,7 @@ index fcb4ed2..f2d8cfa 100644
  
    // Report the initial actual state after opening, messages for which might
    // have missed if they were processed during CreateWindowExW when the HWND was
-@@ -624,6 +625,13 @@ std::unique_ptr<Surface> Win32Window::CreateSurfaceImpl(Surface::TypeFlags allow
+@@ -624,6 +631,13 @@ std::unique_ptr<Surface> Win32Window::CreateSurfaceImpl(Surface::TypeFlags allow
  }
  
  void Win32Window::RequestPaintImpl() {
@@ -5722,7 +5758,7 @@ index fcb4ed2..f2d8cfa 100644
    InvalidateRect(hwnd_, nullptr, FALSE);
  }
  
-@@ -778,7 +786,8 @@ void Win32Window::ApplyFullscreenEntry(WindowDestructionReceiver& destruction_re
+@@ -778,7 +792,8 @@ void Win32Window::ApplyFullscreenEntry(WindowDestructionReceiver& destruction_re
    SetWindowPos(hwnd_, HWND_TOP, monitor_info.rcMonitor.left, monitor_info.rcMonitor.top,
                 monitor_info.rcMonitor.right - monitor_info.rcMonitor.left,
                 monitor_info.rcMonitor.bottom - monitor_info.rcMonitor.top,

@@ -103,7 +103,7 @@ same menu. `SLUG_PHONE` leaves out what a phone has no use for (`shared/slug_pho
 fingers. Set it on a PC to see the same menu there.
 
 With `SLUG_INTERPRETED=1`, `games12/build.py 1` needs no ROMs and no translated code. The game then runs on the 68000
-emulator, without the Extended picture.
+emulator, and Full width is the same as Widescreen.
 
 ## The same bytes again
 
