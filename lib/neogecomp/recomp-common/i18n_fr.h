@@ -515,13 +515,12 @@ inline constexpr Entry kFrench[] = {
     {"Turns 60fps off.", "Désactive 60 images/s."},
     {"Changing it restarts the game from its title, and you'll be asked first.",
      "En changer relance le jeu à son titre, après confirmation."},
+    {"Two Machine Guns", "Deux mitrailleuses"},
     {"Changes right away.", "Change tout de suite."},
     {"Choose red or white blood. Japan's arcades had red, most other countries got white. Takes effect the next time "
      "you start the game.",
      "Choisis du sang rouge ou blanc. Il était rouge au Japon, et blanc dans la plupart des autres pays. Compte au "
      "prochain lancement du jeu."},
-    {"Gives you more time on the clock. The arcade gave you 60. Takes effect the next time you start the game.",
-     "Te donne plus de temps au chronomètre. La borne donnait 60. Compte au prochain lancement du jeu."},
     {"How hard the game is. 1 is the easiest and 8 the hardest. The arcade used 4. Takes effect the next time you "
      "start the game.",
      "La difficulté du jeu, de 1 (la plus facile) à 8 (la plus dure). La borne était sur 4. Compte au prochain "
@@ -533,18 +532,10 @@ inline constexpr Entry kFrench[] = {
     {"How loud the music is. Changes right away.", "Le volume de la musique. Change tout de suite."},
     {"How loud the sound effects and voices are. Changes right away.",
      "Le volume des effets sonores et des voix. Change tout de suite."},
-    {"Lets you hear the title screen and demos. Turn it off if you want them quiet. Takes effect the next time you "
-     "start the game.",
-     "Fait entendre l'écran titre et les démos. Désactive-le pour les rendre muets. Compte au prochain lancement du "
-     "jeu."},
     {"Lets you play on after a Game Over. Turn it off if you want a Game Over to be the end. Takes effect the next "
      "time you start the game.",
      "Permet de continuer après un Game Over. Désactive-le si un Game Over doit être la fin. Compte au prochain "
      "lancement du jeu."},
-    {"Makes everything move more smoothly. The game itself plays the same. It adds a little input lag, and you may "
-     "see glitches. Turns the options under Less input lag off.",
-     "Rend tous les mouvements plus fluides. Le jeu lui-même ne change pas. Les boutons répondent un peu moins vite, "
-     "et de petits défauts d'image sont possibles. Désactive les options de Réponse plus rapide."},
     {"More lives let you last longer before you have to continue. The arcade gave you 3. Takes effect the next time "
      "you start the game.",
      "Avec plus de vies, tu tiens plus longtemps avant de devoir continuer. La borne en donnait 3. Compte au "
@@ -557,41 +548,13 @@ inline constexpr Entry kFrench[] = {
      "under Controls. Takes effect the next time you start the game.",
      "Activé : pas besoin de pièce. Désactivé : il faut une pièce pour commencer, comme sur la borne. START la met "
      "pour toi. Compte au prochain lancement du jeu."},
-    {"Play without putting in coins. With it off, you need a coin before you can start, like in the arcade. On a "
-     "gamepad, choose a button for Coin under Controls first. Takes effect the next time you start the game.",
-     "Joue sans mettre de pièce. Désactivé, il faut une pièce pour commencer, comme sur la borne : START la met pour "
-     "toi. Compte au prochain lancement du jeu."},
     {"Shows a boss's name and how much health it has left, at the top of the screen. Changes right away.",
      "Montre en haut de l'écran le nom du boss et ce qu'il lui reste de vie. Change tout de suite."},
-    {"Shows everything 17 ms sooner than the arcade machine did. It needs a fast PC, and turns itself off for a "
-     "while if the picture can't keep up. Turns 60fps off.",
-     "Montre tout 17 ms plus tôt que la borne. Demande un appareil rapide, et se coupe un moment si l'image ne suit "
-     "pas. Désactive 60 images/s."},
-    {"Shows the instructions when you start a game. Turn it off to get going sooner. Takes effect the next time you "
-     "start the game.",
-     "Montre les instructions au début d'une partie. Désactive-le pour commencer plus vite. Compte au prochain "
-     "lancement du jeu."},
-    {"Shows which difficulty you're on, at the bottom of the screen. In the arcade, only the first game did. Takes "
-     "effect the next time you start the game.",
-     "Montre la difficulté en bas de l'écran. Sur les bornes, seul le premier jeu le faisait. Compte au prochain "
-     "lancement du jeu."},
-    {"Shows your button presses about 8 ms sooner. It uses a bit more of your processor, and does nothing while "
-     "Rapid fire is on. Turns 60fps off.",
-     "Montre l'effet de tes appuis environ 8 ms plus tôt. Utilise un peu plus le processeur, et ne fait rien quand "
-     "le tir automatique est activé. Désactive 60 images/s."},
-    {"Shows your button presses sooner, by skipping the few frames the game takes to react. It plays the same. It "
-     "needs a fast PC, even more so with 2 or more frames. Auto uses as many as your PC can handle, up to 3. Turns "
-     "60fps off.",
-     "Montre plus tôt l'effet de tes appuis, en sautant les quelques images que le jeu met à réagir. Le jeu ne "
-     "change pas. Demande un appareil rapide, surtout avec 2 images ou plus. Auto en saute autant que l'appareil le "
-     "peut, jusqu'à 3. Désactive 60 images/s."},
     {"The button that makes your Slug charge and blow up. With D, pressing Shoot and Jump together no longer does "
      "it, so you can jump while you keep firing. D is V on the keyboard and Y on a gamepad, unless you changed it. "
      "Changes right away.",
      "Le bouton qui lance ton Slug sur l'ennemi et le fait exploser. Avec D, Tir et Saut ensemble ne la lancent plus "
      ": tu peux sauter en continuant de tirer. Change tout de suite."},
-    {"The language you read in the game. Changing it restarts the game from its title, and you'll be asked first.",
-     "La langue des textes du jeu. En changer relance le jeu à son titre, après confirmation."},
 };
 
 } // namespace recomp::i18n
