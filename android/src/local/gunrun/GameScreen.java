@@ -21,8 +21,12 @@ import java.io.File;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
+import java.util.Locale;
+import java.util.Map;
 
 final class GameScreen {
+    // For a game that is started again (Setup): how the last one ended, and whether to load the player's place
+    static final String START = "start", LOAD = "load";
     private static final int PICTURE_EVERY = 15000; // ms
     private static final int PICTURE_WIDTH = 640;
 
@@ -40,21 +44,41 @@ final class GameScreen {
 
     static void variable(String name, String value) {
         try {
-            Os.setenv(name, value, true);
+            if (value.isEmpty())
+                Os.unsetenv(name);
+            else
+                Os.setenv(name, value, true);
         } catch (ErrnoException e) {
             Log.e("GunRun", name, e);
         }
     }
 
-    static void addControls(Activity activity, ViewGroup layout, TouchPad.Keys keys) {
-        if (layout == null)
-            return;
+    // What the PC's launcher tells the game about its settings, and how it is started
+    static Setup prepare(Activity activity, File home, String game) throws IOException {
+        Setup setup = new Setup(home, game);
+        int start = activity.getIntent().getIntExtra(START, 0);
+        boolean load = activity.getIntent().getBooleanExtra(LOAD, false);
+        for (Map.Entry<String, String> one : setup.variables(start, load).entrySet())
+            variable(one.getKey(), one.getValue());
+        useLanguage();
+        return setup;
+    }
+
+    // The menu is in the phone's language, where there is a table for it
+    static void useLanguage() {
+        variable("SLUG_PHONE", "1");
+        variable("RECOMP_LANGUAGE", Locale.getDefault().toLanguageTag());
+    }
+
+    static GameMenu addControls(Activity activity, ViewGroup layout, TouchPad.Keys keys) {
         int all = ViewGroup.LayoutParams.MATCH_PARENT;
         boolean six = chosen(activity).id.equals("mslug6");
-        layout.addView(new TouchPad(activity, keys, six), new ViewGroup.LayoutParams(all, all));
+        TouchPad pad = new TouchPad(activity, keys, six);
+        layout.addView(pad, new ViewGroup.LayoutParams(all, all));
         for (int i = 0; i < layout.getChildCount(); i++)
             if (layout.getChildAt(i) instanceof SurfaceView)
                 takePictures(activity, (SurfaceView) layout.getChildAt(i));
+        return new GameMenu(pad, keys);
     }
 
     static File picture(File games, Games.Game game) {

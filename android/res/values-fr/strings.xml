@@ -39,39 +39,12 @@
     <string name="copy_text">Copier</string>
     <string name="first_start">Premier démarrage : préparation du jeu. Cela peut prendre une minute.</string>
     <string name="special">SPÉCIAL</string>
-    <string name="saved">Partie sauvegardée</string>
     <string name="loaded">Partie chargée</string>
-    <string name="not_saved">Non sauvegardé : il faut une partie en cours</string>
     <string name="not_loaded">Cette sauvegarde n’a pas pu être chargée</string>
     <string name="go_on">Reprendre où tu en étais ?</string>
     <string name="go_on_yes">Reprendre</string>
     <string name="go_on_no">Depuis le début</string>
-    <string name="resume">Continuer</string>
-    <string name="save">Sauvegarder</string>
-    <string name="load">Charger une sauvegarde</string>
-    <string name="quit">Quitter le jeu</string>
-    <string name="empty">vide</string>
-    <string name="smooth_on">60 images/s : activé</string>
-    <string name="smooth_off">60 images/s : désactivé</string>
     <string name="too_much">60 images/s : trop lourd ici, coupé pendant 2 minutes</string>
-    <string name="rules">Difficulté %1$d, vies %2$d</string>
-    <string name="next_game">À partir de la prochaine partie</string>
-    <string name="difficulty">Difficulté : %1$d</string>
-    <string name="lives">Vies : %1$d</string>
-    <string name="difficulty_title">Difficulté (8 : la plus dure)</string>
-    <string name="lives_title">Vies</string>
-    <string name="usual">%1$d (comme à la borne)</string>
-    <string name="training_on">Entraînement : activé</string>
-    <string name="training_off">Entraînement : désactivé</string>
-    <string name="training_title">Entraînement</string>
-    <string-array name="training">
-        <item>Invincible</item>
-        <item>Munitions infinies</item>
-        <item>Grenades infinies</item>
-        <item>Vies infinies</item>
-        <item>Chrono arrêté</item>
-        <item>Véhicules toujours réparés</item>
-    </string-array>
     <string name="add">Ajouter mes jeux</string>
     <string name="add_line">Depuis mes fichiers .zip</string>
     <string name="help">Aide</string>

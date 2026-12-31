@@ -9,6 +9,7 @@ import android.os.Bundle;
 import android.system.ErrnoException;
 import android.system.Os;
 import android.util.Log;
+import android.view.KeyEvent;
 
 import java.io.File;
 import java.io.IOException;
@@ -22,6 +23,8 @@ public class Game3Activity extends SDLActivity {
     private static final String FIRST_SETTINGS = "[keyboard1]\nstart=1\ncoin=3\n\n[features]\ntouch_controls=1\n";
     private Games.Game game;
     private File home;
+    private Setup setup;
+    private GameMenu menu;
 
     @Override
     protected void onCreate(Bundle saved) {
@@ -29,20 +32,19 @@ public class Game3Activity extends SDLActivity {
         home = Games.home(LauncherActivity.gamesFolder(this), game);
         try {
             prepare();
+            setup = GameScreen.prepare(this, home, game.id);
         } catch (IOException | ErrnoException e) {
             Log.e("GunRun", "prepare", e);
         }
         GameScreen.variable("RECOMP_FOLDER", home.getPath());
         GameScreen.variable("RECOMP_LOG", log(home).getPath());
-        GameScreen.variable("NEOGEOMP_WIDTH", "400");
-        GameScreen.variable("NEOGEOMP_EXTENDED", "1");
         AudioManager audio = getSystemService(AudioManager.class);
         String frames = audio.getProperty(AudioManager.PROPERTY_OUTPUT_FRAMES_PER_BUFFER);
         String rate = audio.getProperty(AudioManager.PROPERTY_OUTPUT_SAMPLE_RATE);
         GameScreen.variable("RECOMP_AUDIO_BURST", frames == null ? "" : frames);
         GameScreen.variable("RECOMP_AUDIO_RATE", rate == null ? "" : rate);
         super.onCreate(saved);
-        GameScreen.addControls(this, mLayout, (code, down) -> {
+        menu = GameScreen.addControls(this, mLayout, (code, down) -> {
             if (down)
                 SDLActivity.onNativeKeyDown(code);
             else
@@ -82,6 +84,16 @@ public class Game3Activity extends SDLActivity {
     }
 
     @Override
+    protected boolean onUnhandledMessage(int command, Object value) {
+        return menu != null && menu.told(command, value);
+    }
+
+    @Override
+    public boolean dispatchKeyEvent(KeyEvent event) {
+        return menu != null && menu.back(event) || super.dispatchKeyEvent(event);
+    }
+
+    @Override
     protected void onDestroy() {
         super.onDestroy();
         System.exit(0);
@@ -101,7 +113,8 @@ public class Game3Activity extends SDLActivity {
 
     @Override
     protected String[] getArguments() {
-        return new String[] {"--roms", sets().getPath(), "--cpu-speed", "2", "--settings", settings().getPath(),
+        String speed = setup == null || setup.fast() ? "2" : "1";
+        return new String[] {"--roms", sets().getPath(), "--cpu-speed", speed, "--settings", settings().getPath(),
             "--saves", new File(home, "saves").getPath(), "--software"};
     }
 
@@ -109,8 +122,13 @@ public class Game3Activity extends SDLActivity {
     @Override
     protected void main() {
         int code = SDLActivity.nativeRunMain(getMainSharedObject(), getMainFunction(), getArguments());
-        // The menu's Reset game and Score attack end with 77 to 80, for the PC launcher to start the game again
-        if (code != 0 && (code < 77 || code > 80))
+        if (code != 0 && !Setup.startsAgain(code))
             LauncherActivity.leaveNote(this, "main: " + code);
+        try {
+            if (setup != null)
+                Setup.leaveAgain(home, game.id, code, setup.language());
+        } catch (IOException e) {
+            Log.e("GunRun", "settings", e);
+        }
     }
 }

@@ -1209,6 +1209,30 @@ static int s_preset_undo60;
 static int s_preset_undo[2] = {-1, -1}; // Speed and stretching before a preset was picked
 static Uint32 s_preset_when;
 
+// For the app: the touch controls make room for the menu while it is open (GameScreen.java)
+static void menu_told(int open) {
+#ifdef __ANDROID__
+    SDL_AndroidSendMessage(0x8000, open);
+#else
+    (void)open;
+#endif
+}
+
+#ifdef __ANDROID__
+// ... and the code the game ends with: the app starts it again for some (GameActivity.java)
+void window_tell_end(int code) { SDL_AndroidSendMessage(0x8001, code); }
+#endif
+
+#include "../shared/slug_finger.h"
+
+static int menu_finger(const SDL_Event *e) {
+    const int event = e->type == SDL_FINGERDOWN ? SLUG_FINGER_DOWN
+        : e->type == SDL_FINGERUP               ? SLUG_FINGER_UP
+                                                : SLUG_FINGER_MOVES;
+    return slug_finger(event, e->tfinger.fingerId, e->tfinger.x * s_menu_w - s_menu_x,
+        e->tfinger.y * s_menu_h - s_menu_y, (float)s_menu_h, slug_menu_mouse);
+}
+
 int slug_option_get(int o) {
     now_read();
     if (o >= SO_OPERATOR && o < SO_FULL) return s_now[7 + o - SO_OPERATOR];
@@ -1450,8 +1474,7 @@ static int panel_event(const SDL_Event *e) {
 // Returns 0 to quit, or to start again (s_restart).
 void qol_still(void);
 
-static int menu(const uint32_t *game) {
-    qol_still(); // For Controller rumble
+static int menu_open(const uint32_t *game) {
     if (!getenv("SLUG_NOW")) return menu_old(game);
     now_read();
     const int first_shape = s_now[0], first_area = s_now[0] == 2 || s_now[1], first_row = s_now[1],
@@ -1519,6 +1542,15 @@ static int menu(const uint32_t *game) {
                             (e.cbutton.button == SDL_CONTROLLER_BUTTON_BACK &&
                                 slug_pad_down(e.cbutton.which + 1, SDL_CONTROLLER_BUTTON_START))))))
                 did = SM_CLOSED;
+            if (e.type == SDL_FINGERDOWN || e.type == SDL_FINGERMOTION || e.type == SDL_FINGERUP) {
+                slug_menu_pad(0);
+                did = menu_finger(&e);
+                redraw = 1;
+            }
+            // SDL makes a mouse of the first finger too
+            if ((e.type == SDL_MOUSEMOTION && e.motion.which == SDL_TOUCH_MOUSEID) ||
+                (e.type == SDL_MOUSEBUTTONDOWN && e.button.which == SDL_TOUCH_MOUSEID))
+                continue;
             if (e.type == SDL_MOUSEMOTION || e.type == SDL_MOUSEBUTTONDOWN || e.type == SDL_MOUSEWHEEL) {
                 int mx, my, ww, wh;
                 SDL_GetMouseState(&mx, &my);
@@ -1644,6 +1676,14 @@ static int menu(const uint32_t *game) {
     if (s_audio) SDL_PauseAudioDevice(s_audio, 0);
     s_next_tick = SDL_GetPerformanceCounter();
     return 1;
+}
+
+static int menu(const uint32_t *game) {
+    qol_still(); // For Controller rumble
+    menu_told(1);
+    const int goes_on = menu_open(game);
+    menu_told(0);
+    return goes_on;
 }
 
 // ---- Another window in front (slug_qol.h): Pause when you switch away, Mute in the background ----

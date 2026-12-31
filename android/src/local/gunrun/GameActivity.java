@@ -5,29 +5,60 @@
 package local.gunrun;
 
 import android.os.Bundle;
+import android.util.Log;
+import android.view.KeyEvent;
 
 import java.io.File;
+import java.io.IOException;
 
 import org.libsdl.app.SDLActivity;
 
 public class GameActivity extends SDLActivity {
+    private static final int ENDS = GameMenu.MESSAGE + 1; // From the game, with the code its main ends with
     private Games.Game game;
+    private File home;
+    private Setup setup;
+    private GameMenu menu;
 
     @Override
     protected void onCreate(Bundle saved) {
         game = GameScreen.chosen(this);
-        File home = Games.home(LauncherActivity.gamesFolder(this), game);
+        home = Games.home(LauncherActivity.gamesFolder(this), game);
         home.mkdirs();
         GameScreen.variable("SLUG_HOME", home.getPath());
         GameScreen.variable("SLUG_SETTINGS", new File(home, "player.ini").getPath());
+        try {
+            Setup.takeOldSettings(home, game.id.equals("mslug"));
+            setup = GameScreen.prepare(this, home, game.id);
+        } catch (IOException e) {
+            Log.e("GunRun", "prepare", e);
+        }
         super.onCreate(saved);
-        GameScreen.addControls(this, mLayout, (code, down) -> {
+        menu = GameScreen.addControls(this, mLayout, (code, down) -> {
             if (down)
                 SDLActivity.onNativeKeyDown(code);
             else
                 SDLActivity.onNativeKeyUp(code);
         });
         GameScreen.hideBars(this);
+    }
+
+    @Override
+    protected boolean onUnhandledMessage(int command, Object value) {
+        if (command != ENDS)
+            return menu != null && menu.told(command, value);
+        try {
+            if (setup != null)
+                Setup.leaveAgain(home, game.id, (Integer) value, setup.language());
+        } catch (IOException e) {
+            Log.e("GunRun", "again", e);
+        }
+        return true;
+    }
+
+    @Override
+    public boolean dispatchKeyEvent(KeyEvent event) {
+        return menu != null && menu.back(event) || super.dispatchKeyEvent(event);
     }
 
     // The process ends with the game: the library's variables would otherwise still hold it when the next one starts

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // GunRun for Android: a small player for Metal Slug 6. It loads the same core and game library as player/ms6play.cpp
-// and shows the picture with OpenGL ES 3. It has none of that player's menu or extras yet: only the picture in 16:9,
-// the sound, the keys of the touch controls, a gamepad, pause, 60 fps and saves (Game6Activity's menu asks for them).
+// and shows the picture with OpenGL ES 3: in 16:9, with the sound, the keys of the touch controls, a gamepad, 60 fps
+// and the menu of the other games (ms6menu.cpp).
 //
 //     --roms FOLDER   holds mslug6.zip (with awbios.zip beside it)
 //     --save FOLDER   the board's memory, and the start that is kept after the first one
@@ -22,10 +22,14 @@
 #include <map>
 #include <string>
 #include <sys/stat.h>
+#include <utility>
 #include <vector>
 #include <zlib.h>
 
 #include "libretro.h"
+#include "ms6menu.h"
+#include "slug_finger.h"
+#include "state_slots.h"
 
 namespace {
 
@@ -52,7 +56,7 @@ unsigned buttons = 0;
 std::vector<int16_t> sound;
 SDL_Gamepad *gamepad = nullptr;
 
-// What the app's menu asks for: 1 to 3 save there, 10 loads the game as it was left, 11 to 13 a save,
+// What the app and checks ask for: 1 to 3 save there, 10 loads the game as it was left, 11 to 13 a save,
 // 20 and 21 turn 60 fps off and on, 99 ends the game. From 100 on it is a setting, taken at once (take_setting)
 std::atomic<int> asked{0};
 constexpr int kLoad = 10;
@@ -68,6 +72,7 @@ std::atomic<int> lives{3};
 bool started = false;  // The game's own program runs: it can be saved and loaded
 bool played = false;   // A game was in progress since the start
 bool smooth = false;   // 60 fps: the game makes 30 pictures a second, and the core draws one halfway between two
+unsigned coin_steps = 0;    // Steps for which the menu's Insert coin holds the button
 unsigned smooth_rests = 0;  // Pictures to go without, where the phone was too slow for it
 
 struct Key {
@@ -229,6 +234,24 @@ void read_buttons() {
 		buttons |= 1u << RETRO_DEVICE_ID_JOYPAD_DOWN;
 }
 
+std::vector<SDL_TouchFingerEvent> fingers;  // While the menu is open
+
+#ifndef __ANDROID__
+void push_mouse(const SDL_Event &event) {  // For checks on a PC: the finger
+	SDL_TouchFingerEvent finger = {};
+	int width = 1;
+	int height = 1;
+	const bool moves = event.type == SDL_EVENT_MOUSE_MOTION;
+	SDL_GetWindowSize(SDL_GetWindowFromID(moves ? event.motion.windowID : event.button.windowID), &width, &height);
+	finger.type = moves ? SDL_EVENT_FINGER_MOTION
+			: event.button.down ? SDL_EVENT_FINGER_DOWN
+								: SDL_EVENT_FINGER_UP;
+	finger.x = (moves ? event.motion.x : event.button.x) / width;
+	finger.y = (moves ? event.motion.y : event.button.y) / height;
+	fingers.push_back(finger);
+}
+#endif
+
 void read_events() {
 	SDL_Event event;
 	while (SDL_PollEvent(&event)) {
@@ -247,9 +270,25 @@ void read_events() {
 		case SDL_EVENT_KEY_DOWN:
 			if (event.key.repeat)
 				break;
-			if (event.key.scancode == SDL_SCANCODE_AC_BACK || event.key.scancode == SDL_SCANCODE_ESCAPE)
-				leave = true;
-			if (event.key.scancode == SDL_SCANCODE_F1)
+			if (event.key.scancode == SDL_SCANCODE_ESCAPE || event.key.scancode == SDL_SCANCODE_F1)
+				paused = !paused;
+			break;
+		case SDL_EVENT_FINGER_DOWN:
+		case SDL_EVENT_FINGER_MOTION:
+		case SDL_EVENT_FINGER_UP:
+			if (paused)
+				fingers.push_back(event.tfinger);
+			break;
+#ifndef __ANDROID__
+		case SDL_EVENT_MOUSE_BUTTON_DOWN:
+		case SDL_EVENT_MOUSE_MOTION:
+		case SDL_EVENT_MOUSE_BUTTON_UP:
+			if (paused)
+				push_mouse(event);
+			break;
+#endif
+		case SDL_EVENT_GAMEPAD_BUTTON_DOWN:
+			if (event.gbutton.button == SDL_GAMEPAD_BUTTON_GUIDE)
 				paused = !paused;
 			break;
 		case SDL_EVENT_GAMEPAD_ADDED:
@@ -353,6 +392,99 @@ void show(SDL_Window *window, GLuint source) {
 	glBindFramebuffer(GL_FRAMEBUFFER, picture_target);
 }
 
+// The core's state that the menu's picture needs changed, put back as it was
+struct KeptState {
+	GLint texture = 0;
+	GLint pack = 0;
+	GLint unpack = 0;
+	GLint unpack_row = 0;
+	GLint pack_buffer = 0;
+	GLint unpack_buffer = 0;
+
+	KeptState() {
+		glGetIntegerv(GL_TEXTURE_BINDING_2D, &texture);
+		glGetIntegerv(GL_PACK_ALIGNMENT, &pack);
+		glGetIntegerv(GL_UNPACK_ALIGNMENT, &unpack);
+		glGetIntegerv(GL_UNPACK_ROW_LENGTH, &unpack_row);
+		glGetIntegerv(GL_PIXEL_PACK_BUFFER_BINDING, &pack_buffer);
+		glGetIntegerv(GL_PIXEL_UNPACK_BUFFER_BINDING, &unpack_buffer);
+		glPixelStorei(GL_PACK_ALIGNMENT, 4);
+		glPixelStorei(GL_UNPACK_ALIGNMENT, 4);
+		glPixelStorei(GL_UNPACK_ROW_LENGTH, 0);
+		glBindBuffer(GL_PIXEL_PACK_BUFFER, 0);
+		glBindBuffer(GL_PIXEL_UNPACK_BUFFER, 0);
+	}
+
+	~KeptState() {
+		glBindTexture(GL_TEXTURE_2D, texture);
+		glPixelStorei(GL_PACK_ALIGNMENT, pack);
+		glPixelStorei(GL_UNPACK_ALIGNMENT, unpack);
+		glPixelStorei(GL_UNPACK_ROW_LENGTH, unpack_row);
+		glBindBuffer(GL_PIXEL_PACK_BUFFER, pack_buffer);
+		glBindBuffer(GL_PIXEL_UNPACK_BUFFER, unpack_buffer);
+	}
+};
+
+// The game's picture, its first line on top, red in the low byte
+std::vector<uint32_t> read_picture() {
+	std::vector<uint32_t> pixels(static_cast<size_t>(picture_width) * picture_height);
+	if (pixels.empty())
+		return pixels;
+	const KeptState kept;
+	glBindFramebuffer(GL_FRAMEBUFFER, picture_target);
+	glReadPixels(0, 0, picture_width, picture_height, GL_RGBA, GL_UNSIGNED_BYTE, pixels.data());
+	if (render.bottom_left_origin)
+		for (unsigned y = 0; y < picture_height / 2; y++)
+			std::swap_ranges(pixels.begin() + y * picture_width, pixels.begin() + (y + 1) * picture_width,
+					pixels.begin() + (picture_height - 1 - y) * picture_width);
+	for (uint32_t &pixel : pixels)
+		pixel |= 0xff000000u;
+	return pixels;
+}
+
+// The menu over the game's picture, in the window's own pixels
+void show_menu(SDL_Window *window, const std::vector<uint32_t> &game, int width, int height) {
+	static GLuint texture = 0;
+	static GLuint target = 0;
+	static std::vector<uint32_t> pixels;
+	pixels.assign(static_cast<size_t>(width) * height, 0xff000000u);
+	if (!game.empty()) {
+		const double shape = picture_width > 700 ? 16.0 / 9 : 4.0 / 3;
+		const int shown_width = std::min(width, static_cast<int>(height * shape + 0.5));
+		const int shown_height = std::min(height, static_cast<int>(width / shape + 0.5));
+		const int left = (width - shown_width) / 2;
+		const int top = (height - shown_height) / 2;
+		for (int y = 0; y < shown_height; y++) {
+			const uint32_t *from = &game[static_cast<size_t>(y * picture_height / shown_height) * picture_width];
+			uint32_t *to = &pixels[static_cast<size_t>(top + y) * width + left];
+			for (int x = 0; x < shown_width; x++)
+				to[x] = from[x * picture_width / shown_width];
+		}
+	}
+	ms6menu::draw(pixels.data(), width, height);
+	const KeptState kept;
+	if (!texture) {
+		glGenTextures(1, &texture);
+		glGenFramebuffers(1, &target);
+	}
+	glBindTexture(GL_TEXTURE_2D, texture);
+	glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, width, height, 0, GL_RGBA, GL_UNSIGNED_BYTE, pixels.data());
+	const GLboolean scissor = glIsEnabled(GL_SCISSOR_TEST);
+	GLboolean mask[4];
+	glGetBooleanv(GL_COLOR_WRITEMASK, mask);
+	glDisable(GL_SCISSOR_TEST);
+	glColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
+	glBindFramebuffer(GL_READ_FRAMEBUFFER, target);
+	glFramebufferTexture2D(GL_READ_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, texture, 0);
+	glBindFramebuffer(GL_DRAW_FRAMEBUFFER, 0);
+	glBlitFramebuffer(0, 0, width, height, 0, height, width, 0, GL_COLOR_BUFFER_BIT, GL_NEAREST);
+	SDL_GL_SwapWindow(window);
+	glColorMask(mask[0], mask[1], mask[2], mask[3]);
+	if (scissor)
+		glEnable(GL_SCISSOR_TEST);
+	glBindFramebuffer(GL_FRAMEBUFFER, picture_target);
+}
+
 void write_picture(const std::string &file, GLuint source) {
 	std::vector<unsigned char> pixels(picture_width * picture_height * 4);
 	glBindFramebuffer(GL_FRAMEBUFFER, source);
@@ -421,13 +553,47 @@ decltype(retro_serialize) *write_state = nullptr;
 decltype(retro_unserialize) *read_state = nullptr;
 decltype(retro_get_memory_data) *game_memory = nullptr;
 
+// What each choice of the menu's rows stands for, the arcade's own first
+constexpr int kLevels[] = {4, 1, 2, 3, 5, 6, 7, 8};
+constexpr int kLivesEach[] = {3, 1, 2, 4, 5, 6, 7, 8, 9};
+constexpr std::pair<ms6menu::Setting, int> kTrainingRows[] = {{ms6menu::kInvincible, kInvincible},
+		{ms6menu::kAmmunition, kAmmunition}, {ms6menu::kGrenades, kGrenades}, {ms6menu::kEndlessLives, kEndlessLives},
+		{ms6menu::kNoClock, kNoClock}, {ms6menu::kArmor, kArmor}};
+
+std::string settings_file() {
+	return save_folder + "/settings.ini";
+}
+
+void use_settings() {
+	difficulty = kLevels[ms6menu::value(ms6menu::kDifficulty)];
+	lives = kLivesEach[ms6menu::value(ms6menu::kLives)];
+	int on = 0;
+	for (const auto &[row, bit] : kTrainingRows)
+		on |= ms6menu::value(row) ? bit : 0;
+	training = on;
+	if (smooth != (ms6menu::value(ms6menu::kSmooth) == 1)) {
+		smooth = !smooth;
+		smooth_rests = 0;
+	}
+}
+
+float volume() {
+	return 1.0f - 0.1f * ms6menu::value(ms6menu::kVolume);
+}
+
+// As the app gave them before the menu was here, and as checks do
 void take_setting(int what) {
+	const auto place = [](const auto &choices, int wanted) {
+		return static_cast<int>(std::find(std::begin(choices), std::end(choices), wanted) - std::begin(choices));
+	};
 	if (what > kLives)
-		lives = std::clamp(what - kLives, 1, 9);
+		ms6menu::set(ms6menu::kLives, place(kLivesEach, what - kLives));
 	else if (what > kDifficulty)
-		difficulty = std::clamp(what - kDifficulty, 1, 8);
+		ms6menu::set(ms6menu::kDifficulty, place(kLevels, what - kDifficulty));
 	else
-		training = what - kTraining;
+		for (const auto &[row, bit] : kTrainingRows)
+			ms6menu::set(row, (what - kTraining) & bit ? 1 : 0);
+	use_settings();
 }
 
 void ask(int what) {
@@ -462,9 +628,9 @@ void apply_rules() {
 	memory[0xe93446] = memory[0x2ef836] = static_cast<unsigned char>(difficulty - 1);
 }
 
-// Training, for player 1. The addresses are those of cheats() in player/ms6play.cpp, but for invincibility: that one takes
-// the box away he is hit in, and without it he picks nothing up either. Here the game's own protection of a new life does not
-// run out. What falls is put back, never raised
+// Training, for player 1. The addresses are those of cheats() in player/ms6play.cpp, but for invincibility: that one
+// takes the box away he is hit in, and without it he picks nothing up either. Here the game's own protection of a new
+// life does not run out. What falls is put back, never raised
 struct Trainer {
 	static constexpr unsigned kPlayer = 0x3bce20;         // His object
 	static constexpr unsigned kProtected = 0x18;          // In his data: steps to go, 119 at the start of a life
@@ -638,7 +804,14 @@ bool read_state_file(const std::string &file) {
 }
 
 bool save_game(int slot) {
-	return in_game() && write_state_file(slot_file(slot));
+	if (!in_game() || !write_state_file(slot_file(slot)))
+		return false;
+	if (slot) {  // For the menu: when it was, and how it looked
+		const std::vector<uint32_t> seen = read_picture();
+		recomp::slots::Write(slot_file(slot), "", seen.empty() ? nullptr : seen.data(), picture_width, picture_height,
+				picture_width, recomp::slots::Pixels::Abgr);
+	}
+	return true;
 }
 
 bool load_game(int slot) {
@@ -684,8 +857,8 @@ bool do_asked() {
 	if (what == kQuit)
 		leave = true;
 	else if (what >= kSmooth) {
-		smooth = what > kSmooth;
-		smooth_rests = 0;
+		ms6menu::set(ms6menu::kSmooth, what > kSmooth);
+		use_settings();
 	} else if (what >= kLoad) {
 		const bool loaded = load_game(what - kLoad);
 		tell(loaded ? "MS6_LOADED" : "MS6_NOT_LOADED");
@@ -694,6 +867,102 @@ bool do_asked() {
 		tell(save_game(what) ? "MS6_SAVED" : "MS6_NOT_SAVED");
 	}
 	return false;
+}
+
+// The touch controls make room for the menu (GameScreen.java)
+void tell_menu(bool open) {
+#ifdef __ANDROID__
+	SDL_SendAndroidMessage(0x8000, open);
+#else
+	(void)open;
+#endif
+}
+
+unsigned read_menu_buttons() {
+	constexpr std::pair<SDL_Scancode, unsigned> keys[] = {{SDL_SCANCODE_UP, ms6menu::kUp},
+			{SDL_SCANCODE_DOWN, ms6menu::kDown}, {SDL_SCANCODE_LEFT, ms6menu::kLeft},
+			{SDL_SCANCODE_RIGHT, ms6menu::kRight}, {SDL_SCANCODE_RETURN, ms6menu::kConfirm},
+			{SDL_SCANCODE_BACKSPACE, ms6menu::kBack}, {SDL_SCANCODE_Q, ms6menu::kTabBefore},
+			{SDL_SCANCODE_E, ms6menu::kTabAfter}, {SDL_SCANCODE_DELETE, ms6menu::kDefault}};
+	constexpr std::pair<SDL_GamepadButton, unsigned> pad[] = {{SDL_GAMEPAD_BUTTON_DPAD_UP, ms6menu::kUp},
+			{SDL_GAMEPAD_BUTTON_DPAD_DOWN, ms6menu::kDown}, {SDL_GAMEPAD_BUTTON_DPAD_LEFT, ms6menu::kLeft},
+			{SDL_GAMEPAD_BUTTON_DPAD_RIGHT, ms6menu::kRight}, {SDL_GAMEPAD_BUTTON_SOUTH, ms6menu::kConfirm},
+			{SDL_GAMEPAD_BUTTON_EAST, ms6menu::kBack}, {SDL_GAMEPAD_BUTTON_LEFT_SHOULDER, ms6menu::kTabBefore},
+			{SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER, ms6menu::kTabAfter}, {SDL_GAMEPAD_BUTTON_WEST, ms6menu::kDefault}};
+	unsigned held = 0;
+	const bool *down = SDL_GetKeyboardState(nullptr);
+	for (const auto &[key, button] : keys)
+		held |= down[key] ? button : 0;
+	for (const auto &[key, button] : pad)
+		held |= gamepad && SDL_GetGamepadButton(gamepad, key) ? button : 0;
+	return held;
+}
+
+// The game stands still behind the menu. Returns whether another game was loaded
+bool run_menu(SDL_Window *window) {
+	static int slot = 1;
+	const std::vector<uint32_t> game = read_picture();
+	bool loaded = false;
+	int width = 0;
+	int height = 0;
+	fingers.clear();
+	ms6menu::open(slot, slot_file);
+	tell_menu(true);
+	while (paused && !leave) {
+		read_events();
+		if (away) {  // Android has taken the window's surface away
+			SDL_Delay(20);
+			continue;
+		}
+		SDL_GetWindowSizeInPixels(window, &width, &height);
+		int answer = ms6menu::buttons(read_menu_buttons());
+		for (const SDL_TouchFingerEvent &finger : fingers) {
+			if (answer)
+				break;
+			const int event = finger.type == SDL_EVENT_FINGER_DOWN ? SLUG_FINGER_DOWN
+					: finger.type == SDL_EVENT_FINGER_UP           ? SLUG_FINGER_UP
+																   : SLUG_FINGER_MOVES;
+			answer = slug_finger(event, static_cast<long long>(finger.fingerID), finger.x * width, finger.y * height,
+					static_cast<float>(height), ms6menu::mouse);
+		}
+		fingers.clear();
+		slot = ms6menu::slot();
+		switch (answer) {
+		case ms6menu::kClosed:
+			paused = false;
+			break;
+		case ms6menu::kSave:
+			ms6menu::note(save_game(slot) ? "Saved." : "You can only save during a mission.");
+			ms6menu::saved();
+			break;
+		case ms6menu::kLoad:
+			loaded = load_game(slot);
+			paused = !loaded;
+			if (!loaded)
+				ms6menu::note("There's no save in this slot.");
+			break;
+		case ms6menu::kReset:
+			keep_left_game();
+			loaded = read_state_file(title_file());
+			paused = !loaded;
+			break;
+		case ms6menu::kQuit:
+			leave = true;
+			break;
+		case ms6menu::kCoin:
+			coin_steps = 8;
+			paused = false;
+			break;
+		default:
+			break;
+		}
+		show_menu(window, game, width, height);
+		SDL_Delay(12);
+	}
+	tell_menu(false);
+	use_settings();
+	ms6menu::write(settings_file());
+	return loaded;
 }
 
 }  // namespace
@@ -784,11 +1053,13 @@ int main(int count, char **values) {
 		render.context_reset();
 	auto *run = core.find<decltype(retro_run)>("retro_run");
 	auto *set_half = core.find<void(int, void (*)())>("ms6_half");
-	const char *smooth_text = getenv("MS6_60");
-	smooth = smooth_text && *smooth_text == '1';
+	if (const char *smooth_text = getenv("MS6_60"))
+		ms6menu::set(ms6menu::kSmooth, *smooth_text == '1');
 	for (const char *name : {"MS6_TRAINING", "MS6_DIFFICULTY", "MS6_LIVES"})  // As ask() takes them
 		if (const char *text = getenv(name))
 			take_setting(atoi(text));
+	ms6menu::read(settings_file());  // Once the menu has kept some, they are the player's
+	use_settings();
 	state_size = core.find<decltype(retro_serialize_size)>("retro_serialize_size");
 	write_state = core.find<decltype(retro_serialize)>("retro_serialize");
 	read_state = core.find<decltype(retro_unserialize)>("retro_unserialize");
@@ -803,6 +1074,7 @@ int main(int count, char **values) {
 	if (stream) {
 		const std::vector<char> silence(wanted);
 		SDL_PutAudioStreamData(stream, silence.data(), wanted);
+		SDL_SetAudioStreamGain(stream, volume());
 		SDL_ResumeAudioStreamDevice(stream);
 	} else {
 		fprintf(stderr, "no sound: %s\n", SDL_GetError());
@@ -826,18 +1098,28 @@ int main(int count, char **values) {
 	const bool real_time = !frames || paced;
 	for (unsigned frame = 1; !leave && (!frames || frame <= frames); frame++) {
 		read_events();
+		if (hurries)
+			paused = false;
 		if ((paused || away) && !hurries) {  // (the way to the title goes on behind a question of the app)
 			if (stream)
 				SDL_PauseAudioStreamDevice(stream);
-			while (!leave && (paused || away)) {
+			while (!leave && away) {
 				SDL_Delay(20);
 				read_events();
 			}
-			if (stream)
+			if (paused && !leave && run_menu(window))
+				own_settings = false;
+			if (stream) {
+				SDL_SetAudioStreamGain(stream, volume());
 				SDL_ResumeAudioStreamDevice(stream);
+			}
 			due = SDL_GetTicksNS();
 		}
 		read_buttons();
+		if (coin_steps) {
+			coin_steps--;
+			buttons |= 1u << RETRO_DEVICE_ID_JOYPAD_SELECT;
+		}
 		for (const Held &held : script)
 			if (frame >= held.from && frame <= held.to)
 				buttons |= 1u << held.button;

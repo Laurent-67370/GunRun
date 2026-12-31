@@ -227,8 +227,10 @@ public class LauncherActivity extends Activity {
         refresh();
         loadPictures();
         String ended = howItEnded();
-        if (ended == null)
+        if (ended == null) {
+            startAgain();
             return;
+        }
         new AlertDialog.Builder(this)
             .setTitle(R.string.stopped)
             .setMessage(ended)
@@ -237,6 +239,16 @@ public class LauncherActivity extends Activity {
                 (dialog, which) -> getSystemService(ClipboardManager.class)
                     .setPrimaryClip(ClipData.newPlainText("GunRun", ended)))
             .show();
+    }
+
+    // The last game ended to be started again, with other settings or another way to play
+    private void startAgain() {
+        if (busy || !chosenFile(this).isFile())
+            return;
+        Games.Game last = GameScreen.chosen(this);
+        int[] again = Setup.takeAgain(Games.home(gamesFolder(this), last));
+        if (again[0] != 0)
+            start(last, again[0], again[1] == 1);
     }
 
     // The error or the crash that ended the last game, once, with the end of its log; else null
@@ -357,6 +369,10 @@ public class LauncherActivity extends Activity {
     // The game runs in a process of its own (AndroidManifest.xml): it is started once in it and never again. One still
     // closing gets two seconds to write its saves.
     private void start(Games.Game g) {
+        start(g, 0, false);
+    }
+
+    private void start(Games.Game g, int how, boolean load) {
         if (busy)
             return;
         busy = true;
@@ -381,7 +397,9 @@ public class LauncherActivity extends Activity {
                 busy = false;
                 if (note == null) {
                     played().edit().putLong(g.id, System.currentTimeMillis()).apply();
-                    startActivity(new Intent(this, screen(g)));
+                    startActivity(new Intent(this, screen(g))
+                                      .putExtra(GameScreen.START, how)
+                                      .putExtra(GameScreen.LOAD, load));
                 } else {
                     tell(g.title, note, false);
                 }

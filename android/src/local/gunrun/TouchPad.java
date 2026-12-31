@@ -148,6 +148,12 @@ public class TouchPad extends View {
         steer();
     }
 
+    // Out of the way of the game's menu, and back
+    void show(boolean visible) {
+        releaseAll();
+        setVisibility(visible ? VISIBLE : GONE);
+    }
+
     // Another window before the game: no finger's end is told any more
     @Override
     public void onWindowFocusChanged(boolean focus) {

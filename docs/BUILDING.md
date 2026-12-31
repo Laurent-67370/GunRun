@@ -98,6 +98,10 @@ build-tools and a platform:
 `GunRun.apk` is then in the same folder. It holds translated code, so please keep it to yourself. On the phone, the app
 asks for your ROM sets once.
 
+The app does for the games what the launcher does on a PC (`Setup.java`, as in `launcher/slug/go.cpp`), so they open the
+same menu. `SLUG_PHONE` leaves out what a phone has no use for (`shared/slug_phone.h`) and makes the menu's words fit
+fingers. Set it on a PC to see the same menu there.
+
 With `SLUG_INTERPRETED=1`, `games12/build.py 1` needs no ROMs and no translated code. The game then runs on the 68000
 emulator, without the Extended picture.
 

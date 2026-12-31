@@ -11,6 +11,7 @@ extern "C" void (*slug_fps60)(int);
 #include "menu.h"
 #include "menu_layout.h"
 #include "slug_popup.h"
+#include "slug_phone.h"
 #include "slug_tabs.h"
 #include "state_slots.h"
 #include "slug_shader_menu.h"
@@ -33,6 +34,7 @@ recomp::MenuRepeat again;
 bool ready = false, fresh = false;
 
 void Configure() {
+    recomp::i18n::SetLanguage(recomp::i18n::Resolve("", recomp::i18n::FromEnvironment()));
     recomp::MenuConfig mc;
     // By SO_...: the words of the Settings tab, the same as in 3, 4 and 5.
     mc.features = {
@@ -130,6 +132,7 @@ void Configure() {
     for (auto &f : mc.features)
         if (f.title == "Game language") f.description = SLUG_LANGUAGE_WORDS;
     slug::Tidy(mc);
+    slug::Phone(mc);
     config = std::move(mc);
     menu.Configure(config);
 }

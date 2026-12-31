@@ -39,39 +39,12 @@
     <string name="copy_text">Copy</string>
     <string name="first_start">First start: the game is being made ready. This can take a minute.</string>
     <string name="special">SPECIAL</string>
-    <string name="saved">Saved</string>
     <string name="loaded">Loaded</string>
-    <string name="not_saved">Not saved: only a game in progress can be</string>
     <string name="not_loaded">This save could not be loaded</string>
     <string name="go_on">Go on where you left off?</string>
     <string name="go_on_yes">Go on</string>
     <string name="go_on_no">From the start</string>
-    <string name="resume">Resume</string>
-    <string name="save">Save</string>
-    <string name="load">Load a save</string>
-    <string name="quit">Quit the game</string>
-    <string name="empty">empty</string>
-    <string name="smooth_on">60 fps: on</string>
-    <string name="smooth_off">60 fps: off</string>
     <string name="too_much">60 fps is too much here: off for two minutes</string>
-    <string name="rules">Difficulty %1$d, lives %2$d</string>
-    <string name="next_game">From the next game on</string>
-    <string name="difficulty">Difficulty: %1$d</string>
-    <string name="lives">Lives: %1$d</string>
-    <string name="difficulty_title">Difficulty (8: the hardest)</string>
-    <string name="lives_title">Lives</string>
-    <string name="usual">%1$d (as in the arcade)</string>
-    <string name="training_on">Training: on</string>
-    <string name="training_off">Training: off</string>
-    <string name="training_title">Training</string>
-    <string-array name="training">
-        <item>Invincible</item>
-        <item>Endless ammunition</item>
-        <item>Endless grenades</item>
-        <item>Endless lives</item>
-        <item>The clock stands still</item>
-        <item>Vehicles keep their armor</item>
-    </string-array>
     <string name="add">Add my games</string>
     <string name="add_line">From my .zip files</string>
     <string name="help">Help</string>

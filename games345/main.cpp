@@ -95,6 +95,7 @@ void slugDump(const char *file);
 #include "../shared/slug_qol_watch.h"
 #include "../shared/slug_timer_neo.h"
 #include <thread>
+#include "../shared/slug_phone.h"
 #include "../shared/slug_tabs.h"
 #include "slug_calm.h"
 #include "../shared/slug_credit.h"
@@ -2094,7 +2095,8 @@ int main(int argc, char **argv) {
         }
     };
     auto touchLayer = [&]() {
-        touch.Allow(touchAt >= features.size() || features[touchAt] != 1);
+        // (the app on a phone draws buttons of its own)
+        touch.Allow(!slug::OnPhone() && (touchAt >= features.size() || features[touchAt] != 1));
         touch.Follow(touchMovementAt >= features.size() || features[touchMovementAt] == 0);
         int ow = 0, oh = 0;
         SDL_GetWindowSizeInPixels(window, &ow, &oh);
@@ -2966,6 +2968,7 @@ int main(int argc, char **argv) {
         buttonSetupCommand = static_cast<int>(menuConfig.commands.size());
         menuConfig.commands.push_back(buttonSetupRow);
         menuConfig.commands.push_back(buttonResetRow);
+        slug::PhoneCommands(menuConfig);
         shaders.Refresh(menuConfig);
         menu.Configure(menuConfig);
     };
@@ -3237,6 +3240,7 @@ int main(int argc, char **argv) {
         }
         if (std::getenv("SLUG_NOW")) {
             slug::Tidy(mc);
+            slug::Phone(mc);
         }
         shaders.Rows(mc, menu,
             static_cast<size_t>(std::find(rowFeature.begin(), rowFeature.end(), shaderAt) - rowFeature.begin()));
@@ -4269,7 +4273,9 @@ int main(int argc, char **argv) {
     auto handleChosen = [&](const recomp::Menu::Chosen &chosen) {
         switch (chosen.kind) {
         case recomp::Menu::Chosen::Save:
-            if (saveState(menu.Slot())) {
+            if (const bool saved = saveState(menu.Slot()); saved && slug::OnPhone()) {
+                menu.Note("Saved."); // (as in 1, 2, X and 6)
+            } else if (saved) {
                 menu.Close();
             } else {
                 menu.Note("The state could not be saved.");
@@ -6168,6 +6174,9 @@ int main(int argc, char **argv) {
     recomp::sdl::IdleMouse idleMouse;
     // A save chosen on the launcher's Saves page: loaded once everything stands; not there: the usual start
     const char *slugLoad = std::getenv("SLUG_LOAD");
+#ifdef __ANDROID__
+    bool menuToldOpen = false;
+#endif
     // Our launcher's settings, changed in the menu, all at once: another Screen (a moment after the last press, so the
     // choices can be gone through) or Play area (once the player has said Continue) ends the game with code 77, and the
     // go-between starts it again: state 0 is where the player was
@@ -6468,6 +6477,13 @@ int main(int argc, char **argv) {
                 fprintf(stderr, "save %d could not be loaded\n", slot);
             }
         }
+#ifdef __ANDROID__
+        // For the app: the touch controls make room for the menu while it is open (GameScreen.java)
+        if (menu.IsOpen() != menuToldOpen) {
+            menuToldOpen = menu.IsOpen();
+            SDL_SendAndroidMessage(0x8000, menuToldOpen);
+        }
+#endif
         idleMouse.Frame(menu.IsOpen() || buttonSetup.IsOpen() || crtPicture.IsOpen() || (net && (netScreen.MenuOpen() || netScreen.Typing())));
         if (matches.recording && matches.made.online && (!netOn || net.get() != matchNet)) {
             matchFinish(); // (the online session is over: its match kept)
