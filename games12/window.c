@@ -1212,18 +1212,10 @@ static int s_preset_undo60;
 static int s_preset_undo[2] = {-1, -1}; // Speed and stretching before a preset was picked
 static Uint32 s_preset_when;
 
-// For the app: the touch controls make room for the menu while it is open (GameScreen.java)
-static void menu_told(int open) {
+#include "../shared/slug_app.h"
 #ifdef __ANDROID__
-    SDL_AndroidSendMessage(0x8000, open);
-#else
-    (void)open;
-#endif
-}
-
-#ifdef __ANDROID__
-// ... and the code the game ends with: the app starts it again for some (GameActivity.java)
-void window_tell_end(int code) { SDL_AndroidSendMessage(0x8001, code); }
+// The code the game ends with: the app starts it again for some (GameActivity.java)
+void window_tell_end(int code) { slug_app_tell(SLUG_APP_END, code); }
 #endif
 
 #include "../shared/slug_finger.h"
@@ -1696,9 +1688,9 @@ static int menu_open(const uint32_t *game) {
 
 static int menu(const uint32_t *game) {
     qol_still(); // For Controller rumble
-    menu_told(1);
+    slug_app_tell(SLUG_APP_MENU, 1);
     const int goes_on = menu_open(game);
-    menu_told(0);
+    slug_app_tell(SLUG_APP_MENU, 0);
     return goes_on;
 }
 
@@ -1980,6 +1972,8 @@ bool window_frame(const uint32_t *fb, ng_input_t *in) {
                     0 /* Start and Select together, as in every game */)))
             if (!menu_pointer(last)) return false;
     }
+    slug_app_tools(slug_training_uses(T_REWIND) && !slug_attack_on(), slug_training_uses(T_SET) && !slug_attack_on(),
+        slug_training_uses(T_FAST) && !slug_attack_on(), slug_train_stopped());
     state |= slug_state_pads();
     if (state & 16) return false; // Quit to launcher
     if (state) state_do(state);

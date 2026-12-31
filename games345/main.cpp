@@ -97,6 +97,7 @@ void slugDump(const char *file);
 #include "../shared/slug_timer_neo.h"
 #include <thread>
 #include "../shared/slug_phone.h"
+#include "../shared/slug_app.h"
 #include "../shared/slug_tabs.h"
 #include "../shared/slug_debug.h"
 #include "slug_calm.h"
@@ -4309,6 +4310,7 @@ int main(int argc, char **argv) {
                     return;
                 }
                 buttonResetAsked = 0;
+                const recomp::Bindings before = bindings;
                 bindings = recomp::DefaultBindings(table.table);
                 if (std::getenv("SLUG_NOW")) { // The launcher's usual layout: port/bindings.h there
                     for (int action = 0; action < table.table.count; action++) {
@@ -4326,6 +4328,9 @@ int main(int argc, char **argv) {
                             if (name == "b4") bindings.pad[player][action] = {SDL_GAMEPAD_BUTTON_NORTH, -1};
                         }
                     }
+                }
+                if (slug::OnPhone()) { // (the keys are the touch controls')
+                    std::memcpy(&bindings.key, &before.key, sizeof bindings.key);
                 }
                 if (!settingsPath.empty()) {
                     recomp::Ini file(settingsPath);
@@ -6055,6 +6060,7 @@ int main(int argc, char **argv) {
         case SDL_EVENT_KEY_DOWN: case SDL_EVENT_KEY_UP: case SDL_EVENT_TEXT_INPUT:
         case SDL_EVENT_GAMEPAD_BUTTON_DOWN: case SDL_EVENT_GAMEPAD_BUTTON_UP: case SDL_EVENT_GAMEPAD_AXIS_MOTION:
         case SDL_EVENT_MOUSE_MOTION: case SDL_EVENT_MOUSE_BUTTON_DOWN: case SDL_EVENT_MOUSE_BUTTON_UP: case SDL_EVENT_MOUSE_WHEEL:
+        case SDL_EVENT_FINGER_DOWN: case SDL_EVENT_FINGER_MOTION: case SDL_EVENT_FINGER_UP:
             break;
         default:
             return false; // (a window's, a gamepad coming or going, quitting: as always)
@@ -6183,9 +6189,7 @@ int main(int argc, char **argv) {
     recomp::sdl::IdleMouse idleMouse;
     // A save chosen on the launcher's Saves page: loaded once everything stands; not there: the usual start
     const char *slugLoad = std::getenv("SLUG_LOAD");
-#ifdef __ANDROID__
-    bool menuToldOpen = false;
-#endif
+    bool menuToldOpen = false; // (the app: slug_app.h)
     // Our launcher's settings, changed in the menu, all at once: another Screen (a moment after the last press, so the
     // choices can be gone through) or Play area (once the player has said Continue) ends the game with code 77, and the
     // go-between starts it again: state 0 is where the player was
@@ -6492,13 +6496,13 @@ int main(int argc, char **argv) {
                 fprintf(stderr, "save %d could not be loaded\n", slot);
             }
         }
-#ifdef __ANDROID__
-        // For the app: the touch controls make room for the menu while it is open (GameScreen.java)
         if (menu.IsOpen() != menuToldOpen) {
             menuToldOpen = menu.IsOpen();
-            SDL_SendAndroidMessage(0x8000, menuToldOpen);
+            slug_app_tell(SLUG_APP_MENU, menuToldOpen);
         }
-#endif
+        const auto toolOn = [&](ToolkitFeature f) { return !slugattack::On() && features[FeatureIndex(f)] != 0; };
+        slug_app_tools(toolOn(ToolkitFeature::Rewind), toolOn(ToolkitFeature::PracticePoint),
+            toolOn(ToolkitFeature::FastForward), paused);
         idleMouse.Frame(menu.IsOpen() || buttonSetup.IsOpen() || crtPicture.IsOpen() || (net && (netScreen.MenuOpen() || netScreen.Typing())));
         if (matches.recording && matches.made.online && (!netOn || net.get() != matchNet)) {
             matchFinish(); // (the online session is over: its match kept)

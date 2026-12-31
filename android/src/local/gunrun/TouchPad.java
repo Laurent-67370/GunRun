@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // GunRun for Android: the touch controls, drawn over the game. They are keys of the PC's default layout
 // (games12/window.c, k_default_keys): arrows; Z, X, C for A (fire), B (jump), C (grenade); F1 the menu. Start adds a
-// coin first, 3 then 1. Fire held shoots again and again. A finger may slide between fire, jump and grenade. D is not
+// coin first, 3 then 1. The training tools have their usual keys, and their buttons are there while they are on in the
+// game's menu. Fire held shoots again and again. A finger may slide between fire, jump and grenade. D is not
 // there: these games do not use it. The small wheel at the top left opens the settings: drag a control to move it, tap
 // one to choose it, then make it bigger or smaller (or all of them, with none chosen), change how opaque they are, turn
 // auto-fire and the vibration on or off. Kept in the app's preferences (TouchLayout.save).
@@ -27,10 +28,12 @@ public class TouchPad extends View {
 
     private static final int[] KEYS = {
         KeyEvent.KEYCODE_Z, KeyEvent.KEYCODE_X, KeyEvent.KEYCODE_C, KeyEvent.KEYCODE_1, KeyEvent.KEYCODE_F1,
-        KeyEvent.KEYCODE_V, KeyEvent.KEYCODE_B};
+        KeyEvent.KEYCODE_V, KeyEvent.KEYCODE_B, KeyEvent.KEYCODE_R, KeyEvent.KEYCODE_TAB, KeyEvent.KEYCODE_BACKSLASH,
+        KeyEvent.KEYCODE_DEL, KeyEvent.KEYCODE_O, KeyEvent.KEYCODE_P};
     private static final int[] NAMES = {
         R.string.fire, R.string.jump, R.string.grenade, R.string.start, R.string.pause, R.string.weapon,
-        R.string.special, R.string.stick};
+        R.string.special, R.string.rewind, R.string.fast_forward, R.string.point_set, R.string.point_back,
+        R.string.step, R.string.resume, R.string.stick};
     private static final String[] LETTERS = {"A", "B", "C"}; // (as the game's own menus and screens call them)
     private static final int[] DIRS = {
         KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_DOWN, KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT};
@@ -44,7 +47,8 @@ public class TouchPad extends View {
     private final int[] finger = new int[TouchLayout.STICK]; // (-1: not held)
     private final TouchStick stick = new TouchStick();
     private int stickFinger = -1, shown; // shown: the directions the game has been told
-    private boolean shotDown;
+    private int again; // the button that is pressed again and again
+    private boolean againDown;
     private final Runnable autoFire = this::nextShot;
     // Settings: on or not, the chosen control (-1: all), the one being dragged and by which finger
     private boolean editing;
@@ -110,15 +114,17 @@ public class TouchPad extends View {
             return;
         }
         key(KEYS[b], true);
-        if (b == TouchLayout.FIRE && layout.autoFire) {
-            shotDown = true;
+        if (b == TouchLayout.FIRE && layout.autoFire || b == TouchLayout.STEP) {
+            removeCallbacks(autoFire);
+            again = b;
+            againDown = true;
             postDelayed(autoFire, HOLD);
         }
     }
 
     private void nextShot() {
-        shotDown = !shotDown;
-        key(KEYS[TouchLayout.FIRE], shotDown);
+        againDown = !againDown;
+        key(KEYS[again], againDown);
         postDelayed(autoFire, SHOT);
     }
 
@@ -128,7 +134,7 @@ public class TouchPad extends View {
         finger[b] = -1;
         if (b == TouchLayout.START)
             return;
-        if (b == TouchLayout.FIRE)
+        if (b == again)
             removeCallbacks(autoFire);
         key(KEYS[b], false);
     }
@@ -152,6 +158,14 @@ public class TouchPad extends View {
     void show(boolean visible) {
         releaseAll();
         setVisibility(visible ? VISIBLE : GONE);
+    }
+
+    void tools(int on) {
+        layout.tools = on;
+        for (int b = 0; b < finger.length; b++)
+            if (!layout.has(b))
+                release(b);
+        invalidate();
     }
 
     // Another window before the game: no finger's end is told any more

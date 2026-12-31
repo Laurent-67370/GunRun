@@ -1,12 +1,13 @@
 // SPDX-License-Identifier: GPL-3.0-only
-// GunRun for Android: the game's own menu and what is over it. While it is open, the touch controls make room, and the
+// GunRun for Android: what the game tells the app (shared/slug_app.h), of its own menu most of all. While it is open, the touch controls make room, and the
 // fingers reach the menu itself. Android's Back opens it, then goes back in it.
 package local.gunrun;
 
 import android.view.KeyEvent;
 
 final class GameMenu {
-    static final int MESSAGE = 0x8000; // From the game (SDL's COMMAND_USER): 1 the menu opened, 0 it closed
+    // From the game (SDL's COMMAND_USER): 1 the menu opened, 0 it closed; the training tools that are on
+    static final int MESSAGE = 0x8000, TOOLS = MESSAGE + 2;
     private static final int HOLD = 80; // ms: the games look at their keys once for each picture
     private final TouchPad pad;
     private final TouchPad.Keys keys;
@@ -18,8 +19,12 @@ final class GameMenu {
     }
 
     boolean told(int message, Object value) {
-        if (message != MESSAGE || !(value instanceof Integer))
+        if (!(value instanceof Integer) || message != MESSAGE && message != TOOLS)
             return false;
+        if (message == TOOLS) {
+            pad.tools((Integer) value);
+            return true;
+        }
         open = (Integer) value != 0;
         pad.show(!open);
         return true;

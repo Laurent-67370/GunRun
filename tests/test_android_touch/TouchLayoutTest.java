@@ -3,7 +3,8 @@
 package local.gunrun;
 
 public class TouchLayoutTest {
-    static final String[] NAMES = {"FIRE", "JUMP", "GRENADE", "START", "PAUSE", "WEAPON", "SPECIAL", "STICK"};
+    static final String[] NAMES = {"FIRE", "JUMP", "GRENADE", "START", "PAUSE", "WEAPON", "SPECIAL", "REWIND",
+        "FAST", "SET", "BACK", "STEP", "RESUME", "STICK"};
     static int failed = 0;
     static void check(boolean ok, String what) {
         if (!ok)
@@ -15,6 +16,7 @@ public class TouchLayoutTest {
         float u = Math.min(w, h);
         TouchLayout t = new TouchLayout();
         t.six = true;
+        t.tools = 15;
         t.fit(w, h);
         String on = " (" + w + "x" + h + ")";
         boolean inside = true, apart = true, centres = true, clearOfGear = true;
@@ -97,6 +99,7 @@ public class TouchLayoutTest {
     static void settings() {
         TouchLayout t = new TouchLayout();
         t.six = true;
+        t.tools = 15;
         int w = 2400, h = 1080;
         t.move(0, -500, 99999, w, h);
         float r = t.r[0] * Math.min(w, h), before = t.r[1];
@@ -140,6 +143,19 @@ public class TouchLayoutTest {
             "a line from before the special attack keeps its places");
         check(def.hit(def.x[TouchLayout.WEAPON] * 2400, def.y[TouchLayout.WEAPON] * 1080, 2400, 1080, true)
                 != TouchLayout.WEAPON, "the weapon button is not there in the other games");
+        TouchLayout last = TouchLayout.load("4 0.9 0.8 0.13 0.8 0.85 0.11 0.85 0.5 0.1 0.05 0.2 0.07 0.95 0.1 0.06"
+            + " 0.7 0.6 0.08 0.75 0.4 0.08 0.2 0.7 0.17 0.450 1 1");
+        check(last.x[TouchLayout.STICK] == 0.2f && last.x[TouchLayout.SPECIAL] == 0.75f
+                && last.x[TouchLayout.REWIND] == def.x[TouchLayout.REWIND] && !last.fresh,
+            "a line from before the training tools keeps its places");
+        String shown = "";
+        for (int on : new int[] {1, 2, 4, 8}) {
+            last.tools = on;
+            for (int i = 0; i < TouchLayout.COUNT; i++)
+                shown += last.has(i) && i > TouchLayout.SPECIAL && i < TouchLayout.STICK ? NAMES[i] + " " : "";
+            shown += "/";
+        }
+        check(shown.equals("REWIND /SET BACK /FAST /STEP RESUME /"), "each tool shows its own buttons: " + shown);
         String old = "1"
             + " 0.5 0.5 0.1".repeat(7) + " 0.450 0.1600 1"; // (version 0.10's, with A B C D Coin Start Menu)
         for (String bad : new String[] {null, "", "2 1 2 3", "2 a b c", old}) {
