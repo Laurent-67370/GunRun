@@ -200,6 +200,8 @@ constexpr const char *kInBoth[] = {"shader", "slowdown", "start_in", "online_sta
 // file)
 #include "../shared/slug_operator.h"
 
+char g_slugGame = '3'; // mslug3, mslug4, mslug5
+
 bool InSlugMenu(const std::string &name, const std::string &category) {
     if (name == "overscan") { // 4:3 only, which SLUG_NOW begins with
         const char *now = std::getenv("SLUG_NOW");
@@ -225,6 +227,9 @@ bool InGameMenu(const recomp::FeatureInfo &feature) {
     const std::string name = feature.name, category = feature.category;
     if (std::getenv("SLUG_NOW") && !InSlugMenu(name, category)) {
         return false;
+    }
+    if (name == "slug_attack" && g_slugGame != '3') {
+        return false; // D is 4 and 5's own button for it
     }
     if (category == recomp::layout::kBoard || category == "Arcade monitor") {
         return false; // (the board's operator settings: the launcher's Board card; the CRT: its Settings)
@@ -479,8 +484,6 @@ void LoadUserCheats(const std::string &settingsPath) {
 }
 
 // Rapid fire (slug_qol.h), the shoot button's: the same in all six games
-char g_slugGame = '3';
-
 int SlugQol(const char *name, const std::vector<int> &features) {
     const size_t at = FeatureIndex(name);
     return at < features.size() ? features[at] : 0;
@@ -492,6 +495,17 @@ const slugqol::Facts &SlugFacts() {
 }
 
 void SlugRapid(Board &board, const std::vector<int> &features) {
+    // Slug attack on D: 3 only
+    static slugqol::AttackButton attack;
+    if (g_slugGame == '3' && SlugQol("slug_attack", features) && SlugQol("debug_destroy", features) <= 0) {
+        const bool mission = slugqol::Mission(SlugFacts(), board.ram.data()) != 0;
+        for (int side = 0; side < 2; side++) {
+            board.inputs[side] = attack.Step(side, board.inputs[side], kInButton1, kInButton2, kInButton4,
+                mission && slugqol::Riding(SlugFacts(), board.ram.data(), side), board.frame);
+        }
+    } else {
+        attack = {};
+    }
     static slugqol::RapidFire rapid;
     static const size_t at = FeatureIndex("rapid_fire");
     if (at >= features.size() || !features[at]) {
@@ -499,7 +513,8 @@ void SlugRapid(Board &board, const std::vector<int> &features) {
     }
     for (int side = 0; side < 2; side++) {
         board.inputs[side] = rapid.Step(side, board.inputs[side], kInButton1,
-            slugqol::Repeats(SlugFacts(), board.ram.data(), side, SlugQol("vulcan_fix", features) != 0), board.frame);
+            !attack.sides[side].attacks && slugqol::Repeats(SlugFacts(), board.ram.data(), side, SlugQol("vulcan_fix", features) != 0),
+            board.frame);
     }
 }
 // What the frontend reads the host's devices into, when the game asks
@@ -5823,7 +5838,7 @@ int main(int argc, char **argv) {
                !(ThisGame().unseen && ThisGame().unseen(*board, hooked()) >= 0) &&
                !replaying && !replayRun.playing && !matches.playing && !rollbackTest && !(net && net->Watching()) &&
                !(controls.touch && controls.touch->Shown()) && !anyAutofire() &&
-               !SlugQol("rapid_fire", features) && ms3edge::slugMayRunAhead();
+               !SlugQol("rapid_fire", features) && !(g_slugGame == '3' && SlugQol("slug_attack", features)) && ms3edge::slugMayRunAhead();
     };
     // (the scripted controls, --press and --system, as they are at frame `f`: checks)
     auto scriptAt = [&](uint64_t f) {

@@ -131,10 +131,13 @@ static const std::vector<recomp::FeatureInfo> &Settings() {
 #ifdef __APPLE__
             "HDR doesn't work on a Mac yet. The picture stays the normal one.",
 #else
-            "Brighter highlights on an HDR screen, like the Steam Deck OLED's. On any other screen the picture stays "
-            "as it is. Set the brightness in the game's own menu, under Display, Advanced.",
+            "Brighter highlights on an HDR screen, like the Steam Deck OLED's. Subtle lifts only the brightest parts, "
+            "Strong the whole bright half. On any other screen the picture stays as it is. Set the peak brightness in "
+            "the game's own menu, under Display, Advanced.",
 #endif
-            flags, {"Off", "On"}});
+            flags, {"Off", "Subtle", "Strong"}});
+        all.back().ids = {"off", "subtle", "strong"};
+        all.back().numbered = {"off", "strong", "subtle"}; // (1 was On)
         // New settings go here at the end: the ones above are read by their place in the list.
         all.push_back(neogecomp::SlugShaderFeature("Game", flags));
         all.push_back(neogecomp::SlugShaderDriver("Game", flags));
@@ -148,6 +151,8 @@ static const std::vector<recomp::FeatureInfo> &Settings() {
         SLUG_FLASH(X)
         SLUG_MUSIC(X)
 #undef X
+        if (game == "mslug4" || game == "mslug5") // D is their own button for it
+            all.erase(std::remove_if(all.begin(), all.end(), [](const recomp::FeatureInfo &one) { return one.name == "slug_attack"; }), all.end());
         return all;
     }();
     return list;

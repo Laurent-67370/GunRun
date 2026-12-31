@@ -41,7 +41,7 @@ constexpr Spot kSpots[] = {
     {"Volume", "Audio", false}, {"Music volume", "Audio", false}, {"Effects volume", "Audio", false},
     {"Custom soundtrack", "Audio", false}, {"Sound filter", "Audio", true}, {"Mute in the background", "Audio", true},
 
-    {"Set up buttons", "Controls", false}, {"Rapid fire", "Controls", false}, {"Controller rumble", "Controls", false},
+    {"Set up buttons", "Controls", false}, {"Rapid fire", "Controls", false}, {"Slug attack", "Controls", false}, {"Controller rumble", "Controls", false},
     {SLUG_LESS_LAG, "Controls", true}, {SLUG_AHEAD, "Controls", true}, {SLUG_EARLY, "Controls", true},
     {SLUG_SOONER, "Controls", true}, {SLUG_LATER, "Controls", true}, {"Frontal attack", "Controls", true},
     {"Reset buttons", "Controls", true},

@@ -46,7 +46,13 @@
     X(show_credits, "Game", "Show credits",                                                                            \
         "The number of coins at the bottom of the screen. With Free play on, you don't need it.",                      \
         "On", "Off")                                                                                                   \
-    X(boss_health, "Display", "Boss health bar", SLUG_BOSS_WORDS, "Off", "On")
+    X(boss_health, "Display", "Boss health bar", SLUG_BOSS_WORDS, "Off", "On")                                         \
+    X(slug_attack, "Controls", "Slug attack", SLUG_ATTACK_WORDS, "Shoot + Jump", "D")
+
+// (1, 2, 2 Turbo, X and 3: in 4 and 5 D is the game's own button for it)
+#define SLUG_ATTACK_WORDS                                                                                              \
+    "The button that makes your Slug charge and blow up. With D, pressing Shoot and Jump together no longer does it, so " \
+    "you can jump while you keep firing. D is V on the keyboard and Y on a gamepad, unless you changed it."
 
 #define SLUG_BOSS_WORDS "Shows a boss's name and how much health it has left, at the top of the screen."
 

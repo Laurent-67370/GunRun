@@ -112,6 +112,9 @@ inline std::string HelpFor(const std::string &title, const std::string &own) {
             "Hold the shoot button instead of tapping it. In a Slug, Vulcan Fix comes first: with it on, holding still "
             "locks the angle."},
         {"Rapid fire", "", "Hold the shoot button instead of tapping it."},
+        {"Slug attack", "",
+            "The button that makes your Slug charge and blow up. Pick D if jumping with Rapid fire on sets it off by accident: "
+            "Shoot and Jump together no longer do it then. D is V on the keyboard and Y on a gamepad, unless you changed it."},
         {"Controller rumble", "own rumble", "Lets you feel the action in your controller. This is the game's own rumble."},
         {"Controller rumble", "", "Lets you feel it in your controller when you fire and when you get hit."},
         {SLUG_AHEAD, "",

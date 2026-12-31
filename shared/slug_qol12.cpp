@@ -252,6 +252,7 @@ void Autosave(const uint32_t *fb, int mission) {
 }
 
 slugqol::RapidFire rapid;
+slugqol::AttackButton attackButton;
 slugqol::MissionBegins begins;
 slugqol::Moments moments;
 slugqol::Rumble rumble;
@@ -295,7 +296,7 @@ extern "C" void __wrap_audio_command(uint8_t command) {
 }
 #endif
 extern "C" {
-int slug_rapid_on(void) { return Value(SLUG_QOL_rapid_fire); } /* slug_lag12.cpp's */
+int slug_rapid_on(void) { return Value(SLUG_QOL_rapid_fire) || Value(SLUG_QOL_slug_attack); } /* slug_lag12.cpp's: the buttons are changed on the way in */
 
 void qol_input(ng_input_t *in) {
     if (rumble.On()) {
@@ -305,16 +306,25 @@ void qol_input(ng_input_t *in) {
             rumble.Tick(Now(), Tell);
         }
     }
+    const uint8_t *ram = bus_wram();
+    if (Value(SLUG_QOL_slug_attack) && !Watched() && slug_train_option_get("debug_destroy") <= 0) {
+        const bool mission = slugqol::Mission(Game(), ram) != 0;
+        in->p1 = static_cast<uint8_t>(attackButton.Step(0, in->p1, NG_A, NG_B, NG_D, mission && slugqol::Riding(Game(), ram, 0),
+            static_cast<uint64_t>(frames)));
+        in->p2 = static_cast<uint8_t>(attackButton.Step(1, in->p2, NG_A, NG_B, NG_D, mission && slugqol::Riding(Game(), ram, 1),
+            static_cast<uint64_t>(frames)));
+    } else {
+        attackButton = {};
+    }
     if (!Value(SLUG_QOL_rapid_fire)) {
         return;
     }
     slug_attack_rapid();
-    const uint8_t *ram = bus_wram();
     const bool fix = slug_train_option_get("vulcan_fix") != 0;
     in->p1 = static_cast<uint8_t>(
-        rapid.Step(0, in->p1, NG_A, slugqol::Repeats(Game(), ram, 0, fix), static_cast<uint64_t>(frames)));
+        rapid.Step(0, in->p1, NG_A, !attackButton.sides[0].attacks && slugqol::Repeats(Game(), ram, 0, fix), static_cast<uint64_t>(frames)));
     in->p2 = static_cast<uint8_t>(
-        rapid.Step(1, in->p2, NG_A, slugqol::Repeats(Game(), ram, 1, fix), static_cast<uint64_t>(frames)));
+        rapid.Step(1, in->p2, NG_A, !attackButton.sides[1].attacks && slugqol::Repeats(Game(), ram, 1, fix), static_cast<uint64_t>(frames)));
 }
 
 extern "C" uint64_t slug_run_frame; /* The board's frames */
