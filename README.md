@@ -301,7 +301,7 @@ level's own scenery, taken from your copy of the game. Where a game never had an
 - **Score attack** with a score table for each game.
 - **Speedrun:** a whole game against the clock, from landing in Mission 1 to the last hit on the last boss.
 - **Boss Rush:** every mission's boss, one after the other, against the clock. Or pick one boss and fight just that one.
-- **Training:** practice point, rewind (1 to 6 and X), fast forward at the speed you choose, input display and hit boxes. In 1 to 5 and X there's also a debug page with the makers' own test switches.
+- **Training:** practice point, rewind (1 to 6 and X), fast forward at the speed you choose, input display and hit boxes. There's also a debug page with the makers' own test switches.
 - **Cheats:** first weapon, infinite ammo, grenades, lives, time and vehicle armor, invincibility, and calling in a Slug
   (not in 6). All off unless you turn them on.
 - **Capture:** screenshots, videos, and the last 30 seconds as a video.

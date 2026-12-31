@@ -1,4 +1,4 @@
-// The menu's Debug page in 1, 2, X, 3, 4 and 5: the makers' own switches, which are still in the programs. Two bytes of
+// The menu's Debug page in 1 to 5, X and 6: the makers' own switches, which are still in the programs. Two bytes of
 // work RAM, bit by bit (10F000, in 1 100000), and one that lets the makers' menu open; the BIOS's developer mode is not
 // needed. With every row off nothing is written, but once what an earlier picture, or a save, had on.
 #pragma once
@@ -10,7 +10,7 @@
 
 namespace slugdebug {
 constexpr const char *kPage = "Debug";
-constexpr const char *kPageWords = "The switches the game's makers used while making it. They're still in the game.";
+constexpr const char *kPageWords = "The makers' own tools for testing the game.";
 
 struct Facts {
     char game;
@@ -28,6 +28,7 @@ inline const Facts *FactsOf(char game) {
         {'3', 0xF000, 0x0100, 0x1800, 0x0001, 0x5C24, 0x5C22, 0x5C23, 0xF002},
         {'4', 0xF000, 0x0100, 0x1800, 0x0001, 0xAA2A, 0xAA28, 0xAA29, 0xF002},
         {'5', 0xF000, 0x0100, 0x1800, 0x0001, 0x7DF0, 0x7DEE, 0x7DEF, 0xF002},
+        {'6', 0, 1, 1, 1, 0x3FC32E, 0x3FC32C, 0, 0x38693C}, // Its switches are 32 bits: Frame6 in ms6play.cpp
     };
     for (const Facts &one : all)
         if (one.game == game) return &one;
@@ -39,27 +40,27 @@ inline const Facts *FactsOf(char game) {
 constexpr int kWritten = 40, kOpened = 41;
 constexpr uint32_t kMenu = 1u << 16, kWipeInfo = 1u << 17, kWipeGround = 1u << 18;
 constexpr uint32_t kOurs = 1u << 19; // The makers' pause is on because our row opened their menu
-constexpr const char *kOpen = "Open the makers' debug menu";
-constexpr const char *kOpenWords = "Opens it over the mission you're playing. A chooses, B goes back. The first row closes it.";
-constexpr const char *kOpenOff = "Turn on The makers' debug menu first.";
-constexpr const char *kOpenNot = "The makers' menu can't be opened right now.";
+constexpr const char *kOpen = "Open debug menu";
+constexpr const char *kOpenWords = "Works during a mission. A chooses, B goes back. The first row closes it.";
+constexpr const char *kOpenOff = "Turn on Enable debug page first.";
+constexpr const char *kOpenNot = "You can only open it during a mission.";
 
 inline std::vector<recomp::FeatureInfo> Rows(char game) {
     std::vector<recomp::FeatureInfo> rows;
     const Facts *f = FactsOf(game);
     if (!f) return rows;
-    rows.push_back({"debug_info", kPage, "Show game info", "Shows the game's own numbers over the picture, like positions.", 0, {}});
+    rows.push_back({"debug_info", kPage, "Show game info", "Shows numbers like positions over the picture.", 0, {}});
     if (f->ground)
         rows.push_back({"debug_ground", kPage, "Show ground lines",
-            "Draws the ground the game uses, as lines. They show up once the picture moves.", 0, {}});
+            "Draws the ground as lines. They show up once the picture moves.", 0, {}});
     if (f->destroy)
-        rows.push_back({"debug_destroy", kPage, "D destroys all enemies",
-            "Press D to destroy every enemy on the screen. If Call the Slug is on, D does that too.", 0, {}});
+        rows.push_back({"debug_destroy", kPage, game == '6' ? "Slug attack destroys all enemies" : "D destroys all enemies",
+            game == '6' ? "Press Slug attack to destroy every enemy on the screen."
+                        : "Press D to destroy every enemy on the screen. D is V on the keyboard and Y on a gamepad, unless you changed it.", 0, {}});
     if (f->paused)
-        rows.push_back({"debug_menu", kPage, "The makers' debug menu",
-            "Lets you open the menu the makers used while making the game, with mission select and test missions. Mostly "
-            "in Japanese. Things can break or get stuck. To open it, turn this on and choose Open the makers' debug menu here "
-            "in the game's menu, during a mission. Autosave is off from then on, until you restart the game.",
+        rows.push_back({"debug_menu", kPage, "Enable debug page",
+            "Lets you open the makers' debug menu in the game, under Esc > Training > Debug. It's mostly in Japanese, and "
+            "things can break. Autosave turns off once you've opened it, until you restart the game.",
             0, {}});
     return rows;
 }

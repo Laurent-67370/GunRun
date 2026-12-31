@@ -5,6 +5,7 @@
 #include "menu_layout.h"
 #include "slug_popup.h"
 #include "slug_boss_late.h"
+#include "slug_debug.h"
 #include "slug_tabs.h"
 #include "slug_names.h"
 #include "slug_fast_sound.h"
@@ -28,7 +29,7 @@ namespace {
 struct Row { const char *key; int first; const char *tab, *title, *words; std::vector<std::string> choices; };
 #define WEAPONS6 "The game's", "Shotgun", "Rocket Launcher", "Flame Shot", "Heavy Machine Gun", "Laser Gun", "Enemy Chaser", "Iron Lizard", "Drop Shot", "Super Grenade", "Two Machine Guns", "Zantetsu Sword"	// (their numbers: parity.inc)
 #define NEXT " Takes effect the next time you start the game."
-const std::vector<Row> ROWS = {
+std::vector<Row> ROWS = {
 	{nullptr, 2, slug::kPicture, "Preset", SLUG_PRESET60_WORDS, {SLUG_PRESET60_NAMES}},
 	{"shape", 2, slug::kPicture, "Screen shape", "The shape of the picture. 4:3 always uses the original play area. The game restarts right away and picks up where you were.", {"16:9", "16:10", "4:3"}},
 	{"area", 0, slug::kPicture, "Play area", "Full width lets you walk and shoot across the whole picture. Your saves won't carry over to the other play area, but they'll be there when you switch back. "
@@ -95,7 +96,11 @@ const std::vector<Row> ROWS = {
 	{"rumble", 0, slug::kControls, "Controller rumble", "Shakes your controller when you fire and when you get hit.", {"Off", "On"}},
 	{"mode", 0, recomp::layout::kGame, "Mode", "The mode Pick a mission starts in. Easy gives you a Heavy Machine Gun that never runs out, and other weapons come with twice the ammo. Some enemies also attack less. Easy ends after Mission 4, unless you pick Mission 5. When you start the game yourself, you still choose on its own screen.", {"Hard", "Easy"}},
 	{"vsync", 0, slug::kPicture, "V-Sync", "Stops the picture from tearing by waiting for your screen. It adds a little input lag and needs a screen of 60 Hz or more. Changes right away.", {"Off", "On"}},
+	{}, {}, {}, {},	// (the Debug page: debugRows)
 };
+// (the Debug page's four rows have the other games' words: slug_debug.h)
+bool debugRows = [] { static const std::vector<recomp::FeatureInfo> d = slugdebug::Rows('6'); for (size_t i = 0; i < d.size(); i++) { Row &r = ROWS[S_DEBUGINFO + i]; r.key = d[i].name.c_str(); r.tab = slugdebug::kPage; r.title = d[i].title.c_str(); r.words = d[i].description.c_str(); } return true; }();
+int makersCommand = -1;
 int now[S_COUNT], held6[S_COUNT]; bool holds[S_COUNT]; bool given[S_COUNT], ready;
 recomp::Menu menu; recomp::MenuRepeat again; bool fresh;
 
@@ -108,7 +113,7 @@ int run6(int i) {
 	if (!running) return -1;
 	if (slugattack::Timed()) switch (i) { case S_DIFFICULTY: case S_LIVES: case S_TIME: case S_CONTINUE: case S_BLOOD: return set6(i); }	// (a Speedrun: the player's own)
 	switch (i) {
-	case S_DIFFICULTY: case S_LIVES: case S_TIME: case S_START: case S_POINT: case S_REWIND: case S_FAST: case S_INVINCIBLE: case S_AMMO: case S_BOMBS: case S_INFLIVES: case S_CLOCK: case S_MODE: case S_WHERE: case S_FIRST: case S_ARMOR: case S_BOXES: return 0;	// (the arcade's 4, 3 and 60, Hard; no tools)
+	case S_DIFFICULTY: case S_LIVES: case S_TIME: case S_START: case S_POINT: case S_REWIND: case S_FAST: case S_INVINCIBLE: case S_AMMO: case S_BOMBS: case S_INFLIVES: case S_CLOCK: case S_MODE: case S_WHERE: case S_FIRST: case S_ARMOR: case S_BOXES: case S_DEBUGINFO: case S_DEBUGGROUND: case S_DEBUGKILL: case S_DEBUGMENU: return 0;	// (the arcade's 4, 3 and 60, Hard; no tools)
 	case S_CONTINUE: case S_BLOOD: return 1;	// (Off, White)
 	case S_PRESET: case S_SHAPE: case S_AREA: case S_COINS: return set6(i);
 	}
@@ -147,6 +152,7 @@ void configure() {
 	mc.commands.push_back({recomp::layout::kGame, SLUG_RUN_TITLE, SLUG_RUN_WORDS});
 	mc.commands.push_back({SLUG_RUSH_TITLE, SLUG_RUSH_ALL, SLUG_RUSH_WORDS});
 	for (const std::string &boss : slugboss::BossNames(slugboss::kSix)) mc.commands.push_back({SLUG_RUSH_TITLE, boss, SLUG_RUSH_ONE_WORDS});
+	makersCommand = (int)mc.commands.size(); mc.commands.push_back({slugdebug::kPage, slugdebug::kOpen, slugdebug::kOpenWords});
 	for (auto &c : mc.commands) if (const size_t at = c.description.find("three times"); at != std::string::npos) c.description.replace(at, 11, "twice");	// (this board's pixels are smaller)
 	recomp::layout::Rows rows;
 	rows.actions = {recomp::MenuRow(recomp::MenuRow::Action, M_COIN, recomp::layout::kInsertCoin, "A coin into slot 1."),
@@ -155,6 +161,7 @@ void configure() {
 	shade6pages(mc);
 	mc.pages.push_back({SLUG_RUSH_TITLE, recomp::layout::kGame, SLUG_RUSH_PAGE_WORDS, false});
 	mc.pages.push_back({"Hit boxes", recomp::layout::kTraining, "Boxes over the picture that show what can hit what. You can turn each kind on or off and change its color.", false});
+	mc.pages.push_back({slugdebug::kPage, recomp::layout::kTraining, slugdebug::kPageWords, false});
 	recomp::layout::Tabbed(mc, rows);
 	slug::Tabs(mc);
 	slug::Tidy(mc);
@@ -167,7 +174,7 @@ int answer(const recomp::Menu::Chosen &c) {
 	if (c.kind == K::Command && shade6command(c.id)) return M_NONE;
 	switch (c.kind) {
 	case K::Save: return M_SAVE; case K::Load: return M_LOAD; case K::Quit: return M_QUIT; case K::Reset: return M_RESET; case K::Action: return c.id;
-	case K::Command: return c.id < 2 ? M_BUTTONS + c.id : c.id < 8 ? M_VIDEO + c.id - 2 : c.id == 8 ? M_ADVANCE : c.id == 9 ? M_BEGIN : c.id == 10 ? M_ATTACK : c.id == 11 ? M_SPEEDRUN : M_BOSSRUSH + c.id - 12;
+	case K::Command: return c.id == makersCommand ? (int)M_MAKERS : c.id < 2 ? M_BUTTONS + c.id : c.id < 8 ? M_VIDEO + c.id - 2 : c.id == 8 ? M_ADVANCE : c.id == 9 ? M_BEGIN : c.id == 10 ? M_ATTACK : c.id == 11 ? M_SPEEDRUN : M_BOSSRUSH + c.id - 12;
 	case K::ResetOptions: for (int i = 1; i < S_COUNT; i++) if (run6(i) < 0) set6put(i, set6default(i)); shade6reset(); return M_NONE;
 	default: return menu.IsOpen() ? M_NONE : M_CLOSED;
 	}

@@ -46,6 +46,7 @@ REXCVAR_DEFINE_INT32(resume_countdown, 0, "Options", "Countdown after the menu, 
 namespace rex::ui { std::string HdrTrouble(); bool HdrShown(); }  // (d3d12_hdr.h)
 namespace recomp { void MenuUsesPad(bool pad, bool select); }  // (menu.cpp)
 namespace neogecomp { void DrawMenuBesideOf(const recomp::Menu& menu, uint32_t* pixels, int width, int height); }  // (metalslugxx_shade.cpp)
+const char* msxx_makers_open();  // metalslugxx_own.cpp
 namespace metalslugxx {
 namespace {
 using recomp::MenuRow;
@@ -53,6 +54,7 @@ using recomp::MenuRow;
 MenuHost g_host;
 int g_shape_next = kShape169;      // Screen shape for the next start (metalslugxx.ini)
 std::atomic<bool> g_open{false};   // read by the window's thread
+int g_makers = -1;  // "Open debug menu" among the commands
 std::atomic<int> g_again{0};       // 1 start again, 2 start again for a Score attack, 3 at the soldier select, 4 for a Speedrun, 5 for a Boss Rush, 6 on for one against Mission 1's boss, 2's ...
 bool g_box = false;                // the box at the end of a Score attack instead of the menu
 std::map<std::string, std::string> g_kept;  // options.txt, with lines that are not ours
@@ -188,18 +190,21 @@ void Configure(bool opening = true) {
   c.commands.insert(c.commands.begin() + 5, {"Game", SLUG_RUN_TITLE, SLUG_RUN_WORDS});  // (below Score attack)
   c.commands.push_back({SLUG_RUSH_TITLE, SLUG_RUSH_ALL, SLUG_RUSH_WORDS});
   for (const std::string& boss : slugboss::BossNames(slugboss::kXx)) c.commands.push_back({SLUG_RUSH_TITLE, boss, SLUG_RUSH_ONE_WORDS});
+  g_makers = int(c.commands.size());
+  c.commands.push_back({"Debug", "Open debug menu", "Works during a mission. A chooses, B goes back. The first row closes it."});
   c.value = [](size_t i) { return Now(i); };
   c.setValue = [](size_t i, int v) { Set(i, v); };
   c.defaultValue = [](size_t) { return 0; };
   for (const char* p : {"Game", "Display", "Audio", "Controls", "System", "Training", "Cheats"}) c.pages.push_back({p, "", "", true, {MenuRow::ResetPage}});
   c.pages.push_back({SLUG_RUSH_TITLE, "Game", SLUG_RUSH_PAGE_WORDS, false});
   c.pages.push_back({"Hit boxes", "Training", "What can hit what.", false, {MenuRow::ResetPage}});
+  c.pages.push_back({"Debug", "Training", "The makers' own tools for testing the game.", false, {MenuRow::ResetPage}});
   c.pages.push_back({"HDR settings", "Display", "How bright and strong the HDR picture is.", false, {MenuRow::ResetPage}});
   // The rows' order on a page, by name; those not named come after them, and Reset all is last, below a line
   for (recomp::MenuPage& p : c.pages) {
     p.resetLast = true;
     if (p.name == "Training") p.order = {"Mission", "Start from", "Start there", "Frame advance", "Fast forward",
-                                         "Fast forward speed", "Sound while fast forwarding", "Input display", "Hit boxes"};
+                                         "Fast forward speed", "Sound while fast forwarding", "Input display", "Debug", "Hit boxes"};
   }
   c.pages.push_back({"Video", "", "", true});
   c.pages.back().order = {CaptureRecording() ? "Stop the video" : "Record video", "Take a screenshot", "Instant replay", "Save the replay", "Open the folder"};
@@ -461,12 +466,19 @@ bool MenuStep() {
       }
       if (chosen.id == 8) StartAdvance();
       if (chosen.id == 9) g_again = 3, g_host.close();
+      if (int(chosen.id) == g_makers) {
+        if (const char* no = msxx_makers_open()) {
+          g_menu.Note(no);
+          Paint();
+          return true;
+        }
+      }
       if (chosen.id == 0) CaptureVideo();
       if (chosen.id == 1) CaptureLast();
       if (chosen.id == 2) CaptureShot();
       if (chosen.id == 4) g_again = 2, g_host.close();
       if (chosen.id == 5) g_again = 4, g_host.close();
-      if (chosen.id >= 10) g_again = 5 + chosen.id - 10, g_host.close();
+      if (chosen.id >= 10 && int(chosen.id) != g_makers) g_again = 5 + chosen.id - 10, g_host.close();
       if (chosen.id == 3) CaptureFolder(); else g_menu.Close();
       break;
     case recomp::Menu::Chosen::Reset: g_again = 1; g_host.close(); break;

@@ -181,6 +181,35 @@ extern "C" REX_FUNC(sub_82245268) {
   if (ctx.r3.u32) msxx_ghost_out(object, by);
 }
 
+// Mission 5's boss: once beaten its three parts drive out to the right and stop just past the original's edge, so their rear stood in
+// the wide picture until the mission's end. Drawing only: from there on they are drawn driving on, 15 px a step as they came, until they
+// are out. Where they are for the game stays: it still throws things out of them.
+static uint32_t DrivenOut(uint8_t* base, uint32_t object) {
+  if (!Reach() || !msxx_wide_reach()) return 0;
+  struct Part { uint32_t handler, waits, after, last, count; };  // its step function; its states once it has stopped; where the first one counts down from 40
+  static constexpr Part kParts[] = {{0x823A2870, 0x823A4568, 0x823A4118, 0x823A2C10, 12}, {0x823A30B0, 0x823A4728, 0x823A41F0, 0x823A3460, 10},
+                                    {0x823A3A58, 0x823A48E8, 0x823A4330, 0x823A3DE0, 10}};
+  for (int up = 0; object >= 0x82D7D6A0 && object < 0x82D7D6A0 + 255 * 196 && up < 5; ++up, object = Get32(base + object + 0x18))
+    for (const Part& p : kParts) {
+      const uint32_t state = Get32(base + object + 0xC0);
+      if (Get32(base + object + 8) != p.handler || !state) continue;
+      const uint32_t now = Get32(base + state);
+      return now == p.waits ? std::clamp(40 - S16(base + state + p.count), 0, 5) * 15 : now == p.after || now == p.last ? 75 : 0;
+    }
+  return 0;
+}
+template <class Draw> static void DrawDriven(uint8_t* base, uint32_t object, Draw draw) {
+  const uint32_t by = DrivenOut(base, object) << 16, pose = by ? Get32(base + object + 0x88) : 0;
+  const uint32_t x = pose ? Get32(base + pose + 0x18) : 0;
+  if (pose) Put32(base + pose + 0x18, x + by);
+  draw();
+  if (pose) Put32(base + pose + 0x18, x);
+}
+extern "C" REX_FUNC(__imp__ms_render_list_add_sprite);  // the game's two ways to draw an object
+extern "C" REX_FUNC(ms_render_list_add_sprite) { DrawDriven(base, ctx.r3.u32, [&] { __imp__ms_render_list_add_sprite(ctx, base); }); }
+extern "C" REX_FUNC(__imp__ms_obj_anim_stream_emit_sprite);
+extern "C" REX_FUNC(ms_obj_anim_stream_emit_sprite) { DrawDriven(base, ctx.r3.u32, [&] { __imp__ms_obj_anim_stream_emit_sprite(ctx, base); }); }
+
 // Test runs: player 1 gets a weapon the way an item gives it. The call goes below the caller's stack.
 extern "C" REX_FUNC(sub_8227C3C8);
 static std::atomic<int> g_arm{-1};

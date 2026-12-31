@@ -53,6 +53,7 @@
 #include "state_slots.h"
 #include "slug_attack.h"
 #include "slug_boss_late.h"
+#include "slug_debug.h"
 #include "hud.h"
 #include "slug_winsize.h"
 #include "slug_fast_sound.h"
@@ -1508,6 +1509,27 @@ static Slot6 slotInfo(int n) {
 	static const char *const M[] = {"Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"};
 	char b[32]; snprintf(b, sizeof b, "%s %d %02d:%02d", M[(t.wMonth + 11) % 12], t.wDay, t.wHour, t.wMinute); return {true, b};
 }
+// The Debug page (slug_debug.h): the makers' own switches, the word at 386938, and the byte that lets their menu open. With every row off nothing is written, but once what an
+// earlier step, or a save, had on.
+struct Makers6 { unsigned char *ram; uint32_t featureWords[slugdebug::kOpened + 1]; };
+static Makers6 makers6; static slugdebug::Opener opener6;
+static bool inMission6(const unsigned char *ram) { return ram[0x333f90] == 3; }
+static void debug6(unsigned char *ram) {
+	constexpr unsigned kWord = 0x386938, kInfo = 0x1, kGround = 0x18, kKill = 0x100;
+	makers6.ram = ram; const slugdebug::Facts &f = *slugdebug::FactsOf('6'); uint32_t &written = makers6.featureWords[slugdebug::kWritten], word; memcpy(&word, ram + kWord, 4);
+	static unsigned was, last; static bool menu, inside; static unsigned char lastMay;
+	if (!inside && (word != last || ram[f.mayOpen] != lastMay)) was = kInfo | kGround | kKill, menu = true;	// (a save loaded, or the game rewound: what it had on)
+	unsigned want = 0; bool open = false;
+	if (runs::doing == runs::kNone) want = (tool(S_DEBUGINFO) ? kInfo : 0) | (tool(S_DEBUGGROUND) ? kGround : 0) | (tool(S_DEBUGKILL) ? kKill : 0), open = tool(S_DEBUGMENU);
+	if (open && ram[f.open]) makers6.featureWords[slugdebug::kOpened] = 1;
+	if (menu && ram[f.paused] && ram[f.mayOpen]) open = true;	// (nobody is left in the makers' pause, which only its own menu ends)
+	const unsigned off = menu && !open ? ~0u : was & ~want, next = (word & ~off) | want;	// (with the makers' menu go the switches set in it)
+	if (next != word) memcpy(ram + kWord, &next, 4);
+	if (open || menu) ram[f.mayOpen] = open;
+	static int wipe; if (next & kInfo) wipe = 0; else if (word & kInfo) wipe = 8;	// (the info's text stays in the text layer: cleared, as in the others; a step under way may still draw it)
+	if (wipe && inMission6(ram)) { wipe--; slugdebug::Wipe(f, (uint16_t *)(ram + 0x405248), slugdebug::kWipeInfo); const uint32_t fresh = 1; memcpy(ram + 0x405c48, &fresh, 4); }
+	was = want; menu = open; last = next; lastMay = ram[f.mayOpen]; inside = ram[f.open]; written = open ? written | slugdebug::kMenu : 0;
+}
 int main(int argc, char **argv) {
 	SetProcessDPIAware(); slot6info = slotInfo; run6labels = runs::labels;
 	std::string roms, save, wavPath, windowShot, script;
@@ -1692,6 +1714,7 @@ int main(int argc, char **argv) {
 			case M_RESET: slugattack::Leave(); resetAsked = true; driving = toTitle = titleFirst; driveFrom = frameNo; break;
 			case M_COIN: if (!slugattack::On() || slugattack::Timed()) coinFor = 8; break;
 			case M_TEST: if (!slugattack::On()) testFor = 8, tell("GUNRUN'S SETTINGS OVERRIDE THIS MENU", 5000); break;
+			case M_MAKERS: if (slugattack::On()) tell(slugattack::NotHere()); else if (!set6(S_DEBUGMENU)) tell(slugdebug::kOpenOff); else opener6.Ask(); break;
 			case M_ADVANCE: if (slugattack::On()) tell(slugattack::NotHere()); else paused = true; break;
 			case M_ATTACK: case M_SPEEDRUN: case M_BOSSRUSH: case M_BOSSRUSH + 1: case M_BOSSRUSH + 2: case M_BOSSRUSH + 3: case M_BOSSRUSH + 4: case M_BOSSRUSH + 5: if (slugattack::On()) slugattack::Leave(); attackBegin(shared ? shared : save, chose >= M_BOSSRUSH ? slugattack::kBossRush + chose - M_BOSSRUSH : chose == M_SPEEDRUN ? slugattack::kSpeedrun : slugattack::kScoreRun); runFrom = frameNo + 300; resetAsked = true; driving = true; toTitle = false; driveFrom = frameNo; break;
 			case 100: runs::save(); runs::stop(true); if (!onCrt() || waiting() < 0) saveState(0); again = quit = true; break;	// (the place here is kept for when the player switches back)
@@ -1776,7 +1799,7 @@ int main(int argc, char **argv) {
 		}
 		if (stateAsk == 1) tell(saveState(slot) ? "SAVED " + std::to_string(slot) : started ? "NOT SAVED" : "WAIT UNTIL THE GAME HAS STARTED");
 		if (stateAsk == 2) { const char *why = loadState(slot); if (why || loadWaits < 0) tell(why ? why : "LOADED " + std::to_string(slot)); }
-		if (resetAsked) retro_reset();
+		if (resetAsked) retro_reset(), makers6 = {};
 		if (resetAsked || stateAsk == 2 || waited6) pointThere = false, attempt.clear(), replayAt = ~(size_t)0;	// (another game: the point stays, the tries are over)
 		if (resetAsked || stateAsk == 2 || waited6 || frameNo == 2 || justMenu) justLoaded = true;
 		justMenu = false;
@@ -1802,6 +1825,10 @@ int main(int argc, char **argv) {
 		if (lateHold) lateHold--;
 		if (!hidden || padTest) readInput(), readAt = SDL_GetTicksNS(), pressedBefore[0] = buttons[0], pressedBefore[1] = buttons[1]; else buttons[0] = buttons[1] = 0;
 		if (backHeld) buttons[0] = buttons[1] = 0;	// (what is pressed meanwhile is not the game's)
+		if (makers6.ram) {	// (the presses that open the makers' menu, and end their pause after it)
+			const auto step = opener6.Step(makers6, '6'); if (step != slugdebug::Opener::kAsIs) buttons[0] = step == slugdebug::Opener::kPress ? 1u << B_R | 1u << B_X : 0;
+			if (step == slugdebug::Opener::kNotNow) tell(slugdebug::kOpenNot);
+		}
 		if (coinFor) coinFor--, buttons[0] |= 1u << B_SEL;
 		if (serviceFor) serviceFor--, buttons[0] |= 1u << B_SERVICE;
 		if (testFor) testFor--, buttons[0] |= 1u << B_TEST;
@@ -1830,6 +1857,7 @@ int main(int argc, char **argv) {
 		static bool cheated; const bool cheat = tool(S_INVINCIBLE) || tool(S_AMMO) || tool(S_BOMBS) || tool(S_INFLIVES) || tool(S_CLOCK) || tool(S_ARMOR);
 		if (!slugattack::On()) firstWeapon((unsigned char *)((decltype(&::retro_get_memory_data))(void *)GetProcAddress(core, "retro_get_memory_data"))(RETRO_MEMORY_SYSTEM_RAM), justLoaded);
 		boxes((unsigned char *)((decltype(&::retro_get_memory_data))(void *)GetProcAddress(core, "retro_get_memory_data"))(RETRO_MEMORY_SYSTEM_RAM));
+		debug6((unsigned char *)((decltype(&::retro_get_memory_data))(void *)GetProcAddress(core, "retro_get_memory_data"))(RETRO_MEMORY_SYSTEM_RAM));
 		if (cheat || cheated) cheats((unsigned char *)((decltype(&::retro_get_memory_data))(void *)GetProcAddress(core, "retro_get_memory_data"))(RETRO_MEMORY_SYSTEM_RAM), justLoaded);
 		cheated = cheat; const bool freshRam = justLoaded; justLoaded = false;
 		const Uint64 t0 = SDL_GetPerformanceCounter();
@@ -1944,7 +1972,7 @@ int main(int argc, char **argv) {
 		cap_keep(set6(S_KEEP));
 		if (const char *w = cap_note()) tell(w);
 		if (hidden) { const int ask = cap_script(frameNo); if (ask & 1) cap_video(); if (ask & 2) cap_last(); if (ask & 4) shotAsked = true; if (ask) runs::scripted = ask; }
-		if (set6(S_AUTOSAVE) == 0 && !slugattack::On() && !runs::playing()) {	// at the start of each mission: the first picture of a new one with a player in it
+		if (set6(S_AUTOSAVE) == 0 && !slugattack::On() && !runs::playing() && !makers6.featureWords[slugdebug::kOpened]) {	// at the start of each mission: the first picture of a new one with a player in it
 			static int had = -1; static unsigned seen;
 			const unsigned char *ram = (const unsigned char *)((decltype(&::retro_get_memory_data))(void *)GetProcAddress(core, "retro_get_memory_data"))(RETRO_MEMORY_SYSTEM_RAM);
 			auto rd = [&](unsigned a) { unsigned v; memcpy(&v, ram + (a & 0xffffff), 4); return v; };

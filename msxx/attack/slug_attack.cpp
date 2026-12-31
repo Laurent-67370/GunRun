@@ -136,7 +136,7 @@ int Locked(const std::string &page, const std::string &title) { // (Metal Slug X
     if (kind == kBossRush && kBarOn && title == "Boss health bar") {
         return 1; // (on)
     }
-    if (timed && page != "Cheats" && page != "Training" && page != "Hit boxes") { // (the player's own, as they were when the run began)
+    if (timed && page != "Cheats" && page != "Training" && page != "Hit boxes" && page != "Debug") { // (the player's own, as they were when the run began)
         for (const char *one : {"Speed", "Lives", "Difficulty", "Time limit", "Continues", "Screen shape", "Widescreen", "Play area", "Preset", "Reset all options"}) {
             if (title == one) {
                 return -2;
@@ -147,7 +147,7 @@ int Locked(const std::string &page, const std::string &title) { // (Metal Slug X
     if (title == "Continues" || title == "Continue") {
         return 1; // (off)
     }
-    if (page == "Cheats" || page == "Training" || page == "Hit boxes" || title == "Speed" || title == "Lives" || title == "Difficulty") {
+    if (page == "Cheats" || page == "Training" || page == "Hit boxes" || page == "Debug" || title == "Speed" || title == "Lives" || title == "Difficulty") {
         return 0; // (none, full speed, the game's own lives)
     }
     return title == "Screen shape" || title == "Widescreen" || title == "Play area" || title == "Preset" || title == "Reset all options" ? -2 : -1;
