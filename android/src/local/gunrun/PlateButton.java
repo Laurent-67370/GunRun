@@ -20,6 +20,7 @@ final class PlateButton extends View {
     private final TextPaint text = new TextPaint(Paint.ANTI_ALIAS_FLAG);
     private final RectF at = new RectF();
     private String words = "";
+    private boolean picked;
 
     PlateButton(Context context, boolean large) {
         super(context);
@@ -37,6 +38,13 @@ final class PlateButton extends View {
         this.words = words;
         setContentDescription(words);
         requestLayout();
+        invalidate();
+    }
+
+    // One of several, a tab: its words in gold
+    void pick(boolean picked) {
+        this.picked = picked;
+        setSelected(picked);
         invalidate();
     }
 
@@ -64,7 +72,7 @@ final class PlateButton extends View {
             Arcade.words(canvas, blocks, words, (getWidth() - Arcade.width(words) * unit) / 2,
                 (getHeight() - 7 * unit) / 2, unit, 0);
         } else {
-            text.setColor(isEnabled() ? Arcade.TEXT : Arcade.QUIET);
+            text.setColor(picked ? Arcade.GOLD : isEnabled() ? Arcade.TEXT : Arcade.QUIET);
             float room = getWidth() - 12 * dp;
             canvas.drawText(TextUtils.ellipsize(words, text, room, TextUtils.TruncateAt.END).toString(),
                 getWidth() / 2f, getHeight() / 2f - (text.ascent() + text.descent()) / 2, text);

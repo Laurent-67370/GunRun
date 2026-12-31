@@ -610,7 +610,7 @@ fr	Custom soundtrack	Ta propre musique
 fr	Lets you play with your own music. Put Ogg, MP3, FLAC or WAV files in the game's soundtrack folder. Give a file the name of a song to replace that song (songs.txt there lists them). Any other music plays one file after another.	Joue avec ta propre musique. Mets des fichiers Ogg, MP3, FLAC ou WAV dans le dossier soundtrack du jeu. Donne à un fichier le nom d'un morceau pour le remplacer (songs.txt, dans ce dossier, en a la liste). Toute autre musique est jouée fichier après fichier.
 fr	On, shuffled	Oui, mélangée
 fr	Turn this on if the sound is harsh on headphones or good speakers. Softer takes off more than Soft.	À activer si le son est dur au casque ou sur de bonnes enceintes. Très doux en enlève plus que Doux.
-fr	Hold the shoot button instead of tapping it. In a Slug, Vulcan Fix comes first: with it on, holding still locks the angle.	Garde le bouton de tir appuyé au lieu de marteler. Dans un Slug, Vulcan Fix passe avant : s'il est actif, garder appuyé bloque l'angle.
+fr	Hold the shoot button instead of tapping it. In a Slug, Vulcan Fix comes first: with it on, holding still locks the angle.	Garde le bouton de tir appuyé au lieu de marteler. Dans un Slug, Canon verrouillé passe avant : s'il est actif, garder appuyé bloque l'angle.
 fr	Slug attack	Attaque du Slug
 fr	The button that makes your Slug charge and blow up. Pick D if jumping with Rapid fire on sets it off by accident: Shoot and Jump together no longer do it then. D is V on the keyboard and Y on a gamepad, unless you changed it.	Le bouton qui lance ton Slug en avant et le fait exploser. Choisis D si sauter avec Tir automatique la déclenche par accident : Tir et Saut ensemble ne la font alors plus. D est V au clavier et Y sur une manette, si tu ne l'as pas changé.
 fr	Shoot + Jump	Tir + Saut
@@ -667,7 +667,7 @@ fr	Sound while fast forwarding	Son pendant l'avance rapide
 fr	Lets you hear the game while you fast forward.	Fait entendre le jeu pendant l'avance rapide.
 fr	Slug attack destroys all enemies	L'attaque du Slug détruit tous les ennemis
 fr	Press Slug attack to destroy every enemy on the screen.	Appuie sur Attaque du Slug pour détruire tous les ennemis à l'écran.
-fr	How hard the game is when you start with Pick a mission, Start there or Continue from last save. In a normal game, you choose it in the game itself.	Règle la difficulté quand tu commences par Choisir une mission, Commencer ici ou Continuer la dernière sauvegarde. Dans une partie normale, tu la choisis dans le jeu.
+fr	How hard the game is when you start with Pick a mission, Start there or Continue from last save. In a normal game, you choose it in the game itself.	Règle la difficulté quand tu commences par Choisir une mission, Commencer ici ou Reprendre la dernière sauvegarde. Dans une partie normale, tu la choisis dans le jeu.
 fr	Beginner	Débutant
 fr	More lives let you last longer before you have to continue.	Avec plus de vies, tu tiens plus longtemps avant de devoir continuer.
 fr	Choose red or white blood. The game comes with red.	Sang rouge ou blanc. Le jeu l'a rouge au départ.
