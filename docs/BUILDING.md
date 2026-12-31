@@ -96,7 +96,7 @@ build-tools and a platform:
 asks for your ROM sets once.
 
 With `SLUG_INTERPRETED=1`, `games12/build.py 1` needs no ROMs and no translated code. The game then runs on the 68000
-emulator, without the Extended picture.
+emulator, and Full width is the same as Widescreen.
 
 ## The same bytes again
 
