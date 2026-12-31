@@ -26,8 +26,11 @@ import org.libsdl3.app.SDLActivity;
 
 public class Game6Activity extends SDLActivity {
     // What ask() takes (ms6android.cpp): a slot to save to, LOAD + a slot (0: the game as it was left), SMOOTH
-    // + 1 or 0: 60 fps on or off, or QUIT
+    // + 1 or 0: 60 fps on or off, QUIT, or a setting:
+    // TRAINING + the sum of 1 << row, DIFFICULTY + 1 to 8, LIVES + 1 to 9
     private static final int SLOTS = 3, LOAD = 10, SMOOTH = 20, QUIT = 99;
+    private static final int TRAINING = 100, DIFFICULTY = 200, LIVES = 300;
+    private static final int USUAL_DIFFICULTY = 4, USUAL_LIVES = 3; // The arcade's own
     private File home;
     private AlertDialog menu;
 
@@ -37,6 +40,9 @@ public class Game6Activity extends SDLActivity {
     protected void onCreate(Bundle saved) {
         home = Games.home(LauncherActivity.gamesFolder(this), GameScreen.chosen(this));
         GameScreen.variable("RECOMP_LOG", Game3Activity.log(home).getPath());
+        GameScreen.variable("MS6_TRAINING", String.valueOf(TRAINING + training()));
+        GameScreen.variable("MS6_DIFFICULTY", String.valueOf(DIFFICULTY + difficulty()));
+        GameScreen.variable("MS6_LIVES", String.valueOf(LIVES + lives()));
         GameScreen.variable("MS6_60", smooth() ? "1" : "0");
         GameScreen.variable("MS6_TOO_MUCH", getString(R.string.too_much));
         GameScreen.variable("MS6_SAVED", getString(R.string.saved));
@@ -91,22 +97,80 @@ public class Game6Activity extends SDLActivity {
         menu = builder.show();
     }
 
+    private int training() {
+        return getPreferences(MODE_PRIVATE).getInt("training", 0);
+    }
+
+    private int difficulty() {
+        return getPreferences(MODE_PRIVATE).getInt("difficulty", USUAL_DIFFICULTY);
+    }
+
+    private int lives() {
+        return getPreferences(MODE_PRIVATE).getInt("lives", USUAL_LIVES);
+    }
+
+    private void set(String name, int value, int asks) {
+        getPreferences(MODE_PRIVATE).edit().putInt(name, value).apply();
+        ask(asks + value);
+    }
+
+    private void showRules() {
+        String[] rows = {getString(R.string.difficulty, difficulty()), getString(R.string.lives, lives())};
+        show(new AlertDialog.Builder(this).setTitle(R.string.next_game).setItems(rows, (dialog, which) -> {
+            menu = null;
+            if (which == 0)
+                showNumbers(R.string.difficulty_title, 8, USUAL_DIFFICULTY, difficulty(), "difficulty", DIFFICULTY);
+            else
+                showNumbers(R.string.lives_title, 9, USUAL_LIVES, lives(), "lives", LIVES);
+        }));
+    }
+
+    private void showNumbers(int title, int last, int usual, int now, String name, int asks) {
+        String[] rows = new String[last];
+        for (int i = 0; i < last; i++)
+            rows[i] = i + 1 == usual ? getString(R.string.usual, i + 1) : String.valueOf(i + 1);
+        show(new AlertDialog.Builder(this).setTitle(title).setSingleChoiceItems(rows, now - 1, (dialog, which) -> {
+            set(name, which + 1, asks);
+            dialog.dismiss();
+            menu = null;
+            showRules();
+        }));
+    }
+
+    private void showTraining() {
+        String[] rows = getResources().getStringArray(R.array.training);
+        boolean[] on = new boolean[rows.length];
+        for (int i = 0; i < rows.length; i++)
+            on[i] = (training() >> i & 1) != 0;
+        show(new AlertDialog.Builder(this)
+                 .setTitle(R.string.training_title)
+                 .setMultiChoiceItems(rows, on, (dialog, which, checked) ->
+                     set("training", checked ? training() | 1 << which : training() & ~(1 << which), TRAINING))
+                 .setPositiveButton(R.string.resume, null));
+    }
+
     private boolean smooth() {
         return getPreferences(MODE_PRIVATE).getBoolean("smooth", true);
     }
 
     private void showMenu() {
         String[] rows = {getString(R.string.resume), getString(R.string.save), getString(R.string.load),
+            getString(R.string.rules, difficulty(), lives()),
+            getString(training() != 0 ? R.string.training_on : R.string.training_off),
             getString(smooth() ? R.string.smooth_on : R.string.smooth_off), getString(R.string.quit)};
         show(new AlertDialog.Builder(this).setTitle(R.string.pause).setItems(rows, (dialog, which) -> {
             menu = null;
             if (which == 1 || which == 2)
                 showSlots(which == 2);
-            else if (which == 3) {
+            else if (which == 3)
+                showRules();
+            else if (which == 4)
+                showTraining();
+            else if (which == 5) {
                 boolean on = !smooth();
                 getPreferences(MODE_PRIVATE).edit().putBoolean("smooth", on).apply();
                 ask(on ? SMOOTH + 1 : SMOOTH);
-            } else if (which == 4)
+            } else if (which == 6)
                 ask(QUIT);
         }));
     }

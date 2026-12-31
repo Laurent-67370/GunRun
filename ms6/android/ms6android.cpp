@@ -53,11 +53,18 @@ std::vector<int16_t> sound;
 SDL_Gamepad *gamepad = nullptr;
 
 // What the app's menu asks for: 1 to 3 save there, 10 loads the game as it was left, 11 to 13 a save,
-// 20 and 21 turn 60 fps off and on, 99 ends the game
+// 20 and 21 turn 60 fps off and on, 99 ends the game. From 100 on it is a setting, taken at once (take_setting)
 std::atomic<int> asked{0};
 constexpr int kLoad = 10;
 constexpr int kSmooth = 20;
 constexpr int kQuit = 99;
+constexpr int kTraining = 100;    // + the sum of what is on, by the numbers of Training
+constexpr int kDifficulty = 200;  // + 1 to 8
+constexpr int kLives = 300;       // + 1 to 9
+enum Training { kInvincible = 1, kAmmunition = 2, kGrenades = 4, kEndlessLives = 8, kNoClock = 16, kArmor = 32 };
+std::atomic<int> training{0};
+std::atomic<int> difficulty{4};  // The arcade's own
+std::atomic<int> lives{3};
 bool started = false;  // The game's own program runs: it can be saved and loaded
 bool played = false;   // A game was in progress since the start
 bool smooth = false;   // 60 fps: the game makes 30 pictures a second, and the core draws one halfway between two
@@ -414,6 +421,151 @@ decltype(retro_serialize) *write_state = nullptr;
 decltype(retro_unserialize) *read_state = nullptr;
 decltype(retro_get_memory_data) *game_memory = nullptr;
 
+void take_setting(int what) {
+	if (what > kLives)
+		lives = std::clamp(what - kLives, 1, 9);
+	else if (what > kDifficulty)
+		difficulty = std::clamp(what - kDifficulty, 1, 8);
+	else
+		training = what - kTraining;
+}
+
+void ask(int what) {
+	if (what >= kTraining)
+		take_setting(what);
+	else
+		asked = what;
+}
+
+unsigned char *game_ram() {
+	return static_cast<unsigned char *>(game_memory(RETRO_MEMORY_SYSTEM_RAM));
+}
+
+template <typename Number> Number read_number(const unsigned char *from) {
+	Number number;
+	memcpy(&number, from, sizeof number);
+	return number;
+}
+
+template <typename Number> void write_number(unsigned char *to, Number number) {
+	memcpy(to, &number, sizeof number);
+}
+
+// Where the game's test menu keeps them, and the copy a new game takes them from (gameSettings in player/ms6play.cpp).
+// Not while one is played: it goes on as it began, a loaded one too
+void apply_rules() {
+	unsigned char *memory = game_ram();
+	constexpr unsigned kState = 0x333f90;  // 3: from the choice of the soldier on
+	if (memory[kState] == 3)
+		return;
+	memory[0xe93444] = memory[0x2ef834] = static_cast<unsigned char>(lives);
+	memory[0xe93446] = memory[0x2ef836] = static_cast<unsigned char>(difficulty - 1);
+}
+
+// Training, for player 1. The addresses are those of cheats() in player/ms6play.cpp, but for invincibility: that one takes
+// the box away he is hit in, and without it he picks nothing up either. Here the game's own protection of a new life does not
+// run out. What falls is put back, never raised
+struct Trainer {
+	static constexpr unsigned kPlayer = 0x3bce20;         // His object
+	static constexpr unsigned kProtected = 0x18;          // In his data: steps to go, 119 at the start of a life
+	static constexpr unsigned kLivesLeft = 0x3d3b07;
+	static constexpr unsigned kGrenadesShown = 0x3d3b0f;
+	static constexpr unsigned kGrenadesOwned = 0x3d3f45;
+	static constexpr unsigned kClock = 0x3fb939;
+	static constexpr unsigned kSlug = 0x3fc2c0;           // The one he rides
+	static constexpr unsigned kSlugKinds = 0x23bec8;
+	static constexpr int kWeapons = 3;                    // In hand, and the two he carries
+
+	unsigned data_before = 0;
+	unsigned char weapon_before[kWeapons] = {};
+	uint16_t rounds_before[kWeapons] = {};
+	unsigned char grenades = 0;
+	unsigned char lives_left = 0;
+	unsigned char clock = 0;
+	unsigned clock_age = 0;
+
+	void forget() {
+		*this = Trainer();
+	}
+
+	void hold_clock(unsigned char *memory, bool held) {
+		unsigned char &now = memory[kClock];
+		constexpr unsigned kFast = 60;  // A quick count down is no clock running, and goes on
+		constexpr int kStep = 7;
+		clock_age++;
+		if (now < clock && held) {
+			if (clock_age > kFast && clock - now <= kStep)
+				now = clock;
+			clock_age = 0;
+		}
+		if (now != clock) {
+			clock = now;
+			clock_age = 0;
+		}
+	}
+
+	void hold_armor(unsigned char *memory) {
+		unsigned char *slug = memory + kSlug;
+		constexpr int kLastKind = 25;
+		if (!read_number<uint16_t>(slug) || slug[0x2c] > kLastKind)
+			return;
+		const auto left = read_number<int16_t>(slug + 0x20);
+		const auto full = read_number<int16_t>(memory + kSlugKinds + slug[0x2c] * 16 + 10);
+		if (left > 0 && left < full)
+			write_number(slug + 0x20, full);
+	}
+
+	void hold_rounds(unsigned char *data, bool held) {
+		constexpr unsigned kWeapon[kWeapons] = {0x53, 0x60, 0x68};
+		constexpr unsigned kRounds[kWeapons] = {0x58, 0x64, 0x6c};
+		constexpr uint16_t kEndless = 0xffff;
+		for (int i = 0; i < kWeapons; i++) {
+			const unsigned char weapon = data[kWeapon[i]];
+			auto rounds = read_number<uint16_t>(data + kRounds[i]);
+			// (Where no weapon is, the last one counts down the score's multiplier instead)
+			const bool counts = weapon && weapon == weapon_before[i] && rounds_before[i] != kEndless;
+			if (held && counts && rounds < rounds_before[i]) {
+				rounds = rounds_before[i];
+				write_number(data + kRounds[i], rounds);
+			}
+			weapon_before[i] = weapon;
+			rounds_before[i] = rounds;
+		}
+	}
+
+	void step() {
+		const int on = training;
+		unsigned char *memory = game_ram();
+		hold_clock(memory, on & kNoClock);
+		if (on & kArmor)
+			hold_armor(memory);
+		const auto routine = read_number<unsigned>(memory + kPlayer + 8);
+		const auto data_at = read_number<unsigned>(memory + kPlayer + 0xb0);
+		if (data_at >> 24 != 0x8c || routine >> 16 != 0x8c08) {  // He is not there
+			data_before = 0;
+			return;
+		}
+		unsigned char *data = memory + (data_at & 0xffffff);
+		constexpr uint16_t kLongEnough = 60;
+		if (on & kInvincible && read_number<uint16_t>(data + kProtected) < kLongEnough)
+			write_number(data + kProtected, kLongEnough);
+		// (At least one: with none left the game ends in the same step he dies)
+		unsigned char &left = memory[kLivesLeft];
+		const unsigned char least = std::max<unsigned char>(lives_left, 1);
+		if (on & kEndlessLives && left < least)
+			left = least;
+		lives_left = left;
+		const bool same = data_before == data_at;
+		data_before = data_at;
+		hold_rounds(data, on & kAmmunition && same);
+		unsigned char &shown = memory[kGrenadesShown];
+		if (on & kGrenades && same && shown < grenades)
+			shown = memory[kGrenadesOwned] = grenades;
+		grenades = shown;
+	}
+};
+Trainer trainer;
+
 // With free play the game leaves out its logos. Only on the way to the title: a coin is asked for again after it
 void set_free_play(bool on) {
 	auto *memory = static_cast<unsigned char *>(game_memory(RETRO_MEMORY_SYSTEM_RAM));
@@ -481,6 +633,7 @@ bool read_state_file(const std::string &file) {
 	uLongf size = head.size;
 	if (uncompress(state.data(), &size, packed.data(), packed.size()) != Z_OK || size != head.size)
 		return false;
+	trainer.forget();
 	return read_state(state.data(), state.size());
 }
 
@@ -549,7 +702,7 @@ bool do_asked() {
 #include <jni.h>
 
 extern "C" JNIEXPORT void JNICALL Java_local_gunrun_Game6Activity_ask(JNIEnv *, jclass, jint what) {
-	asked = what;
+	ask(what);
 }
 #endif
 
@@ -633,6 +786,9 @@ int main(int count, char **values) {
 	auto *set_half = core.find<void(int, void (*)())>("ms6_half");
 	const char *smooth_text = getenv("MS6_60");
 	smooth = smooth_text && *smooth_text == '1';
+	for (const char *name : {"MS6_TRAINING", "MS6_DIFFICULTY", "MS6_LIVES"})  // As ask() takes them
+		if (const char *text = getenv(name))
+			take_setting(atoi(text));
 	state_size = core.find<decltype(retro_serialize_size)>("retro_serialize_size");
 	write_state = core.find<decltype(retro_serialize)>("retro_serialize");
 	read_state = core.find<decltype(retro_unserialize)>("retro_unserialize");
@@ -693,7 +849,7 @@ int main(int count, char **values) {
 			set_language(static_cast<unsigned char *>(game_memory(RETRO_MEMORY_SYSTEM_RAM)));
 		}
 		if (asks.count(frame))
-			asked = asks[frame];
+			ask(asks[frame]);
 		if (asked == kQuit || (started && frame - started_at >= 3)) {  // Not before the kept start is in place
 			if (do_asked()) {
 				own_settings = false;
@@ -722,6 +878,10 @@ int main(int count, char **values) {
 				due = SDL_GetTicksNS();
 				fprintf(stderr, "title at picture %u, after %.1f s\n", frame, (due - began) / 1e9);
 			}
+		}
+		if (started && frame > started_at) {
+			apply_rules();
+			trainer.step();
 		}
 		if (hurries)
 			buttons = 0;

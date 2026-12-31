@@ -1,8 +1,8 @@
 # Metal Slug 6 on Android (experimental)
 
 A small player (`ms6android.cpp`) that runs GunRun's Metal Slug 6 core with OpenGL ES 3 and touch controls. It has a
-small menu of its own with saves and
-60 fps, but not GunRun's menu yet.
+small menu of its own with saves,
+60 fps, difficulty, lives and training, but not GunRun's own menu.
 
 The steps, with the Android NDK, your own `mslug6.zip` and `awbios.zip`:
 
