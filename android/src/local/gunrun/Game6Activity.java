@@ -169,7 +169,7 @@ public class Game6Activity extends SDLActivity {
         if (code != 0 && !Setup.startsAgain(code))
             LauncherActivity.leaveNote(this, "main: " + code);
         try {
-            Setup.leaveAgain(home, "mslug6", code, new Setup(home, "mslug6").language());
+            new Setup(home, "mslug6").leaveAgain(code);
         } catch (IOException e) {
             Log.e("GunRun", "again", e);
         }

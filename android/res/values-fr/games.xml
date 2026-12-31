@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- What the app says while a game runs, on top of strings.xml -->
+<resources>
+    <string name="rewind">REMBOB.</string>
+    <string name="fast_forward">AVANCE</string>
+    <string name="point_set">REPÈRE</string>
+    <string name="point_back">REVENIR</string>
+    <string name="step">1 IMAGE</string>
+    <string name="resume">REPRENDRE</string>
+    <string name="no_console">Votre neogeo.zip ne contient pas la ROM système de la console (neo-epo.bin ou neo-po.bin) : le jeu démarre en version arcade.</string>
+</resources>

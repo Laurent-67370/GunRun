@@ -16,6 +16,7 @@ import android.view.SurfaceView;
 import android.view.ViewGroup;
 import android.view.WindowInsets;
 import android.view.WindowInsetsController;
+import android.widget.Toast;
 
 import java.io.File;
 import java.io.IOException;
@@ -56,6 +57,9 @@ final class GameScreen {
     // What the PC's launcher tells the game about its settings, and how it is started
     static Setup prepare(Activity activity, File home, String game) throws IOException {
         Setup setup = new Setup(home, game);
+        if (setup.backToArcade())
+            Toast.makeText(activity, R.string.no_console, Toast.LENGTH_LONG).show();
+        setup.saves().mkdirs();
         int start = activity.getIntent().getIntExtra(START, 0);
         boolean load = activity.getIntent().getBooleanExtra(LOAD, false);
         for (Map.Entry<String, String> one : setup.variables(start, load).entrySet())

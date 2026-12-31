@@ -27,7 +27,6 @@ public class GameActivity extends SDLActivity {
         game = GameScreen.chosen(this);
         home = Games.home(LauncherActivity.gamesFolder(this), game);
         home.mkdirs();
-        GameScreen.variable("SLUG_HOME", home.getPath());
         GameScreen.variable("SLUG_SETTINGS", new File(home, "player.ini").getPath());
         try {
             Setup.takeOldSettings(home, game.id.equals("mslug"));
@@ -65,7 +64,7 @@ public class GameActivity extends SDLActivity {
             return menu != null && menu.told(command, value);
         try {
             if (setup != null)
-                Setup.leaveAgain(home, game.id, (Integer) value, setup.language());
+                setup.leaveAgain((Integer) value);
         } catch (IOException e) {
             Log.e("GunRun", "again", e);
         }

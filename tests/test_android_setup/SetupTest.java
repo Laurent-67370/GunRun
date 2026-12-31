@@ -22,7 +22,7 @@ public final class SetupTest {
     }
 
     private static String read(File file) throws Exception {
-        return new String(Files.readAllBytes(file.toPath()), StandardCharsets.UTF_8);
+        return new String(Files.readAllBytes(file.toPath()), StandardCharsets.UTF_8).replace("\r", "");
     }
 
     private static File folder() throws Exception {
@@ -34,6 +34,7 @@ public final class SetupTest {
         changed();
         old();
         startedAgain();
+        shapes();
         System.exit(failed == 0 ? 0 : 1);
     }
 
@@ -89,18 +90,64 @@ public final class SetupTest {
 
     private static void startedAgain() throws Exception {
         File home = folder();
-        Setup.leaveAgain(home, "mslug", 0, 0);
+        Setup now = new Setup(home, "mslug");
+        now.leaveAgain(0);
         same("ended", Setup.takeAgain(home)[0], 0);
-        Setup.leaveAgain(home, "mslug", Setup.AGAIN, 0);
+        now.leaveAgain(Setup.AGAIN);
         int[] again = Setup.takeAgain(home);
         same("again", List.of(again[0], again[1]), List.of(77, 1));
         same("once", Setup.takeAgain(home)[0], 0);
-        Setup.leaveAgain(home, "mslug", Setup.SPEEDRUN, 0);
+        now.leaveAgain(Setup.SPEEDRUN);
         again = Setup.takeAgain(home);
         same("speedrun", List.of(again[0], again[1]), List.of(80, 0));
         write(Setup.choices(home), "game_language=1\n");
-        Setup.leaveAgain(home, "mslug", Setup.AGAIN, 0);
+        now.leaveAgain(Setup.AGAIN);
         again = Setup.takeAgain(home);
         same("another language", List.of(again[0], again[1]), List.of(77, 0));
+    }
+
+    // Screen shape, Play area and Machine: a save folder for each kind of save, and the way back to its place
+    private static void shapes() throws Exception {
+        File games = folder(), home = new File(games, "mslugx");
+        home.mkdirs();
+        write(Setup.settings(home), "[features]\nshape=1\narea=1\npicture=1\n");
+        Setup original = new Setup(home, "mslugx");
+        Map<String, String> all = original.variables(0, false);
+        same("16:10", all.get("SLUG_SETUP"), "1 1 0 1");
+        same("now", all.get("SLUG_NOW"), "1 1 0 1 0 0 0 0 0 0 0 0 0 0 0");
+        same("stretched", all.get("SLUG_STRETCH"), "1");
+        same("kind", all.get("SLUG_ATTACK_KIND"), "area=original shape=16:10 machine=arcade");
+        same("saves", all.get("SLUG_HOME"), new File(home, "saves/original").getPath());
+        same("start", original.variables(81, false).get("SLUG_START"), "bossrush");
+        same("one boss", original.variables(84, false).get("SLUG_START"), "bossrush3");
+        original.saves().mkdirs();
+        write(Setup.settings(home), "[features]\nshape=0\n");
+        original.leaveAgain(Setup.AGAIN);
+        same("the other area, first time", Setup.takeAgain(home)[1], 0);
+        Setup full = new Setup(home, "mslugx");
+        same("saves of the full width", full.saves(), home);
+        write(Setup.settings(home), "[features]\nshape=2\n");
+        full.leaveAgain(Setup.AGAIN);
+        same("back where the player was", Setup.takeAgain(home)[1], 1);
+        same("4:3", new Setup(home, "mslugx").variables(0, false).get("SLUG_SETUP"), "1 0 0 1");
+        new Setup(home, "mslugx").leaveAgain(Setup.AGAIN);
+        same("4:3 has the same saves as Original", Setup.takeAgain(home)[1], 1);
+        // The home console, without its system ROM and with it
+        write(Setup.settings(home), "[features]\nsystem_mode=1\n");
+        Setup console = new Setup(home, "mslugx");
+        same("no ROM", console.backToArcade(), true);
+        same("written", read(Setup.settings(home)), "[features]\nsystem_mode=0\n");
+        new File(games, "bios").mkdirs();
+        write(new File(games, "bios/neo-po.bin"), "");
+        File three = new File(games, "mslug3");
+        three.mkdirs();
+        write(Setup.settings(three), "[features]\nsystem_mode=aes\nshape=1\narea=1\n");
+        console = new Setup(three, "mslug3");
+        same("a ROM", console.backToArcade(), false);
+        all = console.variables(0, false);
+        same("AES", all.get("SLUG_AES"), "neo-po.bin");
+        same("360", all.get("NEOGEOMP_WIDTH") + all.get("NEOGEOMP_EXTENDED") + all.get("NEOGEOMP_REACH"), "36010");
+        same("its saves", console.saves(), new File(three, "saves/original-console"));
+        same("full width's", new Setup(new File(games, "mslug5"), "mslug5").saves(), new File(games, "mslug5/saves"));
     }
 }

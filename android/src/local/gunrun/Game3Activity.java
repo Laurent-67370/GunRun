@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // GunRun for Android: Metal Slug 3, 4 and 5, on the engine of games345. It uses SDL 3, whose Java classes have the
 // same names as SDL 2's: this SDL 3 is built with its own package, org.libsdl3.app (docs/BUILDING.md). The game
-// gets what the PC launcher gives it (launcher/slug/go.cpp): 16:9, the full play area and no slowdown.
+// gets what the PC launcher gives it (launcher/slug/go.cpp).
 package local.gunrun;
 
 import android.media.AudioManager;
@@ -68,7 +68,6 @@ public class Game3Activity extends SDLActivity {
     // The engine reads a folder with one folder for each set
     private void prepare() throws IOException, ErrnoException {
         File games = LauncherActivity.gamesFolder(this);
-        new File(home, "saves").mkdirs();
         sets().mkdirs();
         link(Games.roms(games, game), new File(sets(), game.id));
         link(Games.bios(games), new File(sets(), "neogeo"));
@@ -115,7 +114,7 @@ public class Game3Activity extends SDLActivity {
     protected String[] getArguments() {
         String speed = setup == null || setup.fast() ? "2" : "1";
         return new String[] {"--roms", sets().getPath(), "--cpu-speed", speed, "--settings", settings().getPath(),
-            "--saves", new File(home, "saves").getPath(), "--software"};
+            "--saves", (setup == null ? new File(home, "saves") : setup.saves()).getPath(), "--software"};
     }
 
     // As SDL's, but a game that ends with an error leaves a note for the first screen
@@ -126,7 +125,7 @@ public class Game3Activity extends SDLActivity {
             LauncherActivity.leaveNote(this, "main: " + code);
         try {
             if (setup != null)
-                Setup.leaveAgain(home, game.id, code, setup.language());
+                setup.leaveAgain(code);
         } catch (IOException e) {
             Log.e("GunRun", "settings", e);
         }

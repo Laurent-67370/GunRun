@@ -8,6 +8,7 @@ import java.io.File;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
+import java.nio.file.StandardCopyOption;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -15,7 +16,8 @@ import java.util.Map;
 
 final class Setup {
     // How a game ends that wants to be started again
-    static final int AGAIN = 77, ATTACK = 78, TITLE = 79, SPEEDRUN = 80;
+    // (BOSS_RUSH + n: the boss of mission n alone)
+    static final int AGAIN = 77, ATTACK = 78, TITLE = 79, SPEEDRUN = 80, BOSS_RUSH = 81, LAST_BOSS = 88;
 
     private static final String[] OPERATOR = {
         "blood", "continues", "play_time", "coins", "demo_sound", "how_to_play", "show_level", "game_language"};
@@ -34,8 +36,11 @@ final class Setup {
         takeChoices(home);
         for (String line : section(lines(settings(home)))) {
             int equals = line.indexOf('=');
-            if (equals > 0 && line.substring(equals + 1).trim().matches("\\d{1,3}"))
-                values.put(line.substring(0, equals).trim(), Integer.parseInt(line.substring(equals + 1).trim()));
+            String value = equals > 0 ? line.substring(equals + 1).trim() : "";
+            if (value.matches("\\d{1,3}"))
+                values.put(line.substring(0, equals).trim(), Integer.parseInt(value));
+            else if (value.equals("aes")) // (the Machine, which 3, 4 and 5 write as a word)
+                values.put(line.substring(0, equals).trim(), 1);
         }
     }
 
@@ -52,7 +57,7 @@ final class Setup {
     }
 
     static boolean startsAgain(int code) {
-        return code >= AGAIN && code <= SPEEDRUN;
+        return code >= AGAIN && code <= LAST_BOSS;
     }
 
     private static List<String> lines(File file) throws IOException {
@@ -74,7 +79,7 @@ final class Setup {
     }
 
     // Everything else in the file stays as it was
-    static void write(File home, Map<String, Integer> changes) throws IOException {
+    static void write(File home, Map<String, ?> changes) throws IOException {
         List<String> all = lines(settings(home));
         if (!all.contains(SECTION)) {
             if (!all.isEmpty())
@@ -82,7 +87,7 @@ final class Setup {
             all.add(SECTION);
         }
         int start = all.indexOf(SECTION);
-        for (Map.Entry<String, Integer> change : changes.entrySet()) {
+        for (Map.Entry<String, ?> change : changes.entrySet()) {
             String line = change.getKey() + "=" + change.getValue();
             int end = end(all, start), at = start + 1;
             while (at < end && !all.get(at).replace(" ", "").startsWith(change.getKey() + "="))
@@ -97,8 +102,7 @@ final class Setup {
         }
         File part = new File(home, "settings.part");
         Files.write(part.toPath(), all, StandardCharsets.UTF_8);
-        if (!part.renameTo(settings(home)))
-            throw new IOException("cannot write " + settings(home));
+        Files.move(part.toPath(), settings(home).toPath(), StandardCopyOption.REPLACE_EXISTING);
     }
 
     // What the menu of 1, 2 and X changed
@@ -165,6 +169,41 @@ final class Setup {
         return operator("game_language");
     }
 
+    // The home console's system ROM, the export one or Japan's, or ""
+    private String consoleRom() {
+        for (String rom : new String[] {"neo-epo.bin", "neo-po.bin"})
+            if (new File(home.getParentFile(), "bios/" + rom).isFile())
+                return rom;
+        return "";
+    }
+
+    // Home console chosen without its system ROM: back to the arcade machine
+    boolean backToArcade() throws IOException {
+        if (value("system_mode", 2) == 0 || console())
+            return false;
+        write(home, Map.of("system_mode", newEngine() ? "mvs" : "0"));
+        values.put("system_mode", 0);
+        return true;
+    }
+
+    private boolean console() {
+        return value("system_mode", 2) == 1 && !consoleRom().isEmpty();
+    }
+
+    // 0: 4:3. 1: wide picture with the original play area. 2: wide picture, full width
+    private int view() {
+        return value("shape", 3) == 2 ? 0 : value("area", 2) == 0 ? 2 : 1;
+    }
+
+    // A save only fits the play area and the machine it was made with. The full width on the arcade machine, which was
+    // the only one here once, has them where they were
+    File saves() {
+        String name = (view() == 2 ? "full" : "original") + (console() ? "-console" : "");
+        if (name.equals("full"))
+            return newEngine() ? new File(home, "saves") : home;
+        return new File(home, "saves/" + name);
+    }
+
     private boolean newEngine() {
         return game.equals("mslug3") || game.equals("mslug4") || game.equals("mslug5");
     }
@@ -177,11 +216,14 @@ final class Setup {
         int time = operator("play_time");
         all.put("SLUG_PHONE", "1");
         all.put("SLUG_LOAD", load ? "0" : "");
-        all.put("SLUG_START", attack ? "attack" : start == SPEEDRUN ? "speedrun" : "");
+        all.put("SLUG_START", attack ? "attack" : start == SPEEDRUN ? "speedrun"
+                : start >= BOSS_RUSH ? "bossrush" + (start > BOSS_RUSH ? start - BOSS_RUSH : "") : "");
         File scores = newEngine() ? new File(home, "saves") : home;
         all.put("SLUG_ATTACK_TABLE", new File(scores, "score_attack.txt").getPath());
+        int shape = value("shape", 3), view = view();
         all.put("SLUG_ATTACK_KIND",
-            "area=full shape=16:9 machine=arcade" + (game.equals("mslug2") ? " version=original" : game.equals("mslug2t") ? " version=turbo" : ""));
+            "area=" + (view == 2 ? "full" : "original") + " shape=" + new String[] {"16:9", "16:10", "4:3"}[shape]
+                + " machine=" + (console() ? "console" : "arcade") + (game.equals("mslug2") ? " version=original" : game.equals("mslug2t") ? " version=turbo" : ""));
         boolean usual = level == 0 && lives == 0 && time == 0;
         all.put("SLUG_ATTACK_BOARD", usual ? "" : attack ? "run" : "other");
         all.put("SLUG_RUN_LEVEL", String.valueOf(LEVELS[level]));
@@ -195,17 +237,21 @@ final class Setup {
                 + (operator("blood") == 0 ? " 1" : " 0") + LANGUAGES[language()]);
         all.put("SLUG_LANGUAGES", game.equals("mslug5") ? "2" : "");
         all.put("SLUG_VOLUME", String.valueOf(100 - 10 * value("volume", 11)));
-        // The picture is always 16:9, the play area the full width and the machine the arcade's
-        StringBuilder now = new StringBuilder("0 0 " + value("speed", 2) + " 0 " + level + " " + lives + " 0");
+        StringBuilder now = new StringBuilder(shape + " " + value("area", 2) + " " + value("speed", 2) + " "
+            + value("picture", 2) + " " + level + " " + lives + " " + (console() ? 1 : 0));
         for (String name : OPERATOR)
             now.append(' ').append(operator(name));
         all.put("SLUG_NOW", now.toString());
         all.put("SLUG_CHOICES", choices(home).getPath());
+        all.put("SLUG_STRETCH", value("picture", 2) == 1 ? "1" : "");
+        all.put("SLUG_AES", console() ? consoleRom() : "");
         if (newEngine()) {
-            all.put("NEOGEOMP_WIDTH", "400");
-            all.put("NEOGEOMP_EXTENDED", "1");
+            all.put("NEOGEOMP_WIDTH", new String[] {"400", "360", "320"}[shape]);
+            all.put("NEOGEOMP_EXTENDED", view > 0 ? "1" : "0");
+            all.put("NEOGEOMP_REACH", view == 1 ? "0" : ""); // The game's own limits
         } else {
-            all.put("SLUG_SETUP", (fast() ? "1" : "0") + " 2 1 1");
+            all.put("SLUG_SETUP", (fast() ? "1 " : "0 ") + view + (shape == 0 ? " 1 1" : " 0 1"));
+            all.put("SLUG_HOME", saves().getPath());
             all.put("SLUG_BOOT", value("boot", 2) == 0 ? titleAt() : "");
         }
         return all;
@@ -213,6 +259,10 @@ final class Setup {
 
     // The frames to skip, up to the last empty picture before the title
     private String titleAt() {
+        if (console())
+            return game.equals("mslug") ? (fast() ? "977" : "999")
+                : game.equals("mslugx") ? (fast() ? "779" : "867")
+                                        : fast() ? "691" : "812";
         if (game.equals("mslug"))
             return language() == 1 ? (fast() ? "1512" : "1620") : fast() ? "1212" : "1320";
         if (game.equals("mslugx"))
@@ -221,11 +271,18 @@ final class Setup {
     }
 
     // The game ended with this code: what the first screen reads to start it again, or nothing.
-    // "77 0" goes on where the player was: not in another language, which the saved game's texts would not have
-    static void leaveAgain(File home, String game, int code, int languageBefore) throws IOException {
+    // "77 0" goes on where the player was: not in another language, which the saved game's texts would not have. With
+    // other saves (Play area, Machine) a mark stays with the ones left, and the place is theirs that have one
+    void leaveAgain(int code) throws IOException {
         if (!startsAgain(code))
             return;
-        boolean load = code == AGAIN && new Setup(home, game).language() == languageBefore;
+        Setup next = new Setup(home, game);
+        boolean load = true;
+        if (!next.saves().equals(saves())) {
+            Files.write(new File(saves(), "left-here").toPath(), new byte[] {'0'});
+            load = new File(next.saves(), "left-here").delete();
+        }
+        load &= code == AGAIN && next.language() == language();
         Files.write(again(home).toPath(), (code + (load ? " 0" : "")).getBytes(StandardCharsets.UTF_8));
     }
 
