@@ -34,6 +34,9 @@ public final class SetupTest {
         changed();
         old();
         startedAgain();
+        byName();
+        savesOfTheirOwn();
+        volume();
         System.exit(failed == 0 ? 0 : 1);
     }
 
@@ -102,5 +105,54 @@ public final class SetupTest {
         Setup.leaveAgain(home, "mslug", Setup.AGAIN, 0);
         again = Setup.takeAgain(home);
         same("another language", List.of(again[0], again[1]), List.of(77, 0));
+    }
+
+    // The settings kept by name, as the PC has them
+    private static void byName() throws Exception {
+        File home = folder();
+        write(Setup.settings(home), "[features]\nrun_ahead=2\nhdr=1\n");
+        write(Setup.choices(home), "system_mode=1\n");
+        same("older numbers", Setup.read(home), Map.of("run_ahead", 3, "hdr", 2));
+        new Setup(home, "mslug");
+        same("both ways", read(Setup.settings(home)),
+            "[features]\nrun_ahead=2\nhdr=1\nsystem_mode_id=aes\nsystem_mode=1\n");
+        same("no older number", Setup.written("run_ahead", 1), Map.of("run_ahead_id", "auto", "run_ahead", ""));
+        same("no system ROM", new Setup(home, "mslug").noConsole(), true);
+    }
+
+    private static void savesOfTheirOwn() throws Exception {
+        File games = folder(), home = new File(games, "mslug2"), turbo = new File(games, "mslug2t");
+        home.mkdirs();
+        turbo.mkdirs();
+        write(new File(home, "mslug2-3.slot"), "a");
+        write(new File(home, "mslug2-3.slot.info"), "when=1\n");
+        write(new File(home, "score_attack.txt"), "1000\n");
+        write(new File(turbo, "mslug2.slot"), "b");
+        Setup one = new Setup(home, "mslug2");
+        one.variables(0, false);
+        same("moved", read(new File(home, "saves/full/mslug2-3.slot")) + new File(one.saves(), "mslug2-3.slot.info").isFile(),
+            "atrue");
+        same("scores", new File(home, "saves/score_attack.txt").isFile(), true);
+        same("turbo's", read(new File(new Setup(home, "mslug2t").saves(), "mslug2.slot")), "b");
+        // Another play area has saves of its own; going back finds the place again
+        write(Setup.choices(home), "area=1\n");
+        Setup.leaveAgain(home, "mslug2", Setup.AGAIN, 0);
+        same("other area", Setup.takeAgain(home)[1], 0);
+        same("its folder", new Setup(home, "mslug2").variables(0, false).get("SLUG_HOME").endsWith("original"), true);
+        write(Setup.choices(home), "area=0\n");
+        Setup.leaveAgain(home, "mslug2", Setup.AGAIN, 0);
+        same("back again", Setup.takeAgain(home)[1], 1);
+    }
+
+    private static void volume() throws Exception {
+        File home = folder(), player = new File(home, "player.ini");
+        write(player, "p1_a=G\nvolume=70\n");
+        same("from before", new Setup(home, "mslugx").variables(0, false).get("SLUG_VOLUME"), "70");
+        write(player, "p1_a=G\nvolume=40\n");
+        new Setup(home, "mslugx");
+        same("changed in the game", Setup.read(home).get("volume"), 6);
+        Setup.write(home, Map.of("volume", 1));
+        new Setup(home, "mslugx").variables(0, false);
+        same("changed on the first screen", read(player).replace("\r", ""), "p1_a=G\nvolume=90\n");
     }
 }
