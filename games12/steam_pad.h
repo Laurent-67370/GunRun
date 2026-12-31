@@ -58,6 +58,9 @@ static bool steam_pad_load(void) {
     static const char *const hints[][2] = {{"SDL_NO_SIGNAL_HANDLERS", "1"}, {"SDL_JOYSTICK_ALLOW_BACKGROUND_EVENTS", "1"},
         {"SDL_JOYSTICK_HIDAPI", "0"}, {"SDL_JOYSTICK_HIDAPI_STEAM", "1"}, {"SDL_XINPUT_ENABLED", "0"},
         {"SDL_JOYSTICK_RAWINPUT", "0"}, {"SDL_JOYSTICK_WGI", "0"}, {"SDL_JOYSTICK_GAMEINPUT", "0"},
+#ifdef __APPLE__
+        {"SDL_JOYSTICK_MFI", "0"}, {"SDL_JOYSTICK_IOKIT", "0"},
+#endif
         {"SDL_JOYSTICK_DIRECTINPUT", "0"}};
     for (size_t i = 0; i < SDL_arraysize(hints); i++) s_sdl3.SetHint(hints[i][0], hints[i][1]);
     s_sdl3.SetMainReady();

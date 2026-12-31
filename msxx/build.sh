@@ -16,7 +16,7 @@
 # LIMIT=200: stops after so many seconds with exit code 75, so that others get their turn; the next call goes on.
 set -e
 HERE=$(cd "$(dirname "$0")" && (pwd -W 2>/dev/null || pwd)); SRC=$(dirname "$HERE"); XX=$(dirname "$SRC"); W=$(dirname "$(dirname "$XX")")
-SLUG=${SLUG:-$W/slug-src}; [ -d "$SLUG/shared" ] || SLUG=$(dirname "$HERE")	# the other games' sources: their music player is used here too
+SLUG=${SLUG:-$W/slug-src}; [ -d "$SLUG/shared" ] || SLUG=$(dirname "$HERE"); [ -d "$SLUG/shared" ] || SLUG=$(dirname "$XX")/slug-src	# the other games' sources: their music player is used here too (the last place: the Mac's folder)
 OUT=${1:?where to}; case $OUT in /*|?:*) ;; *) OUT=$PWD/$OUT ;; esac; shift; PARTS=${*:-libs engine translate game}
 
 SYSTEM=${SYSTEM:-windows}

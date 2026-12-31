@@ -1271,8 +1271,16 @@ static int waiting() {	// how far, in percent, while the game is driven to its t
 constexpr double kCrtRate = 59.8266;
 static double crtRate; static bool byCrt() { return crtRate > 58 && crtRate < 62; }
 GLF(void, glFinish, void)
+// macOS shows nothing new if another frame buffer than the window's is bound at that moment (the menu stayed invisible): so bind it, and put back what was
+static void showWindow() {
+#ifdef __APPLE__
+	L(glGetIntegerv); GLint was; p_glGetIntegerv(0x8CA6, &was); p_glBindFramebuffer(0x8CA9, 0); SDL_GL_SwapWindow(window); p_glBindFramebuffer(0x8CA9, was);
+#else
+	SDL_GL_SwapWindow(window);
+#endif
+}
 static void swapWindow() {
-	SDL_GL_SwapWindow(window); if (!crtRate) return;
+	showWindow(); if (!crtRate) return;
 	L(glFinish); p_glFinish();	// (back when the picture is on the screen, not when it is in the driver's hands)
 	if (static const double fake = hidden && getenv("MS6_SCREEN") ? atof(getenv("MS6_SCREEN")) : 0; fake) {	// checks: a screen of so many pictures a second
 		static double from = SDL_GetTicksNS() / 1e9; const double t = SDL_GetTicksNS() / 1e9 - from; SDL_DelayPrecise((Uint64)((std::floor(t * fake + 1) / fake - t) * 1e9));
@@ -1647,7 +1655,7 @@ int main(int argc, char **argv) {
 	if (!hidden) {	// (before the core is loaded: no black window, and no launcher left standing on a Steam Deck)
 		int ww, wh; SDL_GetWindowSizeInPixels(window, &ww, &wh); bool changed; const auto &screen = wait6pixels(ww, wh, 0, firstBoot, changed);
 		if (shade6on()) shade6show(screen.data(), ww, wh, {0, 0, (float)ww, (float)wh}, false, nullptr, ww, wh);
-		else layOver(screen, ww, wh, true, ww, wh), SDL_GL_SwapWindow(window);
+		else layOver(screen, ww, wh, true, ww, wh), showWindow();
 	}
 
 	HMODULE core = LoadLibraryA((exeDir + LIB_CORE).c_str());
