@@ -528,7 +528,7 @@ Full width:
   the level, so it moves with everything else and stays where it belongs.
 - **Ground at the sides counts for everyone,** so enemies, grenades and items can use it too, not only you.
 
-Metal Slug 3, X and 2 come first, then the other games. Original and Widescreen stay as they are.
+Coming to all games soon. Original and Widescreen stay as they are.
 
 **Also now: the new systems**
 
