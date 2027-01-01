@@ -22,7 +22,7 @@ public final class SetupTest {
     }
 
     private static String read(File file) throws Exception {
-        return new String(Files.readAllBytes(file.toPath()), StandardCharsets.UTF_8).replace("\r", "");
+        return new String(Files.readAllBytes(file.toPath()), StandardCharsets.UTF_8);
     }
 
     private static File folder() throws Exception {
@@ -34,7 +34,9 @@ public final class SetupTest {
         changed();
         old();
         startedAgain();
-        shapes();
+        byName();
+        savesOfTheirOwn();
+        volume();
         away();
         System.exit(failed == 0 ? 0 : 1);
     }
@@ -91,27 +93,63 @@ public final class SetupTest {
 
     private static void startedAgain() throws Exception {
         File home = folder();
-        Setup now = new Setup(home, "mslug");
-        now.leaveAgain(0);
+        Setup.leaveAgain(home, "mslug", 0, 0);
         same("ended", Setup.takeAgain(home)[0], 0);
-        now.leaveAgain(Setup.AGAIN);
+        Setup.leaveAgain(home, "mslug", Setup.AGAIN, 0);
         int[] again = Setup.takeAgain(home);
         same("again", List.of(again[0], again[1]), List.of(77, 1));
         same("once", Setup.takeAgain(home)[0], 0);
-        now.leaveAgain(Setup.SPEEDRUN);
+        Setup.leaveAgain(home, "mslug", Setup.SPEEDRUN, 0);
         again = Setup.takeAgain(home);
         same("speedrun", List.of(again[0], again[1]), List.of(80, 0));
         write(Setup.choices(home), "game_language=1\n");
-        now.leaveAgain(Setup.AGAIN);
+        Setup.leaveAgain(home, "mslug", Setup.AGAIN, 0);
         again = Setup.takeAgain(home);
         same("another language", List.of(again[0], again[1]), List.of(77, 0));
+    }
+
+    // The settings kept by name, as the PC has them
+    private static void byName() throws Exception {
+        File home = folder();
+        write(Setup.settings(home), "[features]\nrun_ahead=2\nhdr=1\n");
+        write(Setup.choices(home), "system_mode=1\n");
+        same("older numbers", Setup.read(home), Map.of("run_ahead", 3, "hdr", 2));
+        new Setup(home, "mslug");
+        same("both ways", read(Setup.settings(home)),
+            "[features]\nrun_ahead=2\nhdr=1\nsystem_mode_id=aes\nsystem_mode=1\n");
+        same("no older number", Setup.written("run_ahead", 1), Map.of("run_ahead_id", "auto", "run_ahead", ""));
+        same("no system ROM", new Setup(home, "mslug").noConsole(), true);
+    }
+
+    private static void savesOfTheirOwn() throws Exception {
+        File games = folder(), home = new File(games, "mslug2"), turbo = new File(games, "mslug2t");
+        home.mkdirs();
+        turbo.mkdirs();
+        write(new File(home, "mslug2-3.slot"), "a");
+        write(new File(home, "mslug2-3.slot.info"), "when=1\n");
+        write(new File(home, "score_attack.txt"), "1000\n");
+        write(new File(turbo, "mslug2.slot"), "b");
+        Setup one = new Setup(home, "mslug2");
+        one.variables(0, false);
+        same("moved", read(new File(home, "saves/full/mslug2-3.slot")) + new File(one.saves(), "mslug2-3.slot.info").isFile(),
+            "atrue");
+        same("scores", new File(home, "saves/score_attack.txt").isFile(), true);
+        same("turbo's", read(new File(new Setup(home, "mslug2t").saves(), "mslug2.slot")), "b");
+        // Another play area has saves of its own; going back finds the place again
+        write(Setup.choices(home), "area=1\n");
+        Setup.leaveAgain(home, "mslug2", Setup.AGAIN, 0);
+        same("other area", Setup.takeAgain(home)[1], 0);
+        same("its folder", new Setup(home, "mslug2").variables(0, false).get("SLUG_HOME").endsWith("original"), true);
+        write(Setup.choices(home), "area=0\n");
+        Setup.leaveAgain(home, "mslug2", Setup.AGAIN, 0);
+        same("back again", Setup.takeAgain(home)[1], 1);
     }
 
     // Taken away by Android in the middle of a game
     private static void away() throws Exception {
         File home = folder();
         Setup now = new Setup(home, "mslug");
-        File save = new File(home, "mslug-100.slot");
+        File save = new File(now.saves(), "mslug-100.slot");
         write(save, "");
         same("never away", now.left() == null, true);
         Setup.away(home, true);
@@ -123,48 +161,15 @@ public final class SetupTest {
         same("back", now.left() == null, true);
     }
 
-    // Screen shape, Play area and Machine: a save folder for each kind of save, and the way back to its place
-    private static void shapes() throws Exception {
-        File games = folder(), home = new File(games, "mslugx");
-        home.mkdirs();
-        write(Setup.settings(home), "[features]\nshape=1\narea=1\npicture=1\n");
-        Setup original = new Setup(home, "mslugx");
-        Map<String, String> all = original.variables(0, false);
-        same("16:10", all.get("SLUG_SETUP"), "1 1 0 1");
-        same("now", all.get("SLUG_NOW"), "1 1 0 1 0 0 0 0 0 0 0 0 0 0 0");
-        same("stretched", all.get("SLUG_STRETCH"), "1");
-        same("kind", all.get("SLUG_ATTACK_KIND"), "area=original shape=16:10 machine=arcade");
-        same("saves", all.get("SLUG_HOME"), new File(home, "saves/original").getPath());
-        same("start", original.variables(81, false).get("SLUG_START"), "bossrush");
-        same("one boss", original.variables(84, false).get("SLUG_START"), "bossrush3");
-        original.saves().mkdirs();
-        write(Setup.settings(home), "[features]\nshape=0\n");
-        original.leaveAgain(Setup.AGAIN);
-        same("the other area, first time", Setup.takeAgain(home)[1], 0);
-        Setup full = new Setup(home, "mslugx");
-        same("saves of the full width", full.saves(), home);
-        write(Setup.settings(home), "[features]\nshape=2\n");
-        full.leaveAgain(Setup.AGAIN);
-        same("back where the player was", Setup.takeAgain(home)[1], 1);
-        same("4:3", new Setup(home, "mslugx").variables(0, false).get("SLUG_SETUP"), "1 0 0 1");
-        new Setup(home, "mslugx").leaveAgain(Setup.AGAIN);
-        same("4:3 has the same saves as Original", Setup.takeAgain(home)[1], 1);
-        // The home console, without its system ROM and with it
-        write(Setup.settings(home), "[features]\nsystem_mode=1\n");
-        Setup console = new Setup(home, "mslugx");
-        same("no ROM", console.backToArcade(), true);
-        same("written", read(Setup.settings(home)), "[features]\nsystem_mode=0\n");
-        new File(games, "bios").mkdirs();
-        write(new File(games, "bios/neo-po.bin"), "");
-        File three = new File(games, "mslug3");
-        three.mkdirs();
-        write(Setup.settings(three), "[features]\nsystem_mode=aes\nshape=1\narea=1\n");
-        console = new Setup(three, "mslug3");
-        same("a ROM", console.backToArcade(), false);
-        all = console.variables(0, false);
-        same("AES", all.get("SLUG_AES"), "neo-po.bin");
-        same("360", all.get("NEOGEOMP_WIDTH") + all.get("NEOGEOMP_EXTENDED") + all.get("NEOGEOMP_REACH"), "36010");
-        same("its saves", console.saves(), new File(three, "saves/original-console"));
-        same("full width's", new Setup(new File(games, "mslug5"), "mslug5").saves(), new File(games, "mslug5/saves"));
+    private static void volume() throws Exception {
+        File home = folder(), player = new File(home, "player.ini");
+        write(player, "p1_a=G\nvolume=70\n");
+        same("from before", new Setup(home, "mslugx").variables(0, false).get("SLUG_VOLUME"), "70");
+        write(player, "p1_a=G\nvolume=40\n");
+        new Setup(home, "mslugx");
+        same("changed in the game", Setup.read(home).get("volume"), 6);
+        Setup.write(home, Map.of("volume", 1));
+        new Setup(home, "mslugx").variables(0, false);
+        same("changed on the first screen", read(player).replace("\r", ""), "p1_a=G\nvolume=90\n");
     }
 }

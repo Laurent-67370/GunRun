@@ -95,6 +95,11 @@ build-tools and a platform:
 
     SLUG_ANDROID_HOME=<Android SDK> python tools/android_apk.py
 
+The settings, missions and bosses of its first screen are in `android/assets/rows.txt`, made from the PC's own lists.
+After a change to one of them, make it again:
+
+    SLUG_PC=<folder of the PC's GunRun> python tools/android_rows.py
+
 `GunRun.apk` is then in the same folder. It holds translated code, so please keep it to yourself. On the phone, the app
 asks for your ROM sets once.
 

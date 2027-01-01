@@ -7,5 +7,4 @@
     <string name="point_back">REVENIR</string>
     <string name="step">1 IMAGE</string>
     <string name="resume">REPRENDRE</string>
-    <string name="no_console">Votre neogeo.zip ne contient pas la ROM système de la console (neo-epo.bin ou neo-po.bin) : le jeu démarre en version arcade.</string>
 </resources>

@@ -13,6 +13,8 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
 import java.io.RandomAccessFile;
+import java.nio.file.Files;
+import java.nio.file.StandardCopyOption;
 import java.util.ArrayList;
 import java.util.Enumeration;
 import java.util.List;
@@ -78,8 +80,9 @@ final class RomImport {
 
     private static void store(File part, File to) throws IOException {
         File dir = to.getParentFile();
-        if (!dir.isDirectory() && !dir.mkdirs() || !part.renameTo(to))
+        if (!dir.isDirectory() && !dir.mkdirs())
             throw new IOException("cannot write " + to);
+        Files.move(part.toPath(), to.toPath(), StandardCopyOption.REPLACE_EXISTING);
     }
 
     // Copies all of it; the checksum

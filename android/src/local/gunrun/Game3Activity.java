@@ -130,9 +130,16 @@ public class Game3Activity extends SDLActivity {
     @Override
     protected String[] getArguments() {
         GameScreen.goOn(this, left, again);
+        File saves = new File(home, "saves");
+        try {
+            if (setup != null)
+                saves = setup.saves();
+        } catch (IOException e) {
+            Log.e("GunRun", "saves", e);
+        }
         String speed = setup == null || setup.fast() ? "2" : "1";
         return new String[] {"--roms", sets().getPath(), "--cpu-speed", speed, "--settings", settings().getPath(),
-            "--saves", (setup == null ? new File(home, "saves") : setup.saves()).getPath(), "--software"};
+            "--saves", saves.getPath(), "--software"};
     }
 
     // As SDL's, but a game that ends with an error leaves a note for the first screen
@@ -143,7 +150,7 @@ public class Game3Activity extends SDLActivity {
             LauncherActivity.leaveNote(this, "main: " + code);
         try {
             if (setup != null)
-                setup.leaveAgain(code);
+                Setup.leaveAgain(home, game.id, code, setup.language());
         } catch (IOException e) {
             Log.e("GunRun", "settings", e);
         }

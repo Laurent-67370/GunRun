@@ -68,7 +68,7 @@ public class GameActivity extends SDLActivity {
             return menu != null && menu.told(command, value);
         try {
             if (setup != null)
-                setup.leaveAgain((Integer) value);
+                Setup.leaveAgain(home, game.id, (Integer) value, setup.language());
         } catch (IOException e) {
             Log.e("GunRun", "again", e);
         }

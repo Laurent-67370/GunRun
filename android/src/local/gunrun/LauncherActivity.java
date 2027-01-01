@@ -5,7 +5,6 @@
 // (GameSlot), and beside them what to do with the one picked.
 package local.gunrun;
 
-import android.app.Activity;
 import android.app.ActivityManager;
 import android.app.AlertDialog;
 import android.app.ApplicationExitInfo;
@@ -17,9 +16,7 @@ import android.content.SharedPreferences;
 import android.content.res.Configuration;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
-import android.graphics.Canvas;
 import android.graphics.Color;
-import android.graphics.Paint;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
@@ -28,7 +25,6 @@ import android.text.format.DateUtils;
 import android.text.style.ForegroundColorSpan;
 import android.view.Gravity;
 import android.view.View;
-import android.view.WindowInsets;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.ProgressBar;
@@ -46,19 +42,22 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 
-public class LauncherActivity extends Activity {
-    private static final int PICK = 1;
+public class LauncherActivity extends Look {
+    private static final int PICK = 1, WAY = 2, SETTINGS = 3;
     private static final int[] COLORS = {Color.rgb(176, 74, 36), Color.rgb(196, 138, 34), Color.rgb(140, 44, 52),
-        Color.rgb(48, 112, 84), Color.rgb(52, 92, 140), Color.rgb(104, 76, 136), Color.rgb(98, 118, 44)};
-    private final List<Games.Game> games =
-        new ArrayList<>(); // (those whose library this APK has: assets/games.txt, tools/android_apk.py)
+        Color.rgb(48, 112, 84), Color.rgb(52, 92, 140), Color.rgb(104, 76, 136), Color.rgb(98, 118, 44),
+        Color.rgb(44, 108, 122)};
+    private List<Games.Game> games; // A strip each
     private final List<GameSlot> slots = new ArrayList<>();
     private Games.Game picked;
-    private PlateButton play, attack, race;
-    private TextView status, state;
+    private PlateButton play, last, version, settings;
+    private final List<PlateButton> ways = new ArrayList<>();
+    private TextView status, state, saved;
+    private Saves.Save newest;
     private View title;
     private ProgressBar working;
     private boolean busy;
+    private String shownIn; // The app's language
 
     static File gamesFolder(Context c) {
         return new File(c.getFilesDir(), "games");
@@ -69,19 +68,46 @@ public class LauncherActivity extends Activity {
         return new File(gamesFolder(c), "chosen.txt");
     }
 
-    @Override
-    protected void onCreate(Bundle saved) {
-        super.onCreate(saved);
+    // The games whose library this APK has (assets/games.txt, tools/android_apk.py)
+    private static List<Games.Game> packed(Context c) {
+        List<Games.Game> all = new ArrayList<>();
         try (BufferedReader r =
-                 new BufferedReader(new InputStreamReader(getAssets().open("games.txt"), StandardCharsets.UTF_8))) {
+                 new BufferedReader(new InputStreamReader(c.getAssets().open("games.txt"), StandardCharsets.UTF_8))) {
             for (String l; (l = r.readLine()) != null;) {
                 Games.Game g = Games.byId(l.trim());
                 if (g != null)
-                    games.add(g);
+                    all.add(g);
             }
         } catch (IOException e) {
             android.util.Log.e("GunRun", "games.txt", e);
         }
+        return all;
+    }
+
+    // 2 and 2 Turbo are one card
+    static List<Games.Game> cards(Context c) {
+        List<Games.Game> all = packed(c);
+        if (all.contains(Games.byId("mslug2")))
+            all.remove(Games.byId("mslug2t"));
+        return all;
+    }
+
+    // Both versions of 2 can be played
+    private boolean versions(Games.Game g) {
+        Games.Game turbo = Games.byId("mslug2t");
+        return g != null && g.id.equals("mslug2") && packed(this).contains(turbo) && ready(turbo) && ready(g);
+    }
+
+    // The version to play: Turbo unless the player chose the other
+    private Games.Game version(Games.Game g) {
+        return versions(g) && getSharedPreferences("app", MODE_PRIVATE).getBoolean("turbo", true) ? Games.byId("mslug2t") : g;
+    }
+
+    @Override
+    protected void onCreate(Bundle saved) {
+        super.onCreate(saved);
+        shownIn = language(this);
+        games = cards(this);
         build();
     }
 
@@ -101,11 +127,11 @@ public class LauncherActivity extends Activity {
         if (picked == null)
             picked = lastPlayed();
         Configuration screen = getResources().getConfiguration();
-        boolean wide = screen.screenWidthDp >= 600 && screen.screenWidthDp > screen.screenHeightDp;
+        boolean wide = wide();
         LinearLayout main = new LinearLayout(this);
         main.setOrientation(wide ? LinearLayout.HORIZONTAL : LinearLayout.VERTICAL);
         main.setPadding(dp(12), dp(8), dp(12), dp(8));
-        int full = LinearLayout.LayoutParams.MATCH_PARENT, own = LinearLayout.LayoutParams.WRAP_CONTENT;
+        int full = FULL, own = OWN;
         LinearLayout select = select(wide ? screen.screenWidthDp * 2 / 3 : screen.screenWidthDp);
         main.addView(select, new LinearLayout.LayoutParams(wide ? 0 : full, wide ? full : 0, 1));
         int across = dp(Math.max(270, Math.min(400, screen.screenWidthDp * 3 / 10)));
@@ -118,48 +144,10 @@ public class LauncherActivity extends Activity {
         scroll.setFillViewport(true); // The strips take the height there is; on a low screen they keep theirs
         scroll.setVerticalScrollBarEnabled(false);
         scroll.addView(main);
-        LinearLayout all = new LinearLayout(this);
-        all.setOrientation(LinearLayout.VERTICAL);
-        all.setBackground(Arcade.camouflage(getResources().getDisplayMetrics().density));
-        all.addView(header(screen.screenWidthDp >= 560));
-        all.addView(new View(this) {
-            private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
-            @Override
-            protected void onDraw(Canvas canvas) {
-                Arcade.stripe(canvas, paint, 0, 0, getWidth(), getHeight());
-            }
-        }, new LinearLayout.LayoutParams(full, dp(5)));
-        all.addView(scroll, new LinearLayout.LayoutParams(full, 0, 1));
-        // (the app draws under Android's bars and the camera: what is to be read and touched stays beside them)
-        all.setOnApplyWindowInsetsListener((v, insets) -> {
-            android.graphics.Insets i =
-                insets.getInsets(WindowInsets.Type.systemBars() | WindowInsets.Type.displayCutout());
-            v.setPadding(i.left, i.top, i.right, i.bottom);
-            return WindowInsets.CONSUMED;
-        });
-        setContentView(all);
-        GameScreen.hideBars(this);
+        setScreen(header(screen.screenWidthDp >= 560), scroll);
         refresh();
         if (!games.isEmpty())
             slots.get(games.indexOf(picked)).requestFocus(); // (for a gamepad: a finger leaves nothing in focus)
-    }
-
-    private int dp(float size) {
-        return Math.round(size * getResources().getDisplayMetrics().density);
-    }
-
-    private TextView words(float size, int color) {
-        TextView view = new TextView(this);
-        view.setTextSize(size);
-        view.setTextColor(color);
-        return view;
-    }
-
-    private PlateButton button(boolean large, int words, View.OnClickListener act) {
-        PlateButton button = new PlateButton(this, large);
-        button.show(getString(words));
-        button.setOnClickListener(act);
-        return button;
     }
 
     private LinearLayout header(boolean roomy) {
@@ -179,7 +167,8 @@ public class LauncherActivity extends Activity {
         status.setMaxLines(2);
         status.setPadding(dp(12), 0, dp(8), 0);
         row.addView(status, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1));
-        row.addView(button(false, roomy ? R.string.add : R.string.add_short, v -> pick()));
+        row.addView(button(false, roomy ? R.string.global_settings : R.string.global_short, v -> settings(null)));
+        row.addView(button(false, roomy ? R.string.add : R.string.add_short, v -> pick()), size(OWN, OWN, 0, 8, 0, 0, 0));
         View help =
             button(false, R.string.help, v -> tell(getString(R.string.help), getString(R.string.controls), false));
         LinearLayout.LayoutParams last = new LinearLayout.LayoutParams(
@@ -187,23 +176,6 @@ public class LauncherActivity extends Activity {
         last.setMargins(dp(8), 0, 0, 0);
         row.addView(help, last);
         return row;
-    }
-
-    // Words in the gold letters, as large as fit
-    private View arcade(java.util.function.Supplier<String> words, float unit, boolean centered) {
-        View view = new View(this) {
-            private final Paint paint = new Paint();
-            @Override
-            protected void onDraw(Canvas canvas) {
-                String now = words.get();
-                float size = Arcade.unit(now, getWidth() - dp(6), dp(unit));
-                float left = centered ? (getWidth() - Arcade.width(now) * size) / 2 : dp(2);
-                Arcade.words(canvas, paint, now, left, (getHeight() - 7 * size) / 2, size, 0);
-            }
-        };
-        view.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO); // (what it says is said elsewhere)
-        view.setMinimumHeight(dp(unit * 7 + 6));
-        return view;
     }
 
     // The strips: in one row, or in two where they would be too narrow for a finger
@@ -253,21 +225,57 @@ public class LauncherActivity extends Activity {
         box.addView(state);
         play = button(true, R.string.play_large, v -> choose(picked, 0));
         box.addView(play, new LinearLayout.LayoutParams(full, own));
-        LinearLayout ways = new LinearLayout(this);
-        attack = button(false, R.string.attack, v -> choose(picked, Setup.ATTACK));
-        race = button(false, R.string.race, v -> choose(picked, Setup.SPEEDRUN));
-        LinearLayout.LayoutParams left = new LinearLayout.LayoutParams(0, own, 1);
-        left.setMargins(0, dp(8), dp(4), 0);
-        LinearLayout.LayoutParams right = new LinearLayout.LayoutParams(0, own, 1);
-        right.setMargins(dp(4), dp(8), 0, 0);
-        ways.addView(attack, left);
-        ways.addView(race, right);
-        box.addView(ways);
-        TextView hint = words(12, Arcade.QUIET);
-        hint.setText(R.string.settings_hint);
-        hint.setPadding(dp(1), dp(12), 0, 0);
-        box.addView(hint);
+        last = button(false, R.string.continue_last, v -> {
+            if (newest != null)
+                choose(picked, Setup.SLOT + newest.slot);
+        });
+        box.addView(last, size(full, own, 0, 0, 8, 0, 0));
+        saved = words(12, Arcade.QUIET);
+        saved.setGravity(Gravity.CENTER);
+        box.addView(saved, size(full, own, 0, 0, 3, 0, 0));
+        ways.clear();
+        int[][] names = {{R.string.attack, Setup.ATTACK}, {R.string.missions, Setup.MISSION},
+            {R.string.race, Setup.SPEEDRUN}, {R.string.boss_rush, Setup.BOSS_RUSH}};
+        for (int i = 0; i < names.length; i += 2) {
+            LinearLayout row = new LinearLayout(this);
+            for (int j = i; j < i + 2; j++) {
+                int way = names[j][1];
+                PlateButton button = button(false, names[j][0], v -> {
+                    if (!busy)
+                        startActivityForResult(PlayActivity.of(this, picked, way), WAY);
+                });
+                ways.add(button);
+                row.addView(button, size(0, own, 1, j == i ? 0 : 4, 8, j == i ? 4 : 0, 0));
+            }
+            box.addView(row);
+        }
+        version = button(false, R.string.version, v -> chooseVersion());
+        box.addView(version, size(full, own, 0, 0, 8, 0, 0));
+        settings = button(false, R.string.game_settings, v -> settings(picked));
+        box.addView(settings, size(full, own, 0, 0, 8, 0, 0));
         return box;
+    }
+
+    // game: null for all of them
+    private void settings(Games.Game game) {
+        if (!busy)
+            startActivityForResult(SettingsActivity.of(this, game), SETTINGS);
+    }
+
+    private void chooseVersion() {
+        String[] names = {getString(R.string.turbo), getString(R.string.normal)};
+        TextView why = words(13, Arcade.QUIET, getString(R.string.version_words));
+        why.setPadding(dp(24), dp(8), dp(24), dp(4));
+        new AlertDialog.Builder(this)
+            .setTitle(R.string.version)
+            .setSingleChoiceItems(names, version(picked) == picked ? 1 : 0,
+                (dialog, which) -> {
+                    getSharedPreferences("app", MODE_PRIVATE).edit().putBoolean("turbo", which == 0).apply();
+                    dialog.dismiss();
+                    refresh();
+                })
+            .setView(why)
+            .show();
     }
 
     private void pickGame(Games.Game g) {
@@ -329,6 +337,10 @@ public class LauncherActivity extends Activity {
     @Override
     protected void onResume() {
         super.onResume();
+        if (Build.VERSION.SDK_INT < 33 && !language(this).equals(shownIn)) { // Changed on the page of settings
+            recreate();
+            return;
+        }
         refresh();
         loadPictures();
         String ended = howItEnded();
@@ -353,7 +365,7 @@ public class LauncherActivity extends Activity {
         Games.Game last = GameScreen.chosen(this);
         int[] again = Setup.takeAgain(Games.home(gamesFolder(this), last));
         if (again[0] != 0) {
-            picked = last;
+            picked = games.contains(last) ? last : Games.byId("mslug2");
             start(last, again[0], again[1] == 1);
         }
     }
@@ -382,7 +394,8 @@ public class LauncherActivity extends Activity {
             if (how == null)
                 return null;
             String id = new String(Files.readAllBytes(chosenFile(this).toPath()), StandardCharsets.UTF_8).trim();
-            File log = Game3Activity.log(new File(gamesFolder(this), id));
+            Games.Game ended = Games.byId(id);
+            File log = Game3Activity.log(Games.home(gamesFolder(this), ended == null ? Games.ALL[0] : ended));
             if (log.isFile()) {
                 String text = new String(Files.readAllBytes(log.toPath()), StandardCharsets.UTF_8);
                 how += "\n\n" + text.substring(Math.max(0, text.length() - 1500));
@@ -433,9 +446,28 @@ public class LauncherActivity extends Activity {
         state.setText(words);
         play.show(getString(ready ? R.string.play_large : R.string.add_large));
         play.setEnabled(!busy);
-        for (PlateButton way : new PlateButton[] {attack, race}) {
-            way.setVisibility(Games.neoGeo(picked) ? View.VISIBLE : View.GONE); // (6 has no such ways to play)
+        newest = ready ? newestSave(version(picked)) : null;
+        last.setVisibility(newest == null ? View.GONE : View.VISIBLE);
+        saved.setVisibility(newest == null ? View.GONE : View.VISIBLE);
+        last.setEnabled(!busy);
+        if (newest != null)
+            saved.setText((newest.where.isEmpty() ? getString(R.string.saved) : newest.where) + "  ·  "
+                + DateUtils.formatDateTime(this, newest.when, DateUtils.FORMAT_SHOW_DATE | DateUtils.FORMAT_SHOW_TIME));
+        for (PlateButton way : ways)
             way.setEnabled(ready && !busy);
+        version.setVisibility(versions(picked) ? View.VISIBLE : View.GONE);
+        version.show(getString(R.string.version) + ": "
+            + getString(version(picked) == picked ? R.string.normal : R.string.turbo) + "  ▾");
+        settings.setEnabled(!busy);
+    }
+
+    // The one that fits the settings as they are now
+    private Saves.Save newestSave(Games.Game g) {
+        try {
+            return Saves.newest(new Setup(Games.home(gamesFolder(this), g), g.id).savesNow());
+        } catch (IOException e) {
+            android.util.Log.e("GunRun", "saves", e);
+            return null;
         }
     }
 
@@ -451,7 +483,7 @@ public class LauncherActivity extends Activity {
         }).start();
     }
 
-    // how: 0, Setup.ATTACK or Setup.SPEEDRUN
+    // how: 0, or what PlayActivity and Setup.variables know
     private void choose(Games.Game g, int how) {
         if (busy)
             return;
@@ -474,12 +506,32 @@ public class LauncherActivity extends Activity {
             new AlertDialog.Builder(this)
                 .setTitle(g.title)
                 .setMessage(getString(R.string.damaged, String.join(", ", hurt), g.id))
-                .setPositiveButton(R.string.play, (dialog, which) -> start(g, how, false))
+                .setPositiveButton(R.string.play, (dialog, which) -> begin(g, how))
                 .setNeutralButton(R.string.add_sets, (dialog, which) -> pick())
                 .show();
         } else {
-            start(g, how, false);
+            begin(g, how);
         }
+    }
+
+    // The home console was chosen, but its system ROM isn't there: the arcade's machine, as on the PC
+    private void begin(Games.Game g, int how) {
+        Games.Game which = version(g);
+        try {
+            File home = Games.home(gamesFolder(this), which);
+            if (new Setup(home, which.id).noConsole()) {
+                Setup.write(home, Setup.written("system_mode", 0));
+                new AlertDialog.Builder(this)
+                    .setTitle(g.title)
+                    .setMessage(R.string.no_console)
+                    .setPositiveButton(android.R.string.ok, (dialog, button) -> start(which, how, false))
+                    .show();
+                return;
+            }
+        } catch (IOException e) {
+            android.util.Log.e("GunRun", "settings", e);
+        }
+        start(which, how, false);
     }
 
     // The game runs in a process of its own (AndroidManifest.xml): it is started once in it and never again. One still
@@ -508,7 +560,7 @@ public class LauncherActivity extends Activity {
             runOnUiThread(() -> {
                 busy = false;
                 if (note == null) {
-                    played().edit().putLong(g.id, System.currentTimeMillis()).apply();
+                    played().edit().putLong(g.id.equals("mslug2t") && !games.contains(g) ? "mslug2" : g.id, System.currentTimeMillis()).apply();
                     startActivity(new Intent(this, screen(g))
                                       .putExtra(GameScreen.START, how)
                                       .putExtra(GameScreen.LOAD, load));
@@ -526,13 +578,6 @@ public class LauncherActivity extends Activity {
         return Games.newEngine(g) ? Game3Activity.class : GameActivity.class;
     }
 
-    @Override
-    public void onWindowFocusChanged(boolean focus) {
-        super.onWindowFocusChanged(focus);
-        if (focus)
-            GameScreen.hideBars(this);
-    }
-
     private int gameProcess() {
         List<ActivityManager.RunningAppProcessInfo> all =
             getSystemService(ActivityManager.class).getRunningAppProcesses();
@@ -546,6 +591,8 @@ public class LauncherActivity extends Activity {
     @Override
     protected void onActivityResult(int request, int result, Intent data) {
         super.onActivityResult(request, result, data);
+        if (request == WAY && result == RESULT_OK && data != null)
+            choose(Games.byId(data.getStringExtra(PlayActivity.GAME)), data.getIntExtra(PlayActivity.BEGIN, 0));
         if (request != PICK || result != RESULT_OK || data == null)
             return;
         List<Uri> uris = new ArrayList<>();

@@ -31,6 +31,7 @@ APP = HERE.parent / 'android'
 SDL = slugbuild.SDL2
 SDL3 = slugbuild.SDL3  # Only for 3, 4 and 5
 WORK = slugbuild.MADE / 'apk'
+INTRO = slugbuild.P / 'parts/intro'  # The PC launcher's pictures (made from the games: not in the repository)
 KEY = slugbuild.P / 'android-debug.keystore'
 GAMES = ('mslug', 'mslug2', 'mslug2t', 'mslugx', 'mslug3', 'mslug4', 'mslug5', 'mslug6')
 MORE = {'mslug6': ('libms6core.so', 'libms6_game.so')}  # What a game's library loads (ms6/android/build.sh)
@@ -80,6 +81,15 @@ def make_icon(file):
     icon.save(file)
 
 
+def make_pictures(folder):
+    """The launcher's pictures of the places, the bosses and the ways to play, as WebP: half the size"""
+    folder.mkdir(parents=True)
+    for file in sorted(INTRO.glob('*.png')) if INTRO.is_dir() else ():
+        if file.stem.startswith('place-') or file.stem in ('attack', 'speedrun', 'bossrush'):
+            run('ffmpeg', '-v', 'error', '-i', file, '-quality', '80', '-frames:v', '1', folder / f'{file.stem}.webp')
+    return sorted(folder.iterdir())
+
+
 def make_apk(tools, android_jar, games):
     """The APK before it is signed"""
     if WORK.exists():
@@ -107,6 +117,9 @@ def make_apk(tools, android_jar, games):
         file.write(WORK / 'classes.dex', 'classes.dex')
         # The games the first screen offers (LauncherActivity.java)
         file.writestr('assets/games.txt', ''.join(game + '\n' for game in games))
+        file.write(APP / 'assets/rows.txt', 'assets/rows.txt')  # (tools/android_rows.py)
+        for picture in make_pictures(WORK / 'intro'):
+            file.write(picture, f'assets/intro/{picture.name}', compress_type=zipfile.ZIP_STORED)
         more = [slugbuild.OUT / name for game in games for name in MORE.get(game, ())]
         # Not compressed, and aligned below: Android loads a library from the APK as it lies there
         for library in (SDL / 'lib/libSDL2.so', SDL3 / 'lib/libSDL3.so', *games.values(), *more):
