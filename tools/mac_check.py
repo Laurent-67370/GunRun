@@ -1,9 +1,10 @@
-"""mac_check.py ROMS [GAME ...] [--app GunRun.app] [--keep]: do 1, 2, 2 Turbo, X, 3, 4, 5 and 6 run on this Mac as they do on Windows? The same silent runs as the Linux package's check.sh, without
+"""mac_check.py ROMS [GAME ...] [--app GunRun.app] [--keep]: do 1, 2, 2 Turbo, X, 3, 4, 5, 6 and XX run on this Mac as they do on Windows? The same silent runs as the Linux package's check.sh, without
 sound and without a window, about a minute a game. ROMS: the folder with the ROM sets (mslug.zip, mslug3.zip, neogeo.zip ...), only read. What must come out is in slug-private/check.
 Everything goes to slug-private/out/mac/test (deleted again when all is the same, unless --keep).
 The pictures the Windows version made are in slug-private/check/windows (mslug-1400.png is 1400.png of mslug), to look at when something differs. No player's save or setting is touched.
-6 is drawn by the graphics card: its memory, sound and saves have to be the same, and of its pictures it is only said how many are."""
-import argparse,hashlib,os,shlex,shutil,subprocess,sys
+6 is drawn by the graphics card: its memory, sound and saves have to be the same, and of its pictures it is only said how many are.
+XX can't be started without a window: it shows one for a minute and a half, silent. Its unpacked files, and camera, clock, score and all places after each of 1890 steps have to be the same."""
+import argparse,gzip,hashlib,os,re,shlex,shutil,subprocess,sys
 from pathlib import Path
 a=argparse.ArgumentParser(description=__doc__,formatter_class=argparse.RawDescriptionHelpFormatter);a.add_argument('roms');a.add_argument('games',nargs='*');a.add_argument('--app');a.add_argument('--keep',action='store_true');a=a.parse_intermixed_args()
 P=Path(os.environ.get('SLUG_PRIVATE',Path(__file__).resolve().parents[2]/'slug-private')).resolve();K=P/'check';T=P/'out/mac/test';ROMS=Path(a.roms).resolve();R=(Path(a.app).resolve() if a.app else P/'out/mac/GunRun.app')/'Contents/Resources'
@@ -48,12 +49,22 @@ def six(n,d):
     got={q.split()[0]:q.split()[1:] for f in sorted(d.glob('*.pictures')) for q in f.read_text().splitlines()};want=[q.split() for q in (K/'mslug6.pictures').read_text().splitlines()]
     print(f"{n}: {sum(got.get(x)==[w,m] for x,w,m in want)} of {len(want)} pictures the same as on Windows, {sum(got.get(x,['',''])[1]==m for x,w,m in want)} in the middle")
     return why
+def copy(n): # (XX's has other names too: as launcher/slug/xxgame.h)
+    return next((f for f in(ROMS/f'{n}.zip',*((ROMS/'mslugxx.7z',ROMS/'58410972',*sorted(ROMS.glob('Metal Slug XX*'))) if n=='mslugxx' else ())) if f.exists()),None)
+def double_x(n,d):
+    (d/'settings.ini').write_text('[features]\npreset = custom\npause_unfocused = 1\n')
+    why=run(d,'log.txt',240,[R/n,'--rom',copy(n),'--folder',d,'--start','1','--audio_mute=true',f"--log_file={d/'log-game.txt'}"],SDL_VIDEODRIVER=None,SDL_VIDEO_DRIVER=None,MSXX_CHECK_KEYS=str(K/'keysxx.txt'),MSXX_CHECK_OUT=str(d/'steps.txt'))
+    wrong=[x for h,x in(l.split(None,1) for l in (K/'mslugxx.sums').read_text().splitlines()) if not (d/x).exists() or hashlib.sha256((d/x).read_bytes()).hexdigest()!=h]
+    if wrong:why.append(f'{len(wrong)} unpacked files are missing or differ, the first is {wrong[0]}')
+    w=gzip.decompress((K/'mslugxx.steps.gz').read_bytes()).decode().splitlines();f=d/'steps.txt';h=re.sub(' sum [0-9A-F]*','',f.read_text()).splitlines() if f.exists() else [] # (the sum differs from run to run)
+    if h!=w:why.append(f'steps: {len(h)} of {len(w)} there, the first that differs is '+str(next((i+1 for i,(p,q) in enumerate(zip(h,w)) if p!=q),min(len(h),len(w))+1)))
+    return why
 bad=0
-for n in a.games or 'mslug mslug2 mslug2t mslugx mslug3 mslug4 mslug5 mslug6'.split():
-    if not (R/'engine'/('ms6play' if n=='mslug6' else n)).exists():print(n+': not in the app');continue
-    if not (ROMS/f'{n}.zip').exists():print(f'{n}: not checked, no {n}.zip');continue
+for n in a.games or 'mslug mslug2 mslug2t mslugx mslug3 mslug4 mslug5 mslug6 mslugxx'.split():
+    if not (R/'engine'/{'mslug6':'ms6play','mslugxx':'metalslugxx'}.get(n,n)).exists():print(n+': not in the app');continue
+    if not copy(n):print(f'{n}: not checked, no {n}.zip');continue
     d=T/n
     if d.exists():shutil.rmtree(d)
-    d.mkdir(parents=True);why=(six if n=='mslug6' else new if n[-1] in'345' else old)(n,d);bad+=bool(why);print(n+': '+('; '.join(why) if why else 'memory, sound and saves the same as on Windows' if n=='mslug6' else 'the same as on Windows'),flush=True)
+    d.mkdir(parents=True);why=(six if n=='mslug6' else double_x if n=='mslugxx' else new if n[-1] in'345' else old)(n,d);bad+=bool(why);print(n+': '+('; '.join(why) if why else 'memory, sound and saves the same as on Windows' if n=='mslug6' else 'the same as on Windows'),flush=True)
     if not why and not a.keep:shutil.rmtree(d)
 sys.exit(bool(bad))

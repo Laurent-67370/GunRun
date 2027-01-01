@@ -68,10 +68,10 @@ A few pieces of code in 2, 2 Turbo, 4 and 5 are not translated. The programs run
 
 ## On a Mac
 
-The launcher and all games except XX, on a Mac with Apple silicon. The programs run on macOS 12 or newer. There is no
-CRT output there. You need Xcode's command line tools and Python 3.12 or newer. The `python3` that comes with them is
-too old, so wherever this page says `python`, use the name of the newer one, such as `python3.13`. Tell the scripts what
-to build for first:
+All nine games and the launcher, on a Mac with Apple silicon. The programs run on macOS 12 or newer. XX needs 13.3, and
+it can't be built from this repository alone ([see below](#xx-on-a-mac)). There is no CRT output there. You need Xcode's
+command line tools and Python 3.12 or newer. The `python3` that comes with them is too old, so wherever this page says
+`python`, use the name of the newer one, such as `python3.13`. Tell the scripts what to build for first:
 
     export SLUG_TARGET=mac
 
@@ -98,7 +98,8 @@ translates your `mslug6.zip` and compares the checksum of every piece of code wi
 
     python tools/mac_six.py FOLDER GUNRUN-FOR-LINUX
 
-Then put the app together (without `--six` if you left 6 out) and run every game against the Windows results:
+Then put the app together (without `--six` if you left 6 out, with `--xx` if you have XX) and run every game against
+the Windows results:
 
     python tools/mac_app.py --six ../slug-private/mac-arm64/ms6/out
     python tools/mac_check.py FOLDER
@@ -110,6 +111,27 @@ The app is `slug-private/out/mac/GunRun.app`. Put your ROMs in a folder named `r
 on the Desktop or in Downloads, macOS asks once whether GunRun may read there, and again after every new build.
 
 If `xcrun` says it can't find an SDK, look whether `SDKROOT` is set but empty, and `unset` it.
+
+### XX on a Mac
+
+What is missing here are the places in the port's own folder, `metalslugxx/`, that call our code
+([why](../msxx/README.md#where-it-belongs)). You would have to write them yourself. Everything else is here, and
+`msxx/game.cmake` adds our code to the port's `CMakeLists.txt`.
+
+Get the runtime and apply the patch as in [msxx/README.md](../msxx/README.md), and put your unpacked copy (the folder
+with `default.xex`) into it as `Assets/58410972`. Then, with `cmake` and `ninja`, and `GUNRUN` for this repository's
+folder:
+
+    SLUG=GUNRUN SYSTEM=mac PYTHON=python3.13 bash xx/build.sh XX-OUT
+
+XX draws with Vulkan, which a Mac only has through MoltenVK. Homebrew has it as `molten-vk`; we used 1.4.2. Copy its
+`libMoltenVK.dylib` to the two files in `XX-OUT`, and add XX to the app:
+
+    install_name_tool -id @rpath/libMoltenVK.dylib XX-OUT/libMoltenVK.dylib
+    python tools/mac_app.py --six ../slug-private/mac-arm64/ms6/out --xx XX-OUT
+
+`mac_check.py` plays XX in a window, without sound, for a minute and a half. Camera, clock, score and every object's
+place have to be the same as on Windows after each of 1890 steps.
 
 ## Metal Slug 6 and XX
 
