@@ -553,16 +553,8 @@ static void retire_ram(int64_t edge) {
     commit_ram(n);
 }
 
-// For slug_nc.cpp: a tool that is switched on looks at the program at some places.
-extern int slug_hooking;
-extern uint8_t slug_hook_map[];
-extern int slug_hook(uint32_t pc);
+#include "../hooked.h"
 
-// 1: it went on from another place.
-static inline int slug_hooked(void) {
-    const uint32_t pc = m68k_get_reg(NULL, M68K_REG_PC) & 0xFFFFFF;
-    return pc < 0x100000 && (slug_hook_map[pc >> 4] >> (pc >> 1 & 7) & 1) && slug_hook(pc);
-}
 void exec_run(int64_t until) {
     exec_finish_ram();
     ng_next_event = until;
@@ -594,8 +586,9 @@ void exec_run(int64_t until) {
             continue;
         }
         // Long BIOS MOVEM sequences can cross a visible raster boundary.
-        if (precise || slug_hooking ||
-            (CPU.pc >= 0xc00000 && CPU.pc < 0xc20000 && (bus_peek16(CPU.pc) & 0xfff8) == 0x48e0)) {
+        const int exact =
+            precise || (CPU.pc >= 0xc00000 && CPU.pc < 0xc20000 && (bus_peek16(CPU.pc) & 0xfff8) == 0x48e0);
+        if (exact || (slug_hooking && !runs_translated(CPU.pc))) {
             to_musashi();
             while (ng_cycles < ng_next_event && !mus_stopped()) {
                 if (slug_hooking && slug_hooked()) continue;
@@ -608,6 +601,7 @@ void exec_run(int64_t until) {
                     (line <= blank + 1 && ng_cycles >= ng_frame_start + blank * NG_CLOCKS_PER_LINE + NG_RESET_DELAY))
                     irq_extra = sample_extra(m68k_get_reg(NULL, M68K_REG_IR), (int)(ng_cycles - before_step));
                 exec_interp_instrs++;
+                if (!exact && runs_translated(m68k_get_reg(NULL, M68K_REG_PC))) break;
             }
             from_musashi();
             continue;

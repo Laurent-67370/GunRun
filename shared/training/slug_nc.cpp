@@ -1,7 +1,7 @@
 /* The board as neogecomp's facts (runtime/runngun.cpp, games/<id>/src/game.cpp, compiled as they are) see it, and their
  * hooks: places in the game's program where they look at, or change, the 68000's registers. While a tool that needs
- * them is on, exec.c runs the program instruction by instruction (its own exact loop, the one it always uses near the
- * vertical blank) and asks slug_hook at those places. With everything off, slug_hooking is 0 and nothing here runs. */
+ * them is on, exec.c runs the blocks with such a place in them instruction by instruction (its own exact loop, the one
+ * it always uses near the vertical blank) and asks slug_hook at those places. With everything off, slug_hooking is 0 and nothing here runs. */
 #include "slug_nc.h"
 #include "slug_vulcan.h"
 #include "slug_attack.h"
@@ -21,6 +21,7 @@ uint8_t *bus_wram(void);
 uint8_t *bus_backup_ram(void);
 uint16_t bus_peek16(uint32_t);
 int slug_hooking;
+int slug_hook_count; // hooked.h looks again when there are more
 uint8_t slug_hook_map[0x100000 / 16];
 int slug_hook(uint32_t pc);
 int slug_board_freeplay(void); /* neogeo.c */
@@ -65,6 +66,7 @@ uint32_t M68K::Pop32() {
 void AddHook(uint32_t address, const char *name, HookFn fn) {
     if (!std::strcmp(name, "attack landed")) landed = true;
     hooks.push_back({address, fn});
+    slug_hook_count++;
     slug_hook_map[address >> 4] |= static_cast<uint8_t>(1u << (address >> 1 & 7));
 }
 
