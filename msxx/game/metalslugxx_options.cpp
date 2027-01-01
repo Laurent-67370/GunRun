@@ -147,6 +147,11 @@ void Cheats() {
   }
 }
 
+#ifdef __ANDROID__
+constexpr bool kPhone = true;
+#else
+constexpr bool kPhone = false;
+#endif
 std::atomic<int> g_where{0};  // test: how far the step of a picture got
 void OnSwap() {
   ++g_swaps;
@@ -192,7 +197,10 @@ void OnSwap() {
     pause_was = pause;
     step_was = step;
     const bool menu = metalslugxx::MenuStep();
-    const bool hold = menu || paused || advance || metalslugxx::CountdownHolds() || (REXCVAR_GET(pause_unfocused) && rex::options::away);
+    const bool hold = menu || paused || advance || metalslugxx::CountdownHolds() || ((kPhone || REXCVAR_GET(pause_unfocused)) && rex::options::away);
+#ifdef __ANDROID__
+    metalslugxx::TellTools(!metalslugxx::AttackOn() && rex::cvar::GetFlagByName("fast_forward") == "true", paused || advance);
+#endif
     if (rex::options::held.exchange(hold) != hold) {
       REXLOG_INFO("options: {}", hold ? "paused" : "goes on");
       if (hold) {  // the pads must not go on shaking; the game asks again with its next step

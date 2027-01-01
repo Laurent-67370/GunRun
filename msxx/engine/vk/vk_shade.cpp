@@ -113,7 +113,7 @@ constexpr char kLibrary[] = "librashader.dylib";
 constexpr char kLibrary[] = "librashader.so";
 #endif
 void* Load() {
-#ifdef __APPLE__
+#if defined(__APPLE__) || defined(__ANDROID__)
   const auto exe = rex::filesystem::GetExecutablePath();
 #else
   std::error_code none;
