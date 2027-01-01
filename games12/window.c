@@ -1800,7 +1800,18 @@ void slug_window_shot(void) {
     if (s_cap_last) cap12_shot(s_cap_last);
 }
 
-void slug_window_folder(const char *path) { SDL_OpenURL(path); }
+void slug_window_folder(const char *path) {
+#ifdef __ANDROID__
+    (void)path;
+    slug_app_tell(SLUG_APP_GALLERY, 0); // What is in it is put there (Media.java)
+#else
+    SDL_OpenURL(path);
+#endif
+}
+
+#ifdef __ANDROID__
+void window_add_border(void) { slug_app_tell(SLUG_APP_BORDER, 0); }
+#endif
 
 static void capture_event(const SDL_Event *e, const uint32_t *fb) {
     if (e->type == SDL_KEYDOWN && !e->key.repeat) {

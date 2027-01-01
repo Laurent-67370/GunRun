@@ -106,6 +106,7 @@ final class GameScreen {
 
     // The menu is in the app's language or the phone's, where there is a table for it
     static void useLanguage(Activity activity) {
+        Media.start(activity, LauncherActivity.gamesFolder(activity));
         variable("SLUG_PHONE", "1");
         String language = Look.language(activity);
         variable("RECOMP_LANGUAGE", language.isEmpty() ? Locale.getDefault().toLanguageTag() : language);

@@ -4,6 +4,7 @@
 // player.ini go into the app's own storage (SLUG_HOME, SLUG_SETTINGS). Over SDL's surface: the touch controls.
 package local.gunrun;
 
+import android.content.Intent;
 import android.os.Bundle;
 import android.system.ErrnoException;
 import android.system.Os;
@@ -76,6 +77,12 @@ public class GameActivity extends SDLActivity {
     }
 
     @Override
+    protected void onActivityResult(int question, int how, Intent answer) {
+        super.onActivityResult(question, how, answer);
+        Media.answered(this, LauncherActivity.gamesFolder(this), question, answer);
+    }
+
+    @Override
     public boolean dispatchKeyEvent(KeyEvent event) {
         return menu != null && menu.back(event) || super.dispatchKeyEvent(event);
     }
@@ -97,6 +104,7 @@ public class GameActivity extends SDLActivity {
     @Override
     protected void onDestroy() {
         super.onDestroy(); // (waits for the game's own end, which writes its saves)
+        Media.keep(this, LauncherActivity.gamesFolder(this));
         System.exit(0);
     }
 

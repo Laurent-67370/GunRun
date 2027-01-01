@@ -1,5 +1,4 @@
-// The in-game menu on a phone (docs/BUILDING.md): the rows that need a keyboard, a window or a folder the player can
-// open are left out there. SLUG_PHONE is set by the app, so the same can be looked at on a computer.
+// The in-game menu on a phone (docs/BUILDING.md): the rows that need a keyboard or a window are left out there. SLUG_PHONE is set by the app, so the same can be looked at on a computer.
 #pragma once
 #include "i18n.h"
 #include "slug_tabs.h"
@@ -10,11 +9,6 @@ namespace slug {
 inline bool OnPhone() {
     static const bool phone = getenv("SLUG_PHONE") != nullptr;
     return phone;
-}
-
-// Videos and screenshots go to a folder of the app, which no other app can open. Android has its own
-inline bool OfCapture(const std::string &page) {
-    return page == recomp::layout::kTabCapture || page == recomp::layout::kVideo;
 }
 
 inline bool NotOnPhone(const std::string &title) {
@@ -62,21 +56,17 @@ inline void ListTexts(const recomp::MenuConfig &mc) {
 inline void PhoneCommands(recomp::MenuConfig &mc) {
     if (!OnPhone()) return;
     for (recomp::MenuCommand &command : mc.commands)
-        if (NotOnPhone(command.title) || OfCapture(command.category)) command.category = kAbsent;
+        if (NotOnPhone(command.title)) command.category = kAbsent;
 }
 
 // After Tidy. The features and commands keep their places, by which their hosts know them.
 inline void Phone(recomp::MenuConfig &mc) {
     if (!OnPhone()) return;
     for (recomp::MenuFeature &feature : mc.features)
-        if (NotOnPhone(feature.title) || OfCapture(feature.category)) feature.category = kAbsent;
+        if (NotOnPhone(feature.title)) feature.category = kAbsent;
     PhoneCommands(mc);
-    const auto capture_tab = [](const recomp::MenuTab &tab) { return OfCapture(tab.name); };
-    mc.tabs.erase(std::remove_if(mc.tabs.begin(), mc.tabs.end(), capture_tab), mc.tabs.end());
-    const auto capture_page = [](const recomp::MenuPage &page) { return OfCapture(page.name); };
-    mc.pages.erase(std::remove_if(mc.pages.begin(), mc.pages.end(), capture_page), mc.pages.end());
     const auto left_out = [](const recomp::MenuRow &row) {
-        return row.kind == recomp::MenuRow::Page ? OfCapture(row.title) : NotOnPhone(row.title);
+        return row.kind != recomp::MenuRow::Page && NotOnPhone(row.title);
     };
     for (recomp::MenuTab &tab : mc.tabs)
         tab.rows.erase(std::remove_if(tab.rows.begin(), tab.rows.end(), left_out), tab.rows.end());

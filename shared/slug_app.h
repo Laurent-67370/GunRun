@@ -6,7 +6,8 @@ enum {
     SLUG_APP_MENU = 0x8000, /* 1: the menu opened, 0: it closed. The touch controls make room for it */
     SLUG_APP_END,           /* The code the game ends with */
     SLUG_APP_TOOLS,         /* The training tools that are on, for their touch buttons: the sum of these */
-    SLUG_APP_GALLERY        /* Open the folder: the phone's own app for pictures and videos */
+    SLUG_APP_GALLERY,       /* Open the folder: the phone's own app for pictures and videos */
+    SLUG_APP_BORDER         /* A picture of the player's, chosen in the phone's own way, for the row Border */
 };
 enum { SLUG_APP_REWIND = 1, SLUG_APP_POINT = 2, SLUG_APP_FAST = 4, SLUG_APP_STOPPED = 8 };
 

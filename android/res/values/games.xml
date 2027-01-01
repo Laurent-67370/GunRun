@@ -7,4 +7,7 @@
     <string name="point_back">GO BACK</string>
     <string name="step">1 FRAME</string>
     <string name="resume">RESUME</string>
+    <string name="media_where">Your screenshots are in Pictures/GunRun, your videos in Movies/GunRun.</string>
+    <string name="border_added">The picture is in the menu now: Display, Border.</string>
+    <string name="border_not_added">This picture could not be copied.</string>
 </resources>

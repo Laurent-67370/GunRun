@@ -73,6 +73,7 @@ public:
     std::function<void(bool again)> follow; // The window made right for Wanted(), and LoadInto called
     std::function<void(int value)> chosen;  // The Shader row's value, for the host's own list of features
     std::string problem;                    // To be said to the player ("" when all is well); the host clears it
+    std::function<void()> addBorder;        // On a phone: lets the player choose a picture for it
     Border *border = nullptr;               // The host's, for its row (the last of the Display page's)
 
     // What draws the shaders: Vulkan, unless the player says OpenGL or it couldn't (then OpenGL, till the row or the
@@ -338,12 +339,12 @@ public:
         }
         mc.features.resize(featuresAt_);
         mc.commands.erase(std::remove_if(mc.commands.begin(), mc.commands.end(),
-                              [](const recomp::MenuCommand &c) { return IsShaderPage(c.category); }),
+                              [](const recomp::MenuCommand &c) { return IsShaderPage(c.category) || c.title == kAddBorder; }),
             mc.commands.end());
         commandsAt_ = mc.commands.size();
         rows_.clear();
         does_.clear();
-        if (getenv("SLUG_PHONE")) return; // (no shaders, borders or HDR there: shared/slug_phone.h)
+        const bool phone = getenv("SLUG_PHONE") != nullptr; // (no shaders or HDR there: shared/slug_phone.h)
         const auto command = [&](const char *page, std::string title, std::string description, Do what, int n = 0) {
             mc.commands.push_back({page, std::move(title), std::move(description)});
             does_.push_back({what, n});
@@ -358,6 +359,14 @@ public:
                 border->Look();
             }
             feature(recomp::layout::kDisplay, "Border", border->Description(), border->Choices(), kBorder);
+        }
+        if (phone) {
+            if (addBorder) {
+                command(recomp::layout::kDisplay, kAddBorder,
+                    "Choose a picture (png or jpg) from your phone. It's in Border the next time you open this menu.",
+                    Do::AddBorder);
+            }
+            return;
         }
         if (opening && !hdr.On()) {
             hdr.Ask();
@@ -524,6 +533,9 @@ public:
         case Do::Save:
             SaveMine();
             break;
+        case Do::AddBorder:
+            addBorder();
+            break;
         case Do::Look:
             Look(true);
             Note("The shaders were read again.");
@@ -557,7 +569,8 @@ private:
         std::string title, id;
         std::filesystem::path path;
     };
-    enum class Do { Layer, Add, Another, Up, Down, Remove, Reset, Save, Look, Place };
+    enum class Do { Layer, Add, Another, Up, Down, Remove, Reset, Save, Look, Place, AddBorder };
+    static constexpr const char *kAddBorder = "Add a border";
 
     // rows_: these, or a setting's number
     enum {
