@@ -20,6 +20,8 @@ public class GameActivity extends SDLActivity {
     private Games.Game game;
     private File home;
     private Setup setup;
+    private File left;
+    private boolean again; // Android starts it once more, after it ended it itself
     private GameMenu menu;
 
     @Override
@@ -27,11 +29,12 @@ public class GameActivity extends SDLActivity {
         game = GameScreen.chosen(this);
         home = Games.home(LauncherActivity.gamesFolder(this), game);
         home.mkdirs();
-        GameScreen.variable("SLUG_HOME", home.getPath());
         GameScreen.variable("SLUG_SETTINGS", new File(home, "player.ini").getPath());
         try {
             Setup.takeOldSettings(home, game.id.equals("mslug"));
             setup = GameScreen.prepare(this, home, game.id);
+            left = setup.left();
+            again = saved != null;
             share();
         } catch (IOException | ErrnoException e) {
             Log.e("GunRun", "prepare", e);
@@ -65,7 +68,7 @@ public class GameActivity extends SDLActivity {
             return menu != null && menu.told(command, value);
         try {
             if (setup != null)
-                Setup.leaveAgain(home, game.id, (Integer) value, setup.language());
+                setup.leaveAgain((Integer) value);
         } catch (IOException e) {
             Log.e("GunRun", "again", e);
         }
@@ -75,6 +78,19 @@ public class GameActivity extends SDLActivity {
     @Override
     public boolean dispatchKeyEvent(KeyEvent event) {
         return menu != null && menu.back(event) || super.dispatchKeyEvent(event);
+    }
+
+    @Override
+    protected void onStart() {
+        super.onStart();
+        Setup.away(home, false);
+    }
+
+    @Override
+    protected void onStop() {
+        super.onStop();
+        if (!isFinishing())
+            Setup.away(home, true);
     }
 
     // The process ends with the game: the library's variables would otherwise still hold it when the next one starts
@@ -104,6 +120,7 @@ public class GameActivity extends SDLActivity {
 
     @Override
     protected String[] getArguments() {
+        GameScreen.goOn(this, left, again);
         File games = LauncherActivity.gamesFolder(this);
         return new String[] {
             "--rom-path", Games.roms(games, game).getPath(), "--bios-path", Games.bios(games).getPath()};

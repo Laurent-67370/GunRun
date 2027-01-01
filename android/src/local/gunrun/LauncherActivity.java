@@ -519,8 +519,7 @@ public class LauncherActivity extends Look {
         Games.Game which = version(g);
         try {
             File home = Games.home(gamesFolder(this), which);
-            if (new Setup(home, which.id).noConsole()) {
-                Setup.write(home, Setup.written("system_mode", 0));
+            if (new Setup(home, which.id).backToArcade()) {
                 new AlertDialog.Builder(this)
                     .setTitle(g.title)
                     .setMessage(R.string.no_console)

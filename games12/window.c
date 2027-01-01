@@ -1208,22 +1208,15 @@ static int s_menu_w, s_menu_h, s_menu_x, s_menu_y; // x, y: where the menu is in
 static int s_pulse_coin, s_pulse_test;
 int qol_fps60(void);
 void qol_fps60_set(int on);
+void qol_leaves(const uint32_t *fb);
 static int s_preset_undo60;
 static int s_preset_undo[2] = {-1, -1}; // Speed and stretching before a preset was picked
 static Uint32 s_preset_when;
 
-// For the app: the touch controls make room for the menu while it is open (GameScreen.java)
-static void menu_told(int open) {
+#include "../shared/slug_app.h"
 #ifdef __ANDROID__
-    SDL_AndroidSendMessage(0x8000, open);
-#else
-    (void)open;
-#endif
-}
-
-#ifdef __ANDROID__
-// ... and the code the game ends with: the app starts it again for some (GameActivity.java)
-void window_tell_end(int code) { SDL_AndroidSendMessage(0x8001, code); }
+// The code the game ends with: the app starts it again for some (GameActivity.java)
+void window_tell_end(int code) { slug_app_tell(SLUG_APP_END, code); }
 #endif
 
 #include "../shared/slug_finger.h"
@@ -1511,6 +1504,7 @@ static int menu_open(const uint32_t *game) {
         SDL_Event e;
         int did = SM_NONE, panel = slug_buttons_open();
         while (did == SM_NONE && SDL_PollEvent(&e)) {
+            if (e.type == SDL_APP_WILLENTERBACKGROUND) qol_leaves(game);
             if (e.type == SDL_WINDOWEVENT && e.window.event == SDL_WINDOWEVENT_FOCUS_GAINED) slug_buttons_again();
             if (e.type == SDL_QUIT) {
                 now_write();
@@ -1696,9 +1690,9 @@ static int menu_open(const uint32_t *game) {
 
 static int menu(const uint32_t *game) {
     qol_still(); // For Controller rumble
-    menu_told(1);
+    slug_app_tell(SLUG_APP_MENU, 1);
     const int goes_on = menu_open(game);
-    menu_told(0);
+    slug_app_tell(SLUG_APP_MENU, 0);
     return goes_on;
 }
 
@@ -1756,6 +1750,7 @@ static int qol_wait(const uint32_t *fb) {
     while (qol_away()) {
         SDL_Event e;
         if (!SDL_WaitEventTimeout(&e, 100)) continue;
+        if (e.type == SDL_APP_WILLENTERBACKGROUND && fb) qol_leaves(fb);
         if (e.type == SDL_QUIT) return 0;
         if (e.type == SDL_CONTROLLERDEVICEADDED) pad_added(e.cdevice.which);
         if (e.type == SDL_CONTROLLERDEVICEREMOVED) pad_removed(e.cdevice.which);
@@ -1965,6 +1960,7 @@ bool window_frame(const uint32_t *fb, ng_input_t *in) {
     SDL_Event e;
     while (SDL_PollEvent(&e)) {
         if (e.type == SDL_WINDOWEVENT && e.window.event == SDL_WINDOWEVENT_FOCUS_GAINED) slug_buttons_again();
+        if (e.type == SDL_APP_WILLENTERBACKGROUND) qol_leaves(last);
         lag_heard(&e);
         pointer_heard(&e);
         if (e.type == SDL_QUIT) return false;
@@ -1980,6 +1976,8 @@ bool window_frame(const uint32_t *fb, ng_input_t *in) {
                     0 /* Start and Select together, as in every game */)))
             if (!menu_pointer(last)) return false;
     }
+    slug_app_tools(slug_training_uses(T_REWIND) && !slug_attack_on(), slug_training_uses(T_SET) && !slug_attack_on(),
+        slug_training_uses(T_FAST) && !slug_attack_on(), slug_train_stopped());
     state |= slug_state_pads();
     if (state & 16) return false; // Quit to launcher
     if (state) state_do(state);

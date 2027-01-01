@@ -67,6 +67,8 @@ final class Setup {
             List<String> ids = List.of(row[1].split("\\|")), old = List.of(row[2].split("\\|"));
             Integer number = found.remove(row[0]);
             int at = ids.indexOf(all.getOrDefault(row[0] + "_id", ""));
+            if (at < 0) // (written as a word once)
+                at = ids.indexOf(all.getOrDefault(row[0], ""));
             if (at < 0 && number != null)
                 at = number < old.size() ? ids.indexOf(old.get(number)) : 0;
             if (at >= 0)
@@ -281,9 +283,13 @@ final class Setup {
         return null;
     }
 
-    // The home console was chosen, but its system ROM isn't there
-    boolean noConsole() {
-        return !game.equals("mslug6") && value("system_mode", 2) == 1 && console() == null;
+    // Home console chosen without its system ROM: back to the arcade machine
+    boolean backToArcade() throws IOException {
+        if (value("system_mode", 2) == 0 || console() != null || !newEngine() && !oldEngine())
+            return false;
+        write(home, written("system_mode", 0));
+        values.put("system_mode", 0);
+        return true;
     }
 
     // A save fits only the play area, the version of 2 and the machine it was made with: a folder for each
@@ -293,11 +299,11 @@ final class Setup {
     }
 
     // That folder, made with the saves from before there was one for each
-    File saves() throws IOException {
+    File saves() {
         File all = new File(home, "saves"), folder = new File(all, savesName());
         File full = new File(all, game.equals("mslug2t") ? "turbo-full" : "full");
         if (!full.isDirectory()) {
-            Files.createDirectories(full.toPath());
+            full.mkdirs();
             File old = newEngine() ? all
                 : game.equals("mslug2t") ? new File(home.getAbsoluteFile().getParentFile(), "mslug2t")
                 : game.equals("mslug6")  ? new File(all, "states-full") : home;
@@ -311,7 +317,7 @@ final class Setup {
             if (scores.isFile() && !table.exists())
                 scores.renameTo(table);
         }
-        Files.createDirectories(folder.toPath());
+        folder.mkdirs();
         return folder;
     }
 
@@ -346,8 +352,7 @@ final class Setup {
         String volume = String.valueOf(100 - 10 * value("volume", 11));
         String shape = " shape=" + (width() == 400 ? "16:9" : width() == 360 ? "16:10" : "4:3");
         String area = "area=" + (view() == 2 ? "full" : "original") + shape;
-        // (3, 4 and 5 are told the folder by Game3Activity)
-        File saves = newEngine() ? null : saves(), table = new File(home, "saves/score_attack.txt");
+        File saves = saves(), table = new File(home, "saves/score_attack.txt");
         Files.write(started(home).toPath(), List.of(savesName(), volume), StandardCharsets.UTF_8);
         if (game.equals("mslug6")) {
             all.put("SLUG_PHONE", "1");
@@ -417,23 +422,46 @@ final class Setup {
     }
 
     // The game ended with this code: what the first screen reads to start it again, or nothing.
-    // "77 0" goes on where the player was: not in another language, which the saved game's texts would not have
-    static void leaveAgain(File home, String game, int code, int languageBefore) throws IOException {
+    // "77 0" goes on where the player was: not in another language, which the saved game's texts would not have. With
+    // other saves (Play area, Machine) a mark stays with the ones left, and the place is theirs that have one
+    void leaveAgain(int code) throws IOException {
         if (!startsAgain(code))
             return;
         Setup next = new Setup(home, game);
         List<String> before = lines(started(home));
-        String was = before.isEmpty() ? next.savesName() : before.get(0);
-        // The place kept in the folder of another play area or machine waits there, with a mark
+        String was = before.isEmpty() ? savesName() : before.get(0);
         boolean load = was.equals(next.savesName());
         if (!load) {
             File left = new File(home, "saves/" + was + "/left-here");
             Files.createDirectories(left.getParentFile().toPath());
             Files.write(left.toPath(), "0".getBytes(StandardCharsets.UTF_8));
-            load = new File(home, "saves/" + next.savesName() + "/left-here").delete();
+            load = new File(next.saves(), "left-here").delete();
         }
-        load &= code == AGAIN && next.language() == languageBefore;
+        load &= code == AGAIN && next.language() == language();
         Files.write(again(home).toPath(), (code + (load ? " 0" : "")).getBytes(StandardCharsets.UTF_8));
+    }
+
+    // Android took the app away (true), or the player came back to it (false)
+    static void away(File home, boolean away) {
+        File mark = new File(home, "away");
+        try {
+            if (away)
+                Files.write(mark.toPath(), new byte[] {'1'});
+            else
+                mark.delete();
+        } catch (IOException e) {
+            mark.delete();
+        }
+    }
+
+    // The autosave made as the app was taken away, when the player has not come back since: else null
+    File left() {
+        long when = new File(home, "away").lastModified();
+        for (File file : when == 0 ? new File[0] : list(saves()))
+            if (file.getName().matches("state100\\.bin|.*-100\\.slot")
+                && Math.abs(file.lastModified() - when) < 15000)
+                return file;
+        return null;
     }
 
     // {the code or 0, 1 to load the place the player was at}, once

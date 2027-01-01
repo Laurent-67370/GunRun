@@ -34,6 +34,7 @@ public final class SetupTest {
         changed();
         old();
         startedAgain();
+        away();
         byName();
         savesOfTheirOwn();
         volume();
@@ -92,19 +93,36 @@ public final class SetupTest {
 
     private static void startedAgain() throws Exception {
         File home = folder();
-        Setup.leaveAgain(home, "mslug", 0, 0);
+        Setup now = new Setup(home, "mslug");
+        now.leaveAgain(0);
         same("ended", Setup.takeAgain(home)[0], 0);
-        Setup.leaveAgain(home, "mslug", Setup.AGAIN, 0);
+        now.leaveAgain(Setup.AGAIN);
         int[] again = Setup.takeAgain(home);
         same("again", List.of(again[0], again[1]), List.of(77, 1));
         same("once", Setup.takeAgain(home)[0], 0);
-        Setup.leaveAgain(home, "mslug", Setup.SPEEDRUN, 0);
+        now.leaveAgain(Setup.LAST_BOSS);
         again = Setup.takeAgain(home);
-        same("speedrun", List.of(again[0], again[1]), List.of(80, 0));
+        same("the last boss", List.of(again[0], again[1]), List.of(88, 0));
         write(Setup.choices(home), "game_language=1\n");
-        Setup.leaveAgain(home, "mslug", Setup.AGAIN, 0);
+        now.leaveAgain(Setup.AGAIN);
         again = Setup.takeAgain(home);
         same("another language", List.of(again[0], again[1]), List.of(77, 0));
+    }
+
+    // Taken away by Android in the middle of a game
+    private static void away() throws Exception {
+        File home = folder();
+        Setup now = new Setup(home, "mslug");
+        File save = new File(now.saves(), "mslug-100.slot");
+        write(save, "");
+        same("never away", now.left() == null, true);
+        Setup.away(home, true);
+        same("away", now.left(), save);
+        save.setLastModified(System.currentTimeMillis() - 60000);
+        same("an older autosave", now.left() == null, true);
+        write(save, "");
+        Setup.away(home, false);
+        same("back", now.left() == null, true);
     }
 
     // The settings kept by name, as the PC has them
@@ -117,7 +135,7 @@ public final class SetupTest {
         same("both ways", read(Setup.settings(home)),
             "[features]\nrun_ahead=2\nhdr=1\nsystem_mode_id=aes\nsystem_mode=1\n");
         same("no older number", Setup.written("run_ahead", 1), Map.of("run_ahead_id", "auto", "run_ahead", ""));
-        same("no system ROM", new Setup(home, "mslug").noConsole(), true);
+        same("no system ROM", new Setup(home, "mslug").backToArcade() + " " + Setup.read(home).get("system_mode"), "true 0");
     }
 
     private static void savesOfTheirOwn() throws Exception {
@@ -136,11 +154,11 @@ public final class SetupTest {
         same("turbo's", read(new File(new Setup(home, "mslug2t").saves(), "mslug2.slot")), "b");
         // Another play area has saves of its own; going back finds the place again
         write(Setup.choices(home), "area=1\n");
-        Setup.leaveAgain(home, "mslug2", Setup.AGAIN, 0);
+        one.leaveAgain(Setup.AGAIN);
         same("other area", Setup.takeAgain(home)[1], 0);
         same("its folder", new Setup(home, "mslug2").variables(0, false).get("SLUG_HOME").endsWith("original"), true);
         write(Setup.choices(home), "area=0\n");
-        Setup.leaveAgain(home, "mslug2", Setup.AGAIN, 0);
+        one.leaveAgain(Setup.AGAIN);
         same("back again", Setup.takeAgain(home)[1], 1);
     }
 

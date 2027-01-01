@@ -97,6 +97,7 @@ void slugDump(const char *file);
 #include "../shared/slug_timer_neo.h"
 #include <thread>
 #include "../shared/slug_phone.h"
+#include "../shared/slug_app.h"
 #include "../shared/slug_tabs.h"
 #include "../shared/slug_debug.h"
 #include "slug_calm.h"
@@ -590,11 +591,22 @@ struct Controls {
     // (forced controls as held: autofire put in as the frame reads them, as for the host's own. Run-ahead's kept frames)
     bool forcedAutofire = false;
 
+    // Android takes the app away: SDL says so while it is asked for events, and doesn't answer the next question until the
+    // app is back. While the board reads its controls, in the middle of a frame, there is nothing whole to save, so
+    // it is not asked again before the loop has (leaving)
+    mutable bool reading = false, leaving = false;
+    void Pump() const {
+        if (leaving) return;
+        reading = true;
+        SDL_PumpEvents();
+        reading = false;
+    }
+
     // The controls as Read would make them now, with nothing changed (the coin's pulse, the test switch's hold): the
     // players' as held (before autofire) and the switches. True when nothing but the players' sticks and buttons is
     // held or under way (no coin, Start, test or service): only then may run-ahead keep its frames
     bool Sample(uint32_t out[3]) const {
-        SDL_PumpEvents();
+        Pump();
         const bool *keys = SDL_GetKeyboardState(nullptr);
         if (touch && touch->Shown()) {
             return false; // (the touch screen's controls are read once a frame, a tap lasting some frames: not asked twice)
@@ -661,7 +673,7 @@ struct Controls {
             }
             return;
         }
-        SDL_PumpEvents();
+        Pump();
         const bool *keys = SDL_GetKeyboardState(nullptr);
         uint32_t p1 = port::BoundBits(*table, *bindings, 0, keys, pads[0]);
         if (touch) {
@@ -4309,6 +4321,7 @@ int main(int argc, char **argv) {
                     return;
                 }
                 buttonResetAsked = 0;
+                const recomp::Bindings before = bindings;
                 bindings = recomp::DefaultBindings(table.table);
                 if (std::getenv("SLUG_NOW")) { // The launcher's usual layout: port/bindings.h there
                     for (int action = 0; action < table.table.count; action++) {
@@ -4326,6 +4339,9 @@ int main(int argc, char **argv) {
                             if (name == "b4") bindings.pad[player][action] = {SDL_GAMEPAD_BUTTON_NORTH, -1};
                         }
                     }
+                }
+                if (slug::OnPhone()) { // (the keys are the touch controls')
+                    std::memcpy(&bindings.key, &before.key, sizeof bindings.key);
                 }
                 if (!settingsPath.empty()) {
                     recomp::Ini file(settingsPath);
@@ -6055,6 +6071,7 @@ int main(int argc, char **argv) {
         case SDL_EVENT_KEY_DOWN: case SDL_EVENT_KEY_UP: case SDL_EVENT_TEXT_INPUT:
         case SDL_EVENT_GAMEPAD_BUTTON_DOWN: case SDL_EVENT_GAMEPAD_BUTTON_UP: case SDL_EVENT_GAMEPAD_AXIS_MOTION:
         case SDL_EVENT_MOUSE_MOTION: case SDL_EVENT_MOUSE_BUTTON_DOWN: case SDL_EVENT_MOUSE_BUTTON_UP: case SDL_EVENT_MOUSE_WHEEL:
+        case SDL_EVENT_FINGER_DOWN: case SDL_EVENT_FINGER_MOTION: case SDL_EVENT_FINGER_UP:
             break;
         default:
             return false; // (a window's, a gamepad coming or going, quitting: as always)
@@ -6183,9 +6200,7 @@ int main(int argc, char **argv) {
     recomp::sdl::IdleMouse idleMouse;
     // A save chosen on the launcher's Saves page: loaded once everything stands; not there: the usual start
     const char *slugLoad = std::getenv("SLUG_LOAD");
-#ifdef __ANDROID__
-    bool menuToldOpen = false;
-#endif
+    bool menuToldOpen = false; // (the app: slug_app.h)
     // Our launcher's settings, changed in the menu, all at once: another Screen (a moment after the last press, so the
     // choices can be gone through) or Play area (once the player has said Continue) ends the game with code 77, and the
     // go-between starts it again: state 0 is where the player was
@@ -6368,7 +6383,28 @@ int main(int argc, char **argv) {
                 }
             });
     };
+    // The app may not come back: the autosave now, written when this returns
+    const auto leaves = [&] {
+        controls.leaving = false;
+        const int mission = slugqol::Mission(SlugFacts(), board->ram.data());
+        if (!mission || booting || netOn || replaying || replayRun.playing || matches.playing || slugattack::On() ||
+            SlugQol("autosave", features) != 0 || board->featureWords[slugdebug::kOpened]) {
+            return;
+        }
+        qolSave(mission);
+        qolWriter.Wait();
+    };
+#ifdef __ANDROID__
+    std::function<void()> leavesNow = [&] { controls.reading ? void(controls.leaving = true) : leaves(); };
+    SDL_AddEventWatch(
+        [](void *now, SDL_Event *e) {
+            if (e->type == SDL_EVENT_WILL_ENTER_BACKGROUND) (*static_cast<std::function<void()> *>(now))();
+            return true;
+        },
+        &leavesNow);
+#endif
     while (running) {
+        if (controls.leaving) leaves();
         if (slugMenu) {
             if (!menu.IsOpen() && !recomp::SlugAsking() && slugArea() == areaFirst) {
                 presetUndoSpeed = -1; // kept: the next visit's Cancel goes back to here
@@ -6492,13 +6528,13 @@ int main(int argc, char **argv) {
                 fprintf(stderr, "save %d could not be loaded\n", slot);
             }
         }
-#ifdef __ANDROID__
-        // For the app: the touch controls make room for the menu while it is open (GameScreen.java)
         if (menu.IsOpen() != menuToldOpen) {
             menuToldOpen = menu.IsOpen();
-            SDL_SendAndroidMessage(0x8000, menuToldOpen);
+            slug_app_tell(SLUG_APP_MENU, menuToldOpen);
         }
-#endif
+        const auto toolOn = [&](ToolkitFeature f) { return !slugattack::On() && features[FeatureIndex(f)] != 0; };
+        slug_app_tools(toolOn(ToolkitFeature::Rewind), toolOn(ToolkitFeature::PracticePoint),
+            toolOn(ToolkitFeature::FastForward), paused);
         idleMouse.Frame(menu.IsOpen() || buttonSetup.IsOpen() || crtPicture.IsOpen() || (net && (netScreen.MenuOpen() || netScreen.Typing())));
         if (matches.recording && matches.made.online && (!netOn || net.get() != matchNet)) {
             matchFinish(); // (the online session is over: its match kept)

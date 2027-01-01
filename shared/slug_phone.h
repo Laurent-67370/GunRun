@@ -19,15 +19,12 @@ inline bool OfCapture(const std::string &page) {
 
 inline bool NotOnPhone(const std::string &title) {
     static const char *const titles[] = {
-        // The app always fills the screen, with the wide picture and the arcade machine
-        "Preset", "Screen shape", "Play area", "Machine", "Full screen", "V-Sync", "Shader", "Shader driver", "HDR",
-        SLUG_OVERSCAN,
+        // The app always fills the screen, and has no shaders yet
+        "Full screen", "V-Sync", "Shader", "Shader driver", "HDR",
         // Android stops the game by itself when another app is in front
-        "Pause when you switch away", "Mute in the background", "Esc closes the game", "Autosave",
-        // The touch controls have settings of their own, and these need keys to be used
-        "Touch controls", "Touch movement", "Set up buttons", "Reset buttons", "Frame advance", "Practice point",
-        "Rewind", "Countdown after rewind", "Fast forward", "Fast forward speed", "Sound in fast forward and rewind",
-        "Sound while fast forwarding", "Input display"};
+        "Pause when you switch away", "Mute in the background", "Esc closes the game",
+        // The touch controls have settings of their own (TouchPad.java)
+        "Touch controls", "Touch movement"};
     for (const char *one : titles)
         if (title == one) return true;
     return false;
