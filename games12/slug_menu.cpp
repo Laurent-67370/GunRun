@@ -34,7 +34,9 @@ recomp::MenuRepeat again;
 bool ready = false, fresh = false;
 
 void Configure() {
+#ifdef __ANDROID__ // (elsewhere these menus are English: their rows have no other texts yet)
     recomp::i18n::SetLanguage(recomp::i18n::Resolve("", recomp::i18n::FromEnvironment()));
+#endif
     recomp::MenuConfig mc;
     // By SO_...: the words of the Settings tab, the same as in 3, 4 and 5.
     mc.features = {

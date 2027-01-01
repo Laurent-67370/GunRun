@@ -12,6 +12,7 @@
 //   boss     the boss's number for --from (0: none)
 //   bosses   a name for each mission
 //   fr       a text and what it is in French
+#define RECOMP_FRENCH // (only a phone has it: i18n.h)
 #include "../lib/neogecomp/recomp-common/i18n.h"
 #include "../launcher/recomp-common/settings.h"
 #include "../launcher/slug/places.h"
