@@ -29,12 +29,13 @@ JOBS=${JOBS:-3}
 case $SYSTEM in
 	windows) PLATFORM=win-amd64; EXE=.exe; SO=dll; O=objxx; ON=() ;;
 	windows-vulkan) PLATFORM=win-amd64-vulkan; EXE=.exe; SO=dll; O=objvk; ON=(-DREXGLUE_USE_D3D12=OFF -DREXGLUE_USE_VULKAN=ON -DREXGLUE_OUT_SUFFIX=-vulkan) ;;
-	linux) PLATFORM=linux-amd64; EXE=; SO=so; O=objlinux; HIDE_PATHS=1
-		export XX_SDK=${XX_SDK:-../linux-sdk/sniper} XX_RT=$XX/$O/rt XX_PKG=$XX/$O/pkg-config.bat
+	linux) PLATFORM=linux-amd64; EXE=; SO=so; O=objlinux; HIDE_PATHS=1; SDK=sniper; export XX_CPU=x86_64	# (ARCH=arm64: Linux on ARM)
+		[ "$ARCH" != arm64 ] || { PLATFORM=linux-arm64; O=objlinux-arm64; SDK=sniper-arm64; XX_CPU=aarch64; }
+		export XX_SDK=${XX_SDK:-../linux-sdk/$SDK} XX_RT=$XX/$O/rt XX_PKG=$XX/$O/pkg-config.bat
 		ON=("-DCMAKE_TOOLCHAIN_FILE=$HERE/linux/toolchain.cmake")
 		# SDL asks the system for its sound libraries by the name behind the SDK's links (libpulse.so.0). Unpacked on Windows the links
 		# are copies, and it took libpulse.so, which only developers' systems have: no sound. So: the full names
-		for l in asound pulse pipewire-0.3 jack udev; do for f in "$XX_SDK/usr/lib/x86_64-linux-gnu/lib$l.so."*.*; do [ ! -f "$f" ] || { n=${l^^}; ON+=("-D${n//-/_}_LIB=$f"); }; done; done ;;
+		for l in asound pulse pipewire-0.3 jack udev; do for f in "$XX_SDK/usr/lib/$XX_CPU-linux-gnu/lib$l.so."*.*; do [ ! -f "$f" ] || { n=${l^^}; ON+=("-D${n//-/_}_LIB=$f"); }; done; done ;;
 	mac) PLATFORM=mac-${ARCH/x86_64/amd64}; EXE=; SO=dylib; O=objmac-$ARCH; HIDE_PATHS=1	# (13.3: the first whose own C++ library writes numbers as text)
 		# (nothing from Homebrew: it would be missing on other Macs)
 		ON=(-DCMAKE_OSX_ARCHITECTURES=$ARCH -DCMAKE_OSX_DEPLOYMENT_TARGET=${MACOS:-13.3} "-DCMAKE_IGNORE_PREFIX_PATH=/opt/homebrew;/usr/local;/opt/local") ;;
@@ -58,8 +59,10 @@ configure() {
 	local F="-mssse3 -msse4.1 -mcx16 -msahf -I$HERE/compat -I$HERE/engine/include $M"
 	local L X="-fms-extensions"; L=("-DCMAKE_SHARED_LINKER_FLAGS=-Wl,--export-all-symbols -Wl,@$B/noexport.rsp $B/kernel.def")
 	if [ $SYSTEM = linux ]; then	# (everything is handed on there without lists; compat/ is for llvm-mingw only)
-		L=(); X="-include $HERE/linux/first.h"; F="--gcc-install-dir=$XX_SDK/usr/lib/gcc-14/lib/gcc/x86_64-linux-gnu/14 -mssse3 -msse4.1 -mcx16 -msahf -I$HERE/engine/include $M -ffile-prefix-map=$XX_SDK/=sdk/"; mkdir -p "$XX_RT"
-		cp "$XX_SDK/usr/lib/gcc/x86_64-linux-gnu/10/libgcc_eh.a" "$XX_RT/"; cp "$XX_SDK/lib/x86_64-linux-gnu/libgcc_s.so.1" "$XX_RT/libgcc_s.so"
+		L=(); X="-include $HERE/linux/first.h"; local V="-mssse3 -msse4.1 -mcx16 -msahf"; [ $XX_CPU = x86_64 ] ||
+			{ V="-fsigned-char -ffp-contract=off"; M="$M -ffile-prefix-map=$SLUG/=slug-src/"; }	# (ARM: a plain char with a sign, and no a*b+c in one step, as on the PC)
+		F="--gcc-install-dir=$XX_SDK/usr/lib/gcc-14/lib/gcc/$XX_CPU-linux-gnu/14 $V -I$HERE/engine/include $M -ffile-prefix-map=$XX_SDK/=sdk/"; mkdir -p "$XX_RT"
+		cp "$XX_SDK/usr/lib/gcc/$XX_CPU-linux-gnu/10/libgcc_eh.a" "$XX_RT/"; cp "$XX_SDK/lib/$XX_CPU-linux-gnu/libgcc_s.so.1" "$XX_RT/libgcc_s.so"
 		printf '@"%s" "%s" %%*\r\n' "$PYTHON" "$HERE/linux/pkgconfig.py" > "$XX_PKG"
 	fi
 	if [ $SYSTEM = mac ]; then	# (of compat/ only the one header Apple's C++ library lacks as well)

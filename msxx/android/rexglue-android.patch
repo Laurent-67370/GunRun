@@ -58,8 +58,8 @@ diff --git a/include/rex/system/xmemory.h b/include/rex/system/xmemory.h
  /// The backing file maps the 0xE0 heap at a 0x1000-byte offset, but MapViewOfFileEx
  /// rounds down to 64KB boundaries. Linux mmap handles 4KB offsets natively.
  constexpr u32 PhysicalHostOffset([[maybe_unused]] u32 guest_addr) noexcept {
--#if REX_PLATFORM_WIN32 || (REX_PLATFORM_MAC && REX_ARCH_ARM64)  // (pages, or steps of mappings, larger than 4 KB)
-+#if REX_PLATFORM_WIN32 || REX_PLATFORM_ANDROID || (REX_PLATFORM_MAC && REX_ARCH_ARM64)  // (pages, or steps of mappings, larger than 4 KB)
+-#if REX_PLATFORM_WIN32 || ((REX_PLATFORM_MAC || REX_PLATFORM_GNU_LINUX) && REX_ARCH_ARM64)  // (pages, or steps of mappings, larger than 4 KB)
++#if REX_PLATFORM_WIN32 || REX_PLATFORM_ANDROID || ((REX_PLATFORM_MAC || REX_PLATFORM_GNU_LINUX) && REX_ARCH_ARM64)  // (pages, or steps of mappings, larger than 4 KB)
    return (guest_addr >= 0xE0000000u) ? 0x1000u : 0u;
  #else
    return 0u;
@@ -67,8 +67,8 @@ diff --git a/include/rex/system/xmemory.h b/include/rex/system/xmemory.h
    void Initialize(memory::Memory* memory, uint8_t* membase, HeapType heap_type, uint32_t heap_base,
                    uint32_t heap_size, uint32_t page_size, uint32_t host_address_offset = 0);
  
--#if REX_PLATFORM_MAC  // (src/system/xmemory_mac.cpp; the names below are used in single lines of xmemory.cpp)
-+#if REX_PLATFORM_MAC || REX_PLATFORM_ANDROID  // (src/system/xmemory_mac.cpp; the names below are used in single lines of xmemory.cpp)
+-#if REX_PLATFORM_MAC || (REX_PLATFORM_GNU_LINUX && REX_ARCH_ARM64)  // (src/system/xmemory_mac.cpp; the names below are used in single lines of xmemory.cpp)
++#if REX_PLATFORM_MAC || REX_PLATFORM_ANDROID || (REX_PLATFORM_GNU_LINUX && REX_ARCH_ARM64)  // (src/system/xmemory_mac.cpp; the names below are used in single lines of xmemory.cpp)
    bool SharesHostPages() const;
    void* HostAlloc(uint8_t* address, uint32_t length, rex::memory::AllocationType type,
                    rex::memory::PageAccess access);
@@ -76,8 +76,8 @@ diff --git a/include/rex/system/xmemory.h b/include/rex/system/xmemory.h
    uint32_t GetPhysicalAddress(uint32_t address) const;
  
   protected:
--#if REX_PLATFORM_MAC
-+#if REX_PLATFORM_MAC || REX_PLATFORM_ANDROID
+-#if REX_PLATFORM_MAC || (REX_PLATFORM_GNU_LINUX && REX_ARCH_ARM64)
++#if REX_PLATFORM_MAC || REX_PLATFORM_ANDROID || (REX_PLATFORM_GNU_LINUX && REX_ARCH_ARM64)
    rex::memory::PageAccess SystemPageAccess(uint32_t system_page) const;
  #endif
  
@@ -513,20 +513,17 @@ diff --git a/src/core/memory_posix.cpp b/src/core/memory_posix.cpp
  
  #if REX_PLATFORM_ANDROID
  #include <string.h>
-@@ -90,7 +91,13 @@
+@@ -90,7 +91,9 @@
    return getpagesize();
  }
  size_t allocation_granularity() {
-+#if REX_PLATFORM_ANDROID
+-#if REX_PLATFORM_GNU_LINUX && REX_ARCH_ARM64
 +  // As on Windows, whatever the phone's pages are (4 or 16 KB): the translated code is made for a view at 0xE0000000 that begins 4 KB
 +  // earlier (PhysicalHostOffset), which the heap does only with steps larger than 4 KB.
-+  return 65536;
-+#else
++#if REX_PLATFORM_ANDROID || (REX_PLATFORM_GNU_LINUX && REX_ARCH_ARM64)
+   return 64 * 1024;  // (pages of 4, 16 or 64 KB: include/rex/system/xmemory.h, PhysicalHostOffset)
+ #else
    return page_size();
-+#endif
- }
- 
- uint32_t ToPosixProtectFlags(PageAccess access) {
 diff --git a/src/core/system_posix.cpp b/src/core/system_posix.cpp
 --- a/src/core/system_posix.cpp
 +++ b/src/core/system_posix.cpp
@@ -699,8 +696,8 @@ diff --git a/src/system/CMakeLists.txt b/src/system/CMakeLists.txt
  if(WIN32)
      target_link_libraries(rexruntime PRIVATE ws2_32)
  endif()
--if(APPLE)
-+if(APPLE OR ANDROID)
+-if(APPLE OR (CMAKE_SYSTEM_NAME STREQUAL "Linux" AND CMAKE_SYSTEM_PROCESSOR STREQUAL "aarch64"))  # (Linux: on ARM)
++if(APPLE OR ANDROID OR (CMAKE_SYSTEM_NAME STREQUAL "Linux" AND CMAKE_SYSTEM_PROCESSOR STREQUAL "aarch64"))  # (Linux: on ARM)
      target_sources(rexruntime PRIVATE xmemory_mac.cpp)
  endif()
  
@@ -711,8 +708,8 @@ diff --git a/src/system/xmemory_mac.cpp b/src/system/xmemory_mac.cpp
   * @license     BSD 3-Clause License (as the rest of rexglue)
   */
  #include <rex/platform.h>
--#if REX_PLATFORM_MAC
-+#if REX_PLATFORM_MAC || REX_PLATFORM_ANDROID
+-#if REX_PLATFORM_MAC || (REX_PLATFORM_GNU_LINUX && REX_ARCH_ARM64)
++#if REX_PLATFORM_MAC || REX_PLATFORM_ANDROID || (REX_PLATFORM_GNU_LINUX && REX_ARCH_ARM64)
  
  #include <algorithm>
  
