@@ -26,7 +26,8 @@ inline const std::vector<Same> &Table() {
         {"screen_flashes", "screen_flashes", {0, 1}}, {"boss_health", "boss_health", {0, 1}},
         {"sound_filter", "audio_filter_hz", {0, 1, 2}}, {"custom_soundtrack", "custom_soundtrack", {0, 1, 2}}, {"mute_unfocused", "audio_mute_unfocused", {0, 1}},
         {"rapid_fire", "rapid_fire", {0, 1}}, {"xx_frontal", "frontal_attack", {0, 1}}, {"xx_rumble", "input_rumble", {0, 1}},
-        {"pause_unfocused", "pause_unfocused", {1, 0}}, {"esc_quits", "esc_quits", {0, 1}}};
+        {"pause_unfocused", "pause_unfocused", {1, 0}}, {"esc_quits", "esc_quits", {0, 1}},
+        {"xx_select_menu", "select_menu", {0, 1}}};
     return t;
 }
 

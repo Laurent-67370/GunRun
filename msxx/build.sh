@@ -9,14 +9,15 @@
 #   ../metalslugxx/generated   the game's translated code, made here from the player's own copy (../Assets/58410972); never in the source folder
 #   linux/          what cmake needs to know to build for Linux here on Windows
 # SYSTEM=windows (the one that is shipped, Direct3D 12) | windows-vulkan (a test of the Vulkan half, never shipped) | linux | mac.
-#   mac is built on a Mac (ARCH=arm64, or x86_64 for an Intel one); cmake, ninja and python3 are taken from the PATH there.
+#   mac is built on a Mac (ARCH=arm64, or x86_64 for an Intel one); cmake, ninja and python3 are taken from the PATH there. The game
+#   is translated there too, unless generated/ was brought from Windows: that stays as it is.
 #   Each has its own folder for half-made files and its own src/out/PLATFORM.
 # HIDE_PATHS=1: no folder names of this computer in the program (always so on Linux). On Windows still off: it changes the bytes.
 # KEEP="-k 0": goes on after a file that does not compile, to see all of them.
 # LIMIT=200: stops after so many seconds with exit code 75, so that others get their turn; the next call goes on.
 set -e
 HERE=$(cd "$(dirname "$0")" && (pwd -W 2>/dev/null || pwd)); SRC=$(dirname "$HERE"); XX=$(dirname "$SRC"); W=$(dirname "$(dirname "$XX")")
-SLUG=${SLUG:-$W/slug-src}; [ -d "$SLUG/shared" ] || SLUG=$(dirname "$HERE")	# the other games' sources: their music player is used here too
+SLUG=${SLUG:-$W/slug-src}; [ -d "$SLUG/shared" ] || SLUG=$(dirname "$HERE"); [ -d "$SLUG/shared" ] || SLUG=$(dirname "$XX")/slug-src	# the other games' sources: their music player is used here too (the last place: the Mac's folder)
 OUT=${1:?where to}; case $OUT in /*|?:*) ;; *) OUT=$PWD/$OUT ;; esac; shift; PARTS=${*:-libs engine translate game}
 
 SYSTEM=${SYSTEM:-windows}
@@ -35,7 +36,8 @@ case $SYSTEM in
 		# are copies, and it took libpulse.so, which only developers' systems have: no sound. So: the full names
 		for l in asound pulse pipewire-0.3 jack udev; do for f in "$XX_SDK/usr/lib/x86_64-linux-gnu/lib$l.so."*.*; do [ ! -f "$f" ] || { n=${l^^}; ON+=("-D${n//-/_}_LIB=$f"); }; done; done ;;
 	mac) PLATFORM=mac-${ARCH/x86_64/amd64}; EXE=; SO=dylib; O=objmac-$ARCH; HIDE_PATHS=1	# (13.3: the first whose own C++ library writes numbers as text)
-		ON=(-DCMAKE_OSX_ARCHITECTURES=$ARCH -DCMAKE_OSX_DEPLOYMENT_TARGET=${MACOS:-13.3}) ;;
+		# (nothing from Homebrew: it would be missing on other Macs)
+		ON=(-DCMAKE_OSX_ARCHITECTURES=$ARCH -DCMAKE_OSX_DEPLOYMENT_TARGET=${MACOS:-13.3} "-DCMAKE_IGNORE_PREFIX_PATH=/opt/homebrew;/usr/local;/opt/local") ;;
 	*) echo "SYSTEM=$SYSTEM?"; exit 1 ;;
 esac
 B=${TMPDIRXX:-$XX/$O}	# half-made files; may be thrown away
@@ -53,10 +55,10 @@ configure() {
 	local M="-fno-file-reproducible -fmacro-prefix-map=$HERE/game=$GAME/src -fmacro-prefix-map=$HERE/engine/include=$SRC/include -fmacro-prefix-map=$HERE/engine=$SRC/src/ui -fmacro-prefix-map=$B=$XX/build/game"
 	[ -z "$HIDE_PATHS" ] || M="-fno-file-reproducible -ffile-prefix-map=$W/= -ffile-prefix-map=$XX/="
 	# (v2: no AVX. Processors from before 2013 have no AVX2: the game stopped there before it began, 0xC0000142, issue 25)
-	local F="-march=x86-64-v2 -I$HERE/compat -I$HERE/engine/include $M"
+	local F="-mssse3 -msse4.1 -mcx16 -msahf -I$HERE/compat -I$HERE/engine/include $M"
 	local L X="-fms-extensions"; L=("-DCMAKE_SHARED_LINKER_FLAGS=-Wl,--export-all-symbols -Wl,@$B/noexport.rsp $B/kernel.def")
 	if [ $SYSTEM = linux ]; then	# (everything is handed on there without lists; compat/ is for llvm-mingw only)
-		L=(); X="-include $HERE/linux/first.h"; F="--gcc-install-dir=$XX_SDK/usr/lib/gcc-14/lib/gcc/x86_64-linux-gnu/14 -march=x86-64-v2 -I$HERE/engine/include $M -ffile-prefix-map=$XX_SDK/=sdk/"; mkdir -p "$XX_RT"
+		L=(); X="-include $HERE/linux/first.h"; F="--gcc-install-dir=$XX_SDK/usr/lib/gcc-14/lib/gcc/x86_64-linux-gnu/14 -mssse3 -msse4.1 -mcx16 -msahf -I$HERE/engine/include $M -ffile-prefix-map=$XX_SDK/=sdk/"; mkdir -p "$XX_RT"
 		cp "$XX_SDK/usr/lib/gcc/x86_64-linux-gnu/10/libgcc_eh.a" "$XX_RT/"; cp "$XX_SDK/lib/x86_64-linux-gnu/libgcc_s.so.1" "$XX_RT/libgcc_s.so"
 		printf '@"%s" "%s" %%*\r\n' "$PYTHON" "$HERE/linux/pkgconfig.py" > "$XX_PKG"
 	fi
@@ -65,7 +67,7 @@ configure() {
 		# Old Command Line Tools leave their C++ headers behind, and clang looks there before the SDK: then the SDK's own are named (as slug-src/tools/mac.py)
 		[ ! -d /Library/Developer/CommandLineTools/usr/include/c++/v1 ] || NEWCXX="-nostdinc++ -cxx-isystem $(xcrun --show-sdk-path)/usr/include/c++/v1"
 		X="$NEWCXX -include $HERE/linux/first.h"
-		F="-I$B/compat -I$HERE/engine/include -ffile-prefix-map=$W/= -ffile-prefix-map=$XX/="; [ $ARCH != x86_64 ] || F="-march=x86-64-v2 $F"	# (Rosetta has no AVX2 before macOS 15)
+		F="-I$B/compat -I$HERE/engine/include -ffile-prefix-map=$W/= -ffile-prefix-map=$XX/="; [ $ARCH != x86_64 ] || F="-mssse3 -msse4.1 -mcx16 -msahf $F"	# (Rosetta has no AVX2 before macOS 15)
 		[ -e "$SRC/.git" ] || git init -q "$SRC"	# (thirdparty/ puts its patch into FFmpeg with git)
 		"$PYTHON" "$HERE/mac/init_h.py" "$GEN/default/metalslugxx_init.h" || exit 1
 	fi
@@ -94,11 +96,15 @@ engine() {	# librexruntime; the console's 360 system functions are called __imp_
 	keep kernel.def; make rexruntime
 }
 keep() { local n=$B/${1%.*}.new; cmp -s "$n" "$B/$1" && rm "$n" || { mv "$n" "$B/$1"; rm -f "$MADE/librexruntime.$SO"; }; }	# (a new list: link again)
-translate() {	[ $SYSTEM = windows ] || { [ -f "$GEN/default/sources.cmake" ] || { echo "first: SYSTEM=windows $0 $OUT libs engine translate"; exit 1; }; return 0; }	# PowerPC to C++, only when its settings are newer; files that come out the same keep their time
+translate() {	# PowerPC to C++, only when its settings are newer; files that come out the same keep their time
+	[ $SYSTEM = windows ] || [ $SYSTEM = mac ] || [ -f "$GEN/default/sources.cmake" ] || { echo "first: SYSTEM=windows $0 $OUT libs engine translate"; exit 1; }
+	[ $SYSTEM = windows ] || [ ! -f "$GEN/default/sources.cmake" ] || [ -f "$B/translated" ] || return 0	# (made on Windows and brought here: it stays as it is)
 	[ -f "$GEN/default/sources.cmake" ] && [ ! "$GAME/metalslugxx_config.toml" -nt "$B/translated" ] && return
 	objects rexglue; make rexglue
+	[ -f "$B/translated" ] || touch -t 200001010000 "$B/translated"	# (stopped halfway: the next call begins again)
 	mkdir -p "$B/before"; [ ! -d "$GEN/default" ] || cp -rp "$GEN/default/." "$B/before"
 	(cd "$GAME" && nice -n 19 "$MADE/rexglue$EXE" codegen metalslugxx_manifest.toml) > "$B/translate.txt" 2>&1 || { tail -5 "$B/translate.txt"; exit 1; }
+	[ $SYSTEM != mac ] || "$PYTHON" "$HERE/mac/register_cpp.py" "$GEN/default/metalslugxx_register.cpp"
 	local f n; for f in "$B"/before/*; do [ -f "$f" ] || continue; n=$GEN/default/$(basename "$f"); if cmp -s "$f" "$n"; then touch -r "$f" "$n"; else echo "changed: $(basename "$f")"; fi; done; rm -r "$B/before"
 	touch "$B/translated"; configure
 }

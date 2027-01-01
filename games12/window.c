@@ -1302,6 +1302,8 @@ int slug_option_get(int o) {
     return 0;
 }
 
+static int full_event(const SDL_Event *e);
+
 void slug_option_set(int o, int v) {
     // -1: not in this game.
     if (o >= SO_OPERATOR && o < SO_FULL && s_now[7 + o - SO_OPERATOR] >= 0) s_now[7 + o - SO_OPERATOR] = v;
@@ -1566,6 +1568,10 @@ static int menu_open(const uint32_t *game) {
             }
             if (e.type == SDL_CONTROLLERDEVICEADDED) pad_added(e.cdevice.which);
             if (e.type == SDL_CONTROLLERDEVICEREMOVED) pad_removed(e.cdevice.which);
+            if (full_event(&e)) {
+                redraw = 1;
+                continue;
+            }
             if (e.type == SDL_WINDOWEVENT) redraw = 1;
             if (slug_buttons_open() && panel_event(&e)) {
                 redraw = 1;
@@ -1856,6 +1862,18 @@ void slug_window_folder(const char *path) {
 void window_add_border(void) { slug_app_tell(SLUG_APP_BORDER, 0); }
 #endif
 
+// F11 and Alt+Enter: full screen, or the window again, in the game and in its menu. The launcher's row goes along.
+static int full_event(const SDL_Event *e) {
+    if (e->type != SDL_KEYDOWN || e->key.repeat || slug_crt_on()) return 0;
+    if (e->key.keysym.scancode != SDL_SCANCODE_F11 &&
+        !(e->key.keysym.scancode == SDL_SCANCODE_RETURN && (e->key.keysym.mod & KMOD_ALT)))
+        return 0;
+    slug_option_set(SO_FULL, !s_set.fullscreen);
+    now_write();
+    settings_save();
+    return 1;
+}
+
 static void capture_event(const SDL_Event *e, const uint32_t *fb) {
     if (e->type == SDL_KEYDOWN && !e->key.repeat) {
         const int alt = (e->key.keysym.mod & KMOD_ALT) != 0, shift = (e->key.keysym.mod & KMOD_SHIFT) != 0;
@@ -2020,6 +2038,7 @@ bool window_frame(const uint32_t *fb, ng_input_t *in) {
         if (e.type == SDL_QUIT) return false;
         if (e.type == SDL_CONTROLLERDEVICEADDED) pad_added(e.cdevice.which);
         if (e.type == SDL_CONTROLLERDEVICEREMOVED) pad_removed(e.cdevice.which);
+        if (full_event(&e)) continue;
         capture_event(&e, last);
         state |= slug_state_key(&e);
         const SDL_Scancode key = e.type == SDL_KEYDOWN && !e.key.repeat ? e.key.keysym.scancode : SDL_SCANCODE_UNKNOWN;

@@ -85,6 +85,7 @@ inline const std::vector<Row>& Rows() {
       {"frontal_attack", {"Controls", "Frontal attack", "On lets you do a frontal attack by pressing Shoot and Jump together. This is the game's own setting. Your Special / Frontal attack button always does it.", {"Off", "On"}}, kSwitch},
       {"input_rumble", {"Controls", "Controller rumble", "Shakes your controller. This is the game's own rumble.", {"On", "Off"}}, {"100", "0"}},
       {"pause_unfocused", {"System", "Pause when you switch away", "Pauses the game and its sound while you're in another window, and carries on when you come back.", {"Off", "On"}}, kSwitch},
+      {"select_menu", {"System", "Select opens the menu", "Off leaves Select and Start on a controller to the game, so you can open its own debug menu with them. Turn on Enable debug page for that too. Esc and F1 still open this menu.", {"On", "Off"}}, {"true", "false"}},
       {"esc_quits", {"System", "Esc closes the game", "Esc closes the game right away instead of opening the menu, like in MAME. F1 still opens the menu.", {"Off", "On"}}, kSwitch},
       {"input_display", {"Training", "Input display", "Shows the stick and the buttons you're pressing in the corner of the picture."}, kSwitch},
       {"fast_forward", {"Training", "Fast forward", "Hold Tab, or click and hold the right stick, to speed through a part you want to skip."}, kSwitch},

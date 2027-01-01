@@ -10,7 +10,7 @@ shaders, training tools and Score attack.</b></p>
 
 <p align="center">
   <a href="LICENSE"><img alt="License: GPL-3.0" src="https://img.shields.io/badge/license-GPL--3.0-blue"></a>
-  <img alt="Platforms" src="https://img.shields.io/badge/platforms-Windows%20%7C%20Linux%20x86--64-informational">
+  <img alt="Platforms" src="https://img.shields.io/badge/platforms-Windows%20%7C%20Linux%20x86--64%20%7C%20macOS-informational">
 </p>
 
 <p align="center">
@@ -42,7 +42,7 @@ This isn't a remake in a new engine. GunRun runs the games' own original code, r
 ## Getting started
 
 1. Download GunRun for your system from [Releases](../../releases) and unpack it into a new folder.
-2. Start `GunRun.exe`, or `gunrun.sh` on Linux.
+2. Start `GunRun.exe`, `gunrun.sh` on Linux, or GunRun on a Mac ([how to open it the first time](#download)).
 3. Choose the folder with your ROM sets. GunRun finds the games in it and tells you if something is missing.
 4. Pick a game and press Play. The default settings are fine, just play.
 
@@ -269,7 +269,7 @@ own copy in the `roms` folder and GunRun adds it when you start XX, or choose it
 | Save states | Working in 1 to 6. XX has its own save |
 | Windows 10 and 11 | Tested the most |
 | Linux, x86-64 | New, with much less testing than Windows |
-| Mac | In the works |
+| Mac, Apple silicon and Intel | Experimental: new in 1.0.6, tested on one M1 so far |
 | Online play | Planned for 1.1, see the [Roadmap](#roadmap) |
 
 Please report anything that looks or plays wrong in [Issues](../../issues). Say which game and mission it was, and add the
@@ -322,17 +322,23 @@ Not every game has every option. The launcher says which games a setting is for.
 
 | System | What to get |
 | --- | --- |
-| Windows 10 or 11, 64 bit | `GunRun-v1.0.5-Windows-x64.zip` |
-| Linux, x86-64 | `GunRun-v1.0.5-Linux-x64.tar.gz` |
+| Windows 10 or 11, 64 bit | `GunRun-v1.0.6-Windows-x64.zip` |
+| Linux, x86-64 | `GunRun-v1.0.6-Linux-x64.tar.gz` |
+| Mac, Apple silicon (experimental) | `GunRun-v1.0.6-macOS-arm64.dmg` |
+| Mac, Intel (experimental) | `GunRun-v1.0.6-macOS-x86_64.dmg` |
 
 **Windows:** unpack it anywhere except Program Files, and start `GunRun.exe`. The programs aren't signed. If Windows warns
 you, choose More info, then Run anyway.
+
+**Mac:** open the `.dmg` and drag GunRun into Applications. The app isn't signed with an Apple account, so macOS refuses it the
+first time. Open it once, close the message, then go to System Settings, Privacy & Security, and choose Open Anyway. After
+that it opens normally.
 
 **Linux:** unpack it on the computer it will run on, because copying through Windows or a USB stick can lose the files'
 permissions. Double-click `gunrun.sh` and choose Execute, or type `bash gunrun.sh`. It's a native program, you don't need
 Proton. On a Steam Deck, do this in Desktop Mode, then use Add to Steam in the launcher to get the games into Game Mode.
 
-**RecompLauncher:** both downloads carry the file [RecompLauncher](https://github.com/elripalda/RecompLauncher) needs to
+**RecompLauncher:** the Windows and Linux downloads carry the file [RecompLauncher](https://github.com/elripalda/RecompLauncher) needs to
 start each game by itself. Settings and saves then go into the folder it chooses.
 
 ### System requirements
@@ -495,12 +501,12 @@ The game never sees that picture. Its logic, timing and difficulty stay as they 
 
 ## Roadmap
 
-**Main focus now: Android, Mac and Linux on ARM**
+**Main focus now: Android and Linux on ARM**
 
 These are built from 1.0.6. Work on 1.1 starts once GunRun runs on all of them.
 
 - **Android version**
-- **Mac version**, for Apple silicon first, then Intel.
+- **Mac version:** out since 1.0.6 as experimental. Next come the faults you report.
 - **Linux on ARM**
 
 **Planned for 1.1, after that**
@@ -533,6 +539,8 @@ These are built from 1.0.6. Work on 1.1 starts once GunRun runs on all of them.
 - **Metal Slug 7,** the Nintendo DS game that XX is based on. You'd need your own copy.
 - **Classic sounds in 6 and XX** ([requested here](../../issues/51)): an option to play them with the sound effects of the
   Neo Geo games.
+- **Nintendo Switch** ([requested here](../../issues/59)): a homebrew version for consoles that can run it. It has the same kind of
+  processor as the phones, so the Android and Linux on ARM versions come first and show what's possible.
 - **Custom levels** for the Neo Geo games.
 
 Missing something? Suggest it in [Issues](../../issues).

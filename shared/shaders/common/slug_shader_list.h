@@ -79,10 +79,8 @@ public:
     // What draws the shaders: Vulkan, unless the player says OpenGL or it couldn't (then OpenGL, till the row or the
     // shaders change)
     bool Vulkan() const {
-#ifdef __ANDROID__
-        if (!hdr.Use()) { // OpenGL ES draws them there
-            return false;
-        }
+#if defined(__ANDROID__) || defined(__APPLE__)
+        if (!hdr.Use()) return false; // (only for HDR there: elsewhere OpenGL draws them)
 #endif
         return driver_ != 2 && noVulkan_.empty() &&
             std::none_of(layers_.begin(), layers_.end(),

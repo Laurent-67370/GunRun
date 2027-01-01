@@ -58,6 +58,9 @@ static bool steam_pad_load(void) {
     static const char *const hints[][2] = {{"SDL_NO_SIGNAL_HANDLERS", "1"}, {"SDL_JOYSTICK_ALLOW_BACKGROUND_EVENTS", "1"},
         {"SDL_JOYSTICK_HIDAPI", "0"}, {"SDL_JOYSTICK_HIDAPI_STEAM", "1"}, {"SDL_XINPUT_ENABLED", "0"},
         {"SDL_JOYSTICK_RAWINPUT", "0"}, {"SDL_JOYSTICK_WGI", "0"}, {"SDL_JOYSTICK_GAMEINPUT", "0"},
+#ifdef __APPLE__
+        {"SDL_JOYSTICK_MFI", "0"}, {"SDL_JOYSTICK_IOKIT", "0"},
+#endif
         {"SDL_JOYSTICK_DIRECTINPUT", "0"}};
     for (size_t i = 0; i < SDL_arraysize(hints); i++) s_sdl3.SetHint(hints[i][0], hints[i][1]);
     s_sdl3.SetMainReady();
@@ -67,7 +70,7 @@ static bool steam_pad_load(void) {
 static bool steam_pad_ours(Uint16 vendor, Uint16 product) {
     if (vendor != 0x28de) return false;
     if (product >= 0x1302 && product <= 0x1305) return true; // 2026, by cable, Bluetooth and its puck
-#ifdef _WIN32
+#if defined(_WIN32) || defined(__APPLE__)
     if (product == 0x1102 || product == 0x1105 || product == 0x1106 || product == 0x1142) return true; // 2015
 #endif
     return false; // (on Linux the system itself makes a gamepad of the one of 2015)

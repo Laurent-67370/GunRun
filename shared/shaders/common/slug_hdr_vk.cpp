@@ -28,6 +28,8 @@
 #include "../../../lib/vulkan/vulkan/vulkan.h"
 #ifdef __linux__
 #include "slug_vk_linux.h"
+#elif defined(__APPLE__)
+#include "slug_vk_mac.h"
 #endif
 
 namespace slughdr {
@@ -177,7 +179,34 @@ float UsualPaper() { return 400.0f; }
 #endif
 
 bool OfferStale(void *) { return false; }
-#else // (macOS: not yet. The menu's row says so and stays on Off)
+#elif defined(__APPLE__)
+namespace {
+constexpr const char *kSurfaceExtension = slugvk::kMetalSurface;
+
+PFN_vkGetInstanceProcAddr Library() { return slugvk::Entry(); }
+
+using slugvk::MakeSurface;
+Offer said = Offer::Unknown; // Offered's last answer
+} // namespace
+
+Offer Offered(void *) { return said = slugvk::Headroom() > 1.05f ? Offer::Yes : Offer::No; }
+
+// What macOS shows as bright as every other window's white: measured with both in one window (not ITU-R BT.2408's 203)
+float UsualPaper() { return 100.0f; }
+
+bool OfferStale(void *) { return (slugvk::Headroom() > 1.05f ? Offer::Yes : Offer::No) != said; }
+
+// macOS cuts off what is brighter than the screen can be. Strong wants half as much again above white (Numbers): with less, bright
+// skies would be one white, and it is Subtle, which ends as the normal picture when there is no room at all
+Look Fits(Look look) {
+    static bool little = false;
+    const float room = slugvk::Room();
+    little = room < (little ? 1.55f : 1.45f);
+    look.peak = std::min(look.peak, UsualPaper() * room);
+    look.subtle = look.subtle || little;
+    return look;
+}
+#else
 namespace {
 constexpr const char *kSurfaceExtension = VK_KHR_SURFACE_EXTENSION_NAME;
 
@@ -286,6 +315,9 @@ public:
         }
         if (surface_) {
             DestroySurfaceKHR(instance_, surface_, nullptr);
+#ifdef __APPLE__
+            slugvk::Gone(surface_);
+#endif
         }
         if (instance_ && DestroyInstance) {
             DestroyInstance(instance_, nullptr);
@@ -676,6 +708,9 @@ private:
     }
 
     void Metadata(const Look &look) { // What the screen, or gamescope, may fit to itself
+#ifdef __APPLE__
+        return; // (macOS would fit the picture to the screen a second time: Fits)
+#endif
         if (!SetHdrMetadataEXT || space_ != VK_COLOR_SPACE_HDR10_ST2084_EXT ||
             (look.peak == saidPeak_ && look.paper == saidPaper_)) {
             return;
