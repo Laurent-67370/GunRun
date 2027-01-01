@@ -690,6 +690,23 @@ template <int Kind> void GL_CALL DeleteOne(GLuint name) {
     reinterpret_cast<void(GL_CALL *)(GLuint)>(theirs[3][Kind])(name);
 }
 
+#ifdef __ANDROID__
+// librashader has no black round the picture (clamp to border) in OpenGL ES, because 3.0 and 3.1 may not: a curved
+// monitor's corners were filled with its outermost pixels. Most phones can. The first four samplers it makes are for it.
+void(GL_CALL *setSampler)(GLuint, GLenum, GLint);
+bool borders;
+
+void GL_CALL SetSampler(GLuint name, GLenum what, GLint value) {
+    constexpr GLenum kWrapS = 0x2802, kWrapT = 0x2803;
+    constexpr GLint kToEdge = 0x812F, kToBorder = 0x812D;
+    if (borders && making && (what == kWrapS || what == kWrapT) && value == kToEdge &&
+        std::count_if(making->begin(), making->end(), [](const auto &one) { return one.first == kSamplers; }) <= 4) {
+        value = kToBorder;
+    }
+    setSampler(name, what, value);
+}
+#endif
+
 const void *Noted(const char *name) {
     struct Ours {
         const char *name;
@@ -720,6 +737,15 @@ const void *Noted(const char *name) {
         {"glDeleteShader", 3, kShaders, of(&DeleteOne<kShaders>)},
     };
     void *found = reinterpret_cast<void *>(SDL_GL_GetProcAddress(name));
+#ifdef __ANDROID__
+    if (found && !strcmp(name, "glSamplerParameteri")) {
+        setSampler = reinterpret_cast<decltype(setSampler)>(found);
+        borders = SDL_GL_ExtensionSupported("GL_EXT_texture_border_clamp") ||
+            SDL_GL_ExtensionSupported("GL_OES_texture_border_clamp") ||
+            SDL_GL_ExtensionSupported("GL_NV_texture_border_clamp");
+        return reinterpret_cast<const void *>(&SetSampler);
+    }
+#endif
     for (const Ours &one : ours) {
         if (found && !strcmp(one.name, name)) {
             theirs[one.way][one.kind] = found;
