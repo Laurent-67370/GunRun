@@ -477,6 +477,7 @@ row	sound_filter	Audio	1	0	Sound filter	Turn this on if the sound is harsh on he
 row	rapid_fire	Controls	0	0	Rapid fire	Hold the shoot button instead of tapping it.	Off|On				
 row	xx_rumble	Controls	0	0	Controller rumble	Lets you feel the action in your controller. This is the game's own rumble.	On|Off				
 row	xx_frontal	Controls	1	0	Frontal attack	Lets you do a frontal attack by pressing Shoot and Jump together. Your Special / Frontal attack button always does it.	Off|On				
+row	xx_select_menu	System	1	0	Select opens the menu	Off leaves Select and Start on a controller to the game, so you can open its own debug menu with them. Turn on Enable debug page for that too. The pause button still opens this menu.	On|Off				
 row	fast_forward	Training	0	1	Fast forward	Hold Tab, or click and hold the right stick, to hurry through a part you want to skip. The number is how much faster it goes, if your computer can keep up.	Off|2x|3x|4x|6x|8x			fast_forward_speed:1,0,2,3,4	
 row	input_display	Training	0	1	Input display	Shows which buttons you press, in the corner of the picture. Handy for practice and for videos.					
 row	hit_boxes	Training	0	1	Show hit boxes	Shows you exactly what can hit what, with boxes over the picture.					
@@ -711,6 +712,8 @@ fr	Makes everything move more smoothly. The game itself plays the same. It adds 
 fr	Lets you feel the action in your controller. This is the game's own rumble.	Fait sentir l'action dans la manette. Ce sont les vibrations du jeu lui-même.
 fr	Frontal attack	Attaque frontale
 fr	Lets you do a frontal attack by pressing Shoot and Jump together. Your Special / Frontal attack button always does it.	Fait une attaque frontale quand tu appuies sur Tir et Saut ensemble. Ton bouton Spécial / Attaque frontale la fait toujours.
+fr	Select opens the menu	Select ouvre le menu
+fr	Off leaves Select and Start on a controller to the game, so you can open its own debug menu with them. Turn on Enable debug page for that too. The pause button still opens this menu.	Non laisse Select et Start de la manette au jeu, pour ouvrir son propre menu de débogage. Active aussi la page de débogage pour ça. Le bouton pause ouvre toujours ce menu.
 fr	Hold Tab, or click and hold the right stick, to hurry through a part you want to skip. The number is how much faster it goes, if your computer can keep up.	Garde Tab appuyée, ou le stick droit enfoncé, pour passer vite un moment. Le nombre dit combien de fois plus vite, si ton appareil suit.
 fr	Frontal attack destroys all enemies	L'attaque frontale détruit tous les ennemis
 fr	Press Special / Frontal attack to destroy every enemy on the screen.	Appuie sur Spécial / Attaque frontale pour détruire tous les ennemis à l'écran.

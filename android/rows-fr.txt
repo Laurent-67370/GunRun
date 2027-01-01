@@ -193,3 +193,5 @@ Auto
 8x
 Mode
 Zantetsu Sword
+Select opens the menu	Select ouvre le menu
+Off leaves Select and Start on a controller to the game, so you can open its own debug menu with them. Turn on Enable debug page for that too. The pause button still opens this menu.	Non laisse Select et Start de la manette au jeu, pour ouvrir son propre menu de débogage. Active aussi la page de débogage pour ça. Le bouton pause ouvre toujours ce menu.
