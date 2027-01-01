@@ -179,4 +179,8 @@
     <string name="rom_turbo">%1$s n’a que ce qui change dans Turbo. Ajoute aussi mslug2.zip.</string>
     <string name="rom_awbios">bios0.ic23 manque. C’est le programme de l’Atomiswave lui-même. Il doit être dans mslug6.zip, ou dans awbios.zip : ajoute-le aussi.</string>
     <string name="rom_no_neogeo">neogeo.zip manque. Metal Slug 1 à 5 et X en ont besoin. Ajoute-le aussi.</string>
+    <string name="leona">Extension Leona (facultative)</string>
+    <string name="leona_words">Permet de jouer avec Leona. Ajoute ta propre copie de l’extension : le fichier Xbox 360 ou le zip qui le contient.</string>
+    <string name="leona_there">Ajoutée. Tu trouveras Leona au choix du soldat.</string>
+    <string name="leona_add">Ajouter</string>
 </resources>

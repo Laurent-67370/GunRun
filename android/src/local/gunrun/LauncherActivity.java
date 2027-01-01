@@ -655,6 +655,8 @@ public class LauncherActivity extends Look {
     @Override
     protected void onActivityResult(int request, int result, Intent data) {
         super.onActivityResult(request, result, data);
+        if (request == SETTINGS && result == SettingsActivity.ADD_FILES)
+            pick();
         if ((request == WAY || request == SAVES) && result == RESULT_OK && data != null)
             choose(Games.byId(data.getStringExtra(PlayActivity.GAME)), data.getIntExtra(PlayActivity.BEGIN, 0));
         if (request != PICK || result != RESULT_OK || data == null)

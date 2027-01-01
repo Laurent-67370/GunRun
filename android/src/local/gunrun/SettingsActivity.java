@@ -37,6 +37,7 @@ public class SettingsActivity extends Look {
         R.string.custom};
     private static final int[] PRESET_WORDS = {R.string.modern_words, R.string.modern_60_words, R.string.widescreen_words,
         R.string.arcade_words, R.string.custom_words};
+    static final int ADD_FILES = RESULT_FIRST_USER; // What it ends with when the player wants to add one
     private static final int ADD_MUSIC = 1;
     private static final String MUSIC = ".+\\.(ogg|oga|flac|mp3|wav)"; // (lib/neogecomp/port/soundtrack.cpp)
     private Rows texts;
@@ -186,6 +187,8 @@ public class SettingsActivity extends Look {
         }
         if (own == null && tab.equals("System"))
             addReset();
+        if (own != null && tab.equals("Game") && game.id.equals("mslugxx"))
+            addLeona();
         View again = at == null ? null : list.findViewWithTag(at);
         if (again != null)
             again.requestFocus();
@@ -240,6 +243,35 @@ public class SettingsActivity extends Look {
             names.add(texts.tr(one));
         add(row.name, texts.tr(row.title), texts.tr(row.words), own == null ? note(row) : "", names, choices.shown(row),
             choices.locked(row) ? null : to -> choices.choose(row, to));
+    }
+
+    // Where the game looks for the Leona add-on (launcher/slug/xx/xxaddon.h)
+    private File leona() {
+        File all = new File(Games.home(LauncherActivity.gamesFolder(this), game), "saves/0000000000000000/58410972/00000002");
+        File[] found = all.listFiles();
+        for (File one : found == null ? new File[0] : found)
+            if (new File(one, "0.id").isFile())
+                return new File(one, "0.id");
+        return null;
+    }
+
+    private void addLeona() {
+        boolean there = leona() != null;
+        add("leona", getString(R.string.leona), getString(there ? R.string.leona_there : R.string.leona_words), "",
+            List.of(getString(there ? R.string.remove : R.string.leona_add)), 0, to -> {
+                if (!there) {
+                    setResult(ADD_FILES); // (the first screen's way to the files knows it)
+                    finish();
+                    return;
+                }
+                for (File one = leona(); one != null; one = leona()) {
+                    Files.delete(one.toPath());
+                    one.getParentFile().delete(); // (stays if anything else is in it)
+                }
+                // (so that it isn't put back by itself)
+                Files.write(new File(Games.home(LauncherActivity.gamesFolder(this), game), "saves/leona-removed.txt").toPath(),
+                    "The player removed the Leona add-on in the launcher.\n".getBytes(StandardCharsets.UTF_8));
+            });
     }
 
     // The folder the game reads: beside its settings (shared/slug_music.h)
