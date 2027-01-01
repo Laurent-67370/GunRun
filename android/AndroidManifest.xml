@@ -1,10 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- GunRun for Android: Metal Slug 1 to 6 and X (tools/android_apk.py). The ROM sets are the player's own: the
-     first screen copies them into the app's own storage. -->
+     first screen copies them into the app's own storage. Its version is launcher/VERSION (tools/android_apk.py). -->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
-    package="local.gunrun.mslug"
-    android:versionCode="25"
-    android:versionName="0.25">
+    package="local.gunrun.mslug">
     <uses-sdk android:minSdkVersion="29" android:targetSdkVersion="35" />
     <uses-feature android:glEsVersion="0x00020000" />
     <uses-feature android:name="android.hardware.touchscreen" android:required="false" />

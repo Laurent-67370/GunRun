@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
-// GunRun for Android: a zip the player chose, unpacked into the games' folders (Games.place). Only files a game reads
+// GunRun for Android: a zip or .7z the player chose, unpacked into the games' folders (Games.place). Only files a game reads
 // are kept. A file whose content does not match the checksum its own zip gives is damaged: it is named, and the others
 // are read all the same (so the zip is copied first and read by its directory, not as a stream, which ends at the first
 // damage). Damaged pictures or sounds (the c and v files) are kept until an undamaged copy comes: the game plays with
@@ -16,6 +16,7 @@ import java.io.RandomAccessFile;
 import java.nio.file.Files;
 import java.nio.file.StandardCopyOption;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Enumeration;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -50,7 +51,9 @@ final class RomImport {
         File copy = new File(games, "import.zip"), part = new File(games, "import.part");
         try {
             write(in, copy);
-            try (ZipFile zip = new ZipFile(copy)) {
+            if (sevenZip(copy))
+                all(now, copy, part, games);
+            else try (ZipFile zip = new ZipFile(copy)) {
                 for (Enumeration<? extends ZipEntry> all = zip.entries(); all.hasMoreElements();) {
                     ZipEntry e = all.nextElement();
                     if (e.isDirectory())
@@ -58,15 +61,59 @@ final class RomImport {
                     now.files.put(e.getName(), e.getCrc());
                     one(zip, e, part, games);
                 }
-            } catch (ZipException e) {
-                now.opens = false;
-                notZip++;
             }
+        } catch (ZipException e) {
+            now.opens = false;
+            notZip++;
         } finally {
             now.damaged = damaged.size() > before;
             copy.delete();
             part.delete();
         }
+    }
+
+    private static boolean sevenZip(File file) throws IOException {
+        byte[] start = new byte[6];
+        try (InputStream in = Files.newInputStream(file.toPath())) {
+            return in.read(start) == 6 && Arrays.equals(start, new byte[] {'7', 'z', (byte) 0xBC, (byte) 0xAF, 0x27, 0x1C});
+        }
+    }
+
+    private void all(Zip now, File copy, File part, File games) throws IOException {
+        try (SevenZip zip = new SevenZip(copy)) {
+            for (int i = 0; i < zip.count(); i++) {
+                now.files.put(zip.name(i), zip.crc(i));
+                one(zip, i, part, games);
+            }
+        }
+    }
+
+    // Of a .7z only what a game reads is unpacked. What is damaged doesn't come out of it at all
+    private void one(SevenZip zip, int at, File part, File games) throws IOException {
+        long crc = zip.crc(at);
+        if (crc >= 0 && Games.place(games, crc) == null) {
+            unknown++;
+            return;
+        }
+        if (!zip.unpack(at, part)) {
+            damaged.add(zip.name(at));
+            return;
+        }
+        if (crc < 0)
+            try (InputStream in = Files.newInputStream(part.toPath())) {
+                CRC32 sum = new CRC32();
+                for (int k; (k = in.read(buf)) > 0;)
+                    sum.update(buf, 0, k);
+                crc = sum.getValue();
+            }
+        File to = Games.place(games, crc);
+        if (to == null) {
+            unknown++;
+            return;
+        }
+        store(part, to);
+        Games.damagedMark(to).delete();
+        kept++;
     }
 
     private void one(ZipFile zip, ZipEntry e, File part, File games) throws IOException {

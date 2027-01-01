@@ -4,8 +4,12 @@
 
 No ROM is needed: the test's own sets hold a few bytes, made to have the checksum of the real file. Zips named here are
 imported too, and what is missing from them is shown.
+The .7z part needs a C++ compiler (CXX), zlib (SLUG_ZLIB: a folder with libz.a) and a tar that writes .7z
+(Windows has one); without them it is left out.
 """
+import os
 import re
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -68,13 +72,45 @@ def damage(file, name):
     file.write_bytes(data)
 
 
+def seven_zip_library(folder):
+    """The app's .7z reader for this PC; None without the tools"""
+    compiler, library = os.environ.get('CXX'), os.environ.get('SLUG_ZLIB')
+    if os.name != 'nt' or not compiler or not library:
+        return None
+    common, jdk = ROOT / 'launcher/recomp-common', Path(shutil.which('javac')).resolve().parents[1] / 'include'
+    made = folder / 'library'
+    made.mkdir()
+    flags = ['-O2', '-w', '-DZ7_PPMD_SUPPORT', '-DZ7_EXTRACT_ONLY', f'-I{common}', f'-I{ROOT / "lib/zlib"}', f'-I{jdk}',
+             f'-I{jdk / "win32"}']
+    plain = [str(file) for file in (common / 'lzma').glob('*.c')]
+    subprocess.run([compiler, '-shared', '-static', *flags, str(ROOT / 'android/sets.cpp'),
+                    str(common / 'archive.cpp'), '-x', 'c', *plain, '-x', 'none',
+                    str(Path(library) / 'libz.a'), '-o', str(made / 'sets.dll')], check=True)
+    return made
+
+
+def seven_zip(folder, name, files, method='lzma2'):
+    """Like make_set, as a .7z"""
+    inside = folder / f'inside-{name}'
+    inside.mkdir()
+    for file, crc in files.items():
+        (inside / file).write_bytes(forged(file * 20, int(crc, 16)))
+    (inside / 'readme.txt').write_text('not a game file')
+    tar = Path(os.environ['SystemRoot']) / 'System32/tar.exe'
+    subprocess.run([tar, '--format', '7zip', '--options', f'7zip:compression={method}', '-cf', folder / name,
+                    '-C', inside, '.'], check=True)
+    return folder / name
+
+
 def test(folder):
     subprocess.run(['javac', '-d', folder / 'classes', SOURCE / 'Games.java', SOURCE / 'RomImport.java',
-                    SOURCE / 'RomCheck.java',
+                    SOURCE / 'RomCheck.java', SOURCE / 'SevenZip.java',
                     HERE / 'GamesTest.java'], check=True)
 
+    library = seven_zip_library(folder)
+
     def java(*arguments):
-        command = ['java', '-cp', folder / 'classes', 'local.gunrun.GamesTest', *arguments]
+        command = ['java', f'-Djava.library.path={library}', '-cp', folder / 'classes', 'local.gunrun.GamesTest', *arguments]
         return subprocess.run(command, check=True, capture_output=True, text=True).stdout
 
     sets = {}
@@ -170,6 +206,29 @@ def test(folder):
     hurt = part('mslug3.zip', three)
     damage(hurt, program)
     said('a damaged file', f'mslug3.zip DAMAGED mslug3 {program}+0', zips['neogeo'], hurt)
+    if library:
+        place = folder / '7z'
+        place.mkdir()
+        for method in ('lzma1', 'lzma2', 'ppmd', 'copy'):
+            whole = seven_zip(place, f'mslug3-{method}.7z', three, method)
+            games = place / method
+            out = java('import', games, zips['neogeo'], whole)
+            check(f'said mslug3-{method}.7z READY mslug3 +0' in out and all(
+                zlib.crc32((games / 'mslug3/files' / n).read_bytes()) == int(c, 16) for n, c in three.items()),
+                f'a whole set as a .7z ({method})')
+        check(not list(place.glob('*/import.*')), 'nothing is left behind by a .7z')
+        said('a .7z with two files missing', f'less.7z MISSING mslug3 {first}+1', zips['neogeo'],
+             seven_zip(place, 'less.7z', {**fewer}))
+        hurt = place / 'mslug3-copy.7z'
+        data = bytearray(hurt.read_bytes())
+        data[data.index(forged(program * 20, int(three[program], 16))) + 3] ^= 0x55
+        hurt.write_bytes(data)
+        said('a damaged .7z', f'mslug3-copy.7z DAMAGED mslug3 {program}+0', zips['neogeo'], hurt)
+        cut = place / 'cut.7z'
+        cut.write_bytes(data[:len(data) // 2])
+        said('half a .7z', 'cut.7z NOT_OPEN - +0', zips['neogeo'], cut)
+    else:
+        print('not tried: .7z')
     if sys.argv[1:]:
         print(java('import', folder / 'given', *(Path(name).resolve() for name in sys.argv[1:])))
 

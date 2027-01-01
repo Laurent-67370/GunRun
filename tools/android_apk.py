@@ -25,6 +25,7 @@ except ImportError:
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 os.environ.setdefault('SLUG_TARGET', 'android')
+import android_sets
 import slugbuild
 
 APP = HERE.parent / 'android'
@@ -90,7 +91,17 @@ def make_pictures(folder):
     return sorted(folder.iterdir())
 
 
-def make_apk(tools, android_jar, games):
+def version(repair):
+    """The PC launcher's (launcher/VERSION), and a number that is higher for each later one: 1.0.6 is 1000600. repair: the
+    app alone was made again for the same version"""
+    name = (HERE.parent / 'launcher/VERSION').read_text('utf8').split()[0]
+    parts = [*map(int, name.split('.')), 0, 0, 0][:4]
+    if max(parts[1:]) > 99 or parts[3] and repair or not 0 <= repair <= 99:
+        sys.exit(f'no version number for {name}, repair {repair}')
+    return name, parts[0] * 1000000 + parts[1] * 10000 + parts[2] * 100 + parts[3] + repair
+
+
+def make_apk(tools, android_jar, games, name, number):
     """The APK before it is signed"""
     if WORK.exists():
         shutil.rmtree(WORK)
@@ -100,7 +111,7 @@ def make_apk(tools, android_jar, games):
     apk = WORK / 'unsigned.apk'
     run(tools / 'aapt2', 'compile', '--dir', WORK / 'res', '-o', WORK / 'res.zip')
     run(tools / 'aapt2', 'link', '-I', android_jar, '--manifest', APP / 'AndroidManifest.xml', '--java', WORK / 'gen',
-        '--custom-package', 'local.gunrun', '--min-sdk-version', OLDEST, '--target-sdk-version', TARGET, '-o', apk,
+        '--custom-package', 'local.gunrun', '--version-name', name, '--version-code', number, '--min-sdk-version', OLDEST, '--target-sdk-version', TARGET, '-o', apk,
         WORK / 'res.zip')
 
     folders = (WORK / 'gen', APP / 'src', SDL / 'java', SDL3 / 'java')
@@ -124,7 +135,7 @@ def make_apk(tools, android_jar, games):
             file.write(border, f'assets/borders/{border.name}')
         more = [slugbuild.OUT / name for game in games for name in MORE.get(game, ())]
         # Not compressed, and aligned below: Android loads a library from the APK as it lies there
-        for library in (SDL / 'lib/libSDL2.so', SDL3 / 'lib/libSDL3.so', *games.values(), *more):
+        for library in (android_sets.make(WORK / 'sets'), SDL / 'lib/libSDL2.so', SDL3 / 'lib/libSDL3.so', *games.values(), *more):
             file.write(library, f'lib/arm64-v8a/{library.name}', compress_type=zipfile.ZIP_STORED)
     aligned = WORK / 'aligned.apk'
     run(tools / 'zipalign', '-f', '-P', '16', '4', apk, aligned)
@@ -142,7 +153,9 @@ def sign(tools, apk, out):
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument('--out', type=Path, default=slugbuild.OUT / 'GunRun.apk')
-    out = parser.parse_args().out
+    parser.add_argument('--repair', type=int, default=0, help='1, 2 ...: the app alone again, for the same version')
+    options = parser.parse_args()
+    out = options.out
     libraries = {game: slugbuild.OUT / f'lib{game}.so' for game in GAMES}
     games = {game: library for game, library in libraries.items() if library.exists()}
     if not games:
@@ -152,7 +165,7 @@ def main():
             sys.exit(f'missing: {needed}')
     sdk = android_sdk()
     tools = newest(sdk / 'build-tools')
-    sign(tools, make_apk(tools, newest(sdk / 'platforms') / 'android.jar', games), out)
+    sign(tools, make_apk(tools, newest(sdk / 'platforms') / 'android.jar', games, *version(options.repair)), out)
     print(f'{out}: {out.stat().st_size} bytes, {" ".join(games)}')
 
 

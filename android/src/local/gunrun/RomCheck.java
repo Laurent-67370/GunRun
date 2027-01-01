@@ -55,7 +55,7 @@ final class RomCheck {
         String name = stem(zip.name);
         if (!zip.opens)
             return new RomCheck(
-                zip.name.toLowerCase(Locale.ROOT).matches(".*\\.(7z|rar)") ? Kind.OTHER_ARCHIVE : Kind.NOT_OPEN,
+                zip.name.toLowerCase(Locale.ROOT).endsWith(".rar") ? Kind.OTHER_ARCHIVE : Kind.NOT_OPEN,
                 zip.name, null, "", 0);
         Games.Game game = Games.byId(name);
         if (game == null && !name.equals("neogeo")) {
