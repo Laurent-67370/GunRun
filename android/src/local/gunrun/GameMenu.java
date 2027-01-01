@@ -4,12 +4,14 @@
 package local.gunrun;
 
 import android.app.Activity;
+import android.content.pm.ActivityInfo;
 import android.view.KeyEvent;
 
 final class GameMenu {
     // From the game (SDL's COMMAND_USER): 1 the menu opened, 0 it closed; the training tools that are on; Open
-    // the folder; Add a border
-    static final int MESSAGE = 0x8000, TOOLS = MESSAGE + 2, GALLERY = MESSAGE + 3, BORDER = MESSAGE + 4;
+    // the folder; Add a border; 1 the picture is in HDR, 0 no more
+    static final int MESSAGE = 0x8000, TOOLS = MESSAGE + 2, GALLERY = MESSAGE + 3, BORDER = MESSAGE + 4,
+                     HDR = MESSAGE + 5;
     private static final int HOLD = 80; // ms: the games look at their keys once for each picture
     private final TouchPad pad;
     private final TouchPad.Keys keys;
@@ -36,6 +38,12 @@ final class GameMenu {
                 return true;
             case BORDER:
                 Media.askBorder((Activity) pad.getContext());
+                return true;
+            case HDR:
+                ((Activity) pad.getContext())
+                    .getWindow()
+                    .setColorMode(
+                        (Integer) value != 0 ? ActivityInfo.COLOR_MODE_HDR : ActivityInfo.COLOR_MODE_DEFAULT);
                 return true;
         }
         return false;

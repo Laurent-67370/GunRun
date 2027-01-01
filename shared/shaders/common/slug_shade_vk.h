@@ -1685,6 +1685,11 @@ private:
         info.imageArrayLayers = 1;
         info.imageUsage = VK_IMAGE_USAGE_TRANSFER_DST_BIT;
         info.preTransform = can.currentTransform;
+#ifdef __ANDROID__ // The phone turns it: our picture stands as the window does
+        if (can.supportedTransforms & VK_SURFACE_TRANSFORM_IDENTITY_BIT_KHR) {
+            info.preTransform = VK_SURFACE_TRANSFORM_IDENTITY_BIT_KHR;
+        }
+#endif
         info.compositeAlpha = can.supportedCompositeAlpha & VK_COMPOSITE_ALPHA_OPAQUE_BIT_KHR
             ? VK_COMPOSITE_ALPHA_OPAQUE_BIT_KHR
             : static_cast<VkCompositeAlphaFlagBitsKHR>(

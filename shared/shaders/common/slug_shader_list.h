@@ -344,7 +344,7 @@ public:
         commandsAt_ = mc.commands.size();
         rows_.clear();
         does_.clear();
-        const bool phone = getenv("SLUG_PHONE") != nullptr; // (no shaders or HDR there: shared/slug_phone.h)
+        const bool phone = getenv("SLUG_PHONE") != nullptr; // (no shaders there: shared/slug_phone.h)
         const auto command = [&](const char *page, std::string title, std::string description, Do what, int n = 0) {
             mc.commands.push_back({page, std::move(title), std::move(description)});
             does_.push_back({what, n});
@@ -366,13 +366,14 @@ public:
                     "Choose a picture (png or jpg) from your phone. It's in Border the next time you open this menu.",
                     Do::AddBorder);
             }
-            return;
         }
         if (opening && !hdr.On()) {
             hdr.Ask();
         }
-        feature(recomp::layout::kDisplay, "HDR", hdr.Description(), Hdr::Choices(), kHdr);
-        if (enabled_ && std::any_of(layers_.begin(), layers_.end(), [](const Layer &l) { return l.on; })) {
+        if (!phone || hdr.CanChoose()) {
+            feature(recomp::layout::kDisplay, "HDR", hdr.Description(), Hdr::Choices(), kHdr);
+        }
+        if (!phone && enabled_ && std::any_of(layers_.begin(), layers_.end(), [](const Layer &l) { return l.on; })) {
             const recomp::FeatureInfo f = SlugShaderDriver();
             feature(recomp::layout::kDisplay, f.title,
                 f.description +
@@ -382,6 +383,9 @@ public:
         for (int i = 0; i < Hdr::kRows && hdr.Use(); i++) {
             const Hdr::Row &row = Hdr::RowOf(i);
             feature(kHdrPage, row.title, row.description, row.choices, kHdrRows - i);
+        }
+        if (phone) {
+            return;
         }
         // The list
         for (size_t i = 0; i < layers_.size(); i++) {

@@ -223,6 +223,12 @@ static void screen_say(SDL_Renderer *ren) {
         ren && !SDL_GetRendererInfo(ren, &is) ? is.name : "(none)");
 }
 #endif
+#ifdef __ANDROID__
+// SDL 2 gives every window there to OpenGL, and Vulkan can't show HDR in such a one.
+static void window_for_hdr(int hdr) { SDL_SetHint(SDL_HINT_VIDEO_EXTERNAL_CONTEXT, hdr ? "1" : "0"); }
+#else
+#define window_for_hdr(hdr) ((void)0)
+#endif
 // The game starts with a shader chosen: its window is made for it at once. Returns 0 if it has to do without one.
 static int shade_start(const char *title, int full) {
     window_settings_load(NULL); // Read again when the game starts
@@ -238,8 +244,10 @@ static int shade_start(const char *title, int full) {
     for (int kind = shade_wanted(), was = 0, n = 0; kind && (kind != was || (kind == 2 && n < 2));
         was = kind, kind = shade_wanted(), n++) {
         shade_attributes(kind == 1);
+        window_for_hdr(kind == 2);
         s_win = SDL_CreateWindow(title, SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED, wide, high,
             (full ? SDL_WINDOW_FULLSCREEN_DESKTOP : SDL_WINDOW_RESIZABLE) | (kind == 1 ? SDL_WINDOW_OPENGL : 0));
+        window_for_hdr(0);
         if (s_win && shade_open(s_win, kind == 2) && shade_load(0)) return s_gl = kind;
         shade_close();
         if (s_win) SDL_DestroyWindow(s_win);
@@ -250,6 +258,36 @@ static int shade_start(const char *title, int full) {
     return 0;
 }
 
+#ifdef __ANDROID__
+// SDL has one window at a time there, so the old one goes first. Without HDR (gl 2), or if it can't be had: SDL's
+// renderer.
+static int shade_window(int gl) {
+    const Uint32 full = SDL_GetWindowFlags(s_win) & SDL_WINDOW_FULLSCREEN_DESKTOP;
+    SDL_Texture **const all[] = {&s_menu_tex, &s_layer_tex, &s_words_tex, &s_tex};
+    shade_close();
+    for (int i = 0; i < 4; i++) {
+        if (*all[i]) SDL_DestroyTexture(*all[i]);
+        *all[i] = NULL;
+    }
+    if (s_ren) SDL_DestroyRenderer(s_ren);
+    s_ren = NULL;
+    for (s_gl = gl == 2 ? 2 : 0;; s_gl = 0) {
+        if (s_win) SDL_DestroyWindow(s_win);
+        window_for_hdr(s_gl);
+        s_win = SDL_CreateWindow("GunRun", 0, 0, 1280, 800, full ? full : SDL_WINDOW_RESIZABLE);
+        window_for_hdr(0);
+        if (!s_gl) break;
+        if (s_win && shade_open(s_win, 1) && shade_load(0)) return 1;
+        shade_close();
+    }
+    if (s_win) s_ren = SDL_CreateRenderer(s_win, -1, SDL_RENDERER_ACCELERATED);
+    if (s_win && !s_ren) s_ren = SDL_CreateRenderer(s_win, -1, SDL_RENDERER_SOFTWARE);
+    if (s_ren)
+        s_tex =
+            SDL_CreateTexture(s_ren, SDL_PIXELFORMAT_ARGB8888, SDL_TEXTUREACCESS_STREAMING, ng_screen_w, NG_SCREEN_H);
+    return s_tex != NULL;
+}
+#else
 // Puts another window in this one's place: for a shader (gl 1, or 3 by Vulkan), for HDR (2) or for SDL's renderer (0).
 // The old one goes when the new one works.
 static int shade_window(int gl) {
@@ -303,6 +341,7 @@ static int shade_window(int gl) {
     s_gl = gl;
     return 1;
 }
+#endif
 
 // The shaders were changed in the menu. They are drawn with at once.
 void shade_follow(int again) {

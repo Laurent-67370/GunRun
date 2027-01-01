@@ -7,7 +7,8 @@ enum {
     SLUG_APP_END,           /* The code the game ends with */
     SLUG_APP_TOOLS,         /* The training tools that are on, for their touch buttons: the sum of these */
     SLUG_APP_GALLERY,       /* Open the folder: the phone's own app for pictures and videos */
-    SLUG_APP_BORDER         /* A picture of the player's, chosen in the phone's own way, for the row Border */
+    SLUG_APP_BORDER,        /* A picture of the player's, chosen in the phone's own way, for the row Border */
+    SLUG_APP_HDR            /* 1: the picture is shown in HDR, 0: no more. The app's window goes along */
 };
 enum { SLUG_APP_REWIND = 1, SLUG_APP_POINT = 2, SLUG_APP_FAST = 4, SLUG_APP_STOPPED = 8 };
 

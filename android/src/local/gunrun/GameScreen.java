@@ -12,6 +12,7 @@ import android.os.Process;
 import android.system.ErrnoException;
 import android.system.Os;
 import android.util.Log;
+import android.view.Display;
 import android.view.PixelCopy;
 import android.view.SurfaceView;
 import android.view.ViewGroup;
@@ -108,8 +109,18 @@ final class GameScreen {
     static void useLanguage(Activity activity) {
         Media.start(activity, LauncherActivity.gamesFolder(activity));
         variable("SLUG_PHONE", "1");
+        variable("SLUG_HDR", hdr(activity) ? "1" : "");
         String language = Look.language(activity);
         variable("RECOMP_LANGUAGE", language.isEmpty() ? Locale.getDefault().toLanguageTag() : language);
+    }
+
+    // Whether the phone's screen takes HDR10, for the row HDR of the game's menu
+    private static boolean hdr(Activity activity) {
+        Display.HdrCapabilities can = activity.getWindowManager().getDefaultDisplay().getHdrCapabilities();
+        for (int type : can == null ? new int[0] : can.getSupportedHdrTypes())
+            if (type == Display.HdrCapabilities.HDR_TYPE_HDR10)
+                return true;
+        return false;
     }
 
     static GameMenu addControls(Activity activity, ViewGroup layout, TouchPad.Keys keys) {

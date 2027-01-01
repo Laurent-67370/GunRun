@@ -85,7 +85,11 @@ public:
         const auto now = std::chrono::steady_clock::now();
         if (lost) {
             // again at once; gone twice within a few seconds: not until something changes
+#ifdef __ANDROID__ // It is gone each time another app was in front
+            const bool twice = now - lost_ < std::chrono::seconds(1);
+#else
             const bool twice = now - lost_ < std::chrono::seconds(5);
+#endif
             lost_ = now;
             Ask();
             if (twice) {
@@ -132,6 +136,9 @@ public:
                    "the picture is the normal one.";
         }
         if (on_ && !refused_.empty()) {
+#ifdef __ANDROID__
+            return "HDR couldn't be used: " + refused_ + ". The picture is the normal one.";
+#endif
             return "HDR couldn't be used: " + refused_ +
                 ". The picture is the normal one. On a Steam Deck it needs the OLED model, Game Mode, and HDR on in "
                 "Steam's Display settings.";

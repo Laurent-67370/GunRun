@@ -14,7 +14,7 @@ inline bool OnPhone() {
 inline bool NotOnPhone(const std::string &title) {
     static const char *const titles[] = {
         // The app always fills the screen, and has no shaders yet
-        "Full screen", "V-Sync", "Shader", "Shader driver", "HDR",
+        "Full screen", "V-Sync", "Shader", "Shader driver",
         // Android stops the game by itself when another app is in front
         "Pause when you switch away", "Mute in the background", "Esc closes the game",
         // The touch controls have settings of their own (TouchPad.java)
