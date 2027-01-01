@@ -72,7 +72,7 @@ configure() {
 		"$PYTHON" "$HERE/mac/init_h.py" "$GEN/default/metalslugxx_init.h" || exit 1
 	fi
 	"$CMAKE" -S "$GAME" -B "$B" -G Ninja -DCMAKE_MAKE_PROGRAM="$NINJA" -DCMAKE_BUILD_TYPE=Release -DCMAKE_C_COMPILER=clang -DCMAKE_CXX_COMPILER=clang++ \
-		"${ON[@]}" "${L[@]}" -DPython3_EXECUTABLE="$PYTHON" \
+		"${ON[@]}" "${L[@]}" -U "SNAPPY_HAVE_*" -DPython3_EXECUTABLE="$PYTHON" \
 		"-DCMAKE_C_FLAGS=$F" "-DCMAKE_CXX_FLAGS=$F $X -DREXGLUE_ENABLE_PERF_COUNTERS" \
 		-DREXSDK_DIR="$SRC" -DSLUG="$SLUG" -DREXGLUE_ENABLE_TRACY=OFF -DREXGLUE_BUILD_TESTS=OFF > "$B/configure.txt" 2>&1 || { tail -20 "$B/configure.txt"; exit 1; }
 }
