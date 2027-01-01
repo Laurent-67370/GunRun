@@ -8,8 +8,8 @@ PAGE="-Wl,-z,max-page-size=16384"	# (Android 15 has phones with pages of 16 KB)
 # (a plain char has a sign and a * b + c is rounded twice, as on the PC)
 TARGET="--target=aarch64-linux-android29 -fPIC -fvisibility=hidden -fsigned-char -ffp-contract=off -DSLUG_PHONE"
 TOOLCHAIN=-DCMAKE_TOOLCHAIN_FILE=$MS6_NDK/build/cmake/android.toolchain.cmake
-COREOPT=(-DANDROID_ABI=arm64-v8a -DANDROID_PLATFORM=android-29 -DANDROID_STL=c++_static "-DCMAKE_SHARED_LINKER_FLAGS=$PAGE" -DMS6_DSP_CODE=OFF)
-export CFLAGS=-fsigned-char CXXFLAGS=-fsigned-char
+COREOPT=(-DANDROID_ABI=arm64-v8a -DANDROID_PLATFORM=android-29 -DANDROID_STL=c++_static "-DCMAKE_SHARED_LINKER_FLAGS=$PAGE" -DMS6_DSP_CODE=OFF
+	"-DCMAKE_C_FLAGS=-fsigned-char -ffile-prefix-map=$MS6=ms6" "-DCMAKE_CXX_FLAGS=-fsigned-char -ffile-prefix-map=$MS6=ms6")	# (the NDK's cmake file takes no CFLAGS from outside)
 ZLIBINC=$NDK/sysroot/usr/include; ZLIBLIB=$NDK/sysroot/usr/lib/aarch64-linux-android/29/libz.so
 LINK="--target=aarch64-linux-android29 -shared -static-libstdc++ $PAGE -Wl,-Bsymbolic -Wl,-z,defs -s"
 GAMEOPT=$TARGET; GAMELINK="$LINK -Wl,-soname,$GAMELIB -llog -lm"; PLAYLINK="$LINK -Wl,-z,relro -Wl,-soname,libmslug6.so"
