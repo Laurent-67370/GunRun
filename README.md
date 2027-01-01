@@ -10,7 +10,7 @@ shaders, training tools and Score attack.</b></p>
 
 <p align="center">
   <a href="LICENSE"><img alt="License: GPL-3.0" src="https://img.shields.io/badge/license-GPL--3.0-blue"></a>
-  <img alt="Platforms" src="https://img.shields.io/badge/platforms-Windows%20%7C%20Linux%20x86--64%20%7C%20macOS-informational">
+  <img alt="Platforms" src="https://img.shields.io/badge/platforms-Windows%20%7C%20Linux%20%7C%20macOS%20%7C%20Android-informational">
 </p>
 
 <p align="center">
@@ -264,12 +264,14 @@ own copy in the `roms` folder and GunRun adds it when you start XX, or choose it
 | Widescreen, 16:9 and 16:10 | Working in every game. You may still see small faults at the sides |
 | Walking and shooting across the whole wide picture | Working in every game |
 | 60fps | Working in every game. Short stretches can still run without the extra pictures |
-| HDR | Working, tested on the Steam Deck OLED |
+| HDR | Working, tested on the Steam Deck OLED and on a Mac |
 | Shaders and borders | Working in every game |
 | Save states | Working in 1 to 6. XX has its own save |
 | Windows 10 and 11 | Tested the most |
 | Linux, x86-64 | New, with much less testing than Windows |
-| Mac, Apple silicon and Intel | Experimental: new in 1.0.6, tested on one M1 so far |
+| Mac, Apple silicon and Intel | Experimental: tested on one M1 so far, not yet on a real Intel Mac |
+| Android | Experimental: new in 1.0.7 |
+| Linux on ARM64 | Experimental: new in 1.0.7, not yet tried on a real device |
 | Online play | Planned for 1.1, see the [Roadmap](#roadmap) |
 
 Please report anything that looks or plays wrong in [Issues](../../issues). Say which game and mission it was, and add the
@@ -322,10 +324,12 @@ Not every game has every option. The launcher says which games a setting is for.
 
 | System | What to get |
 | --- | --- |
-| Windows 10 or 11, 64 bit | `GunRun-v1.0.6-Windows-x64.zip` |
-| Linux, x86-64 | `GunRun-v1.0.6-Linux-x64.tar.gz` |
-| Mac, Apple silicon (experimental) | `GunRun-v1.0.6-macOS-arm64.dmg` |
-| Mac, Intel (experimental) | `GunRun-v1.0.6-macOS-x86_64.dmg` |
+| Windows 10 or 11, 64 bit | `GunRun-v1.0.7-Windows-x64.zip` |
+| Linux, x86-64 | `GunRun-v1.0.7-Linux-x64.tar.gz` |
+| Linux, ARM64 (experimental) | `GunRun-v1.0.7-Linux-arm64.tar.gz` |
+| Android 10 or newer, ARM64 (experimental) | `GunRun-v1.0.7-Android.apk` |
+| Mac, Apple silicon (experimental) | `GunRun-v1.0.7-macOS-arm64.dmg` |
+| Mac, Intel (experimental) | `GunRun-v1.0.7-macOS-x86_64.dmg` |
 
 **Windows:** unpack it anywhere except Program Files, and start `GunRun.exe`. The programs aren't signed. If Windows warns
 you, choose More info, then Run anyway.
@@ -333,6 +337,9 @@ you, choose More info, then Run anyway.
 **Mac:** open the `.dmg` and drag GunRun into Applications. The app isn't signed with an Apple account, so macOS refuses it the
 first time. Open it once, close the message, then go to System Settings, Privacy & Security, and choose Open Anyway. After
 that it opens normally.
+
+**Android:** open the `.apk` on your phone or tablet and allow the installation when Android asks. Then add your ROMs on the first
+screen.
 
 **Linux:** unpack it on the computer it will run on, because copying through Windows or a USB stick can lose the files'
 permissions. Double-click `gunrun.sh` and choose Execute, or type `bash gunrun.sh`. It's a native program, you don't need
@@ -501,13 +508,10 @@ The game never sees that picture. Its logic, timing and difficulty stay as they 
 
 ## Roadmap
 
-**Main focus now: Android and Linux on ARM**
+**Main focus now: the new systems**
 
-These are built from 1.0.6. Work on 1.1 starts once GunRun runs on all of them.
-
-- **Android version**
-- **Mac version:** out since 1.0.6 as experimental. Next come the faults you report.
-- **Linux on ARM**
+Android, Linux on ARM64 and the Mac are out as experimental versions. If you have one of them, tell us in
+[Issues](../../issues) how it runs. Work on 1.1 starts once the worst faults you report are fixed.
 
 **Planned for 1.1, after that**
 
@@ -540,7 +544,7 @@ These are built from 1.0.6. Work on 1.1 starts once GunRun runs on all of them.
 - **Classic sounds in 6 and XX** ([requested here](../../issues/51)): an option to play them with the sound effects of the
   Neo Geo games.
 - **Nintendo Switch** ([requested here](../../issues/59)): a homebrew version for consoles that can run it. It has the same kind of
-  processor as the phones, so the Android and Linux on ARM versions come first and show what's possible.
+  processor as the phones, so the Android and Linux on ARM64 versions show what's possible.
 - **Custom levels** for the Neo Geo games.
 
 Missing something? Suggest it in [Issues](../../issues).
