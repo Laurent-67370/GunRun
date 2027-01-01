@@ -147,6 +147,11 @@ bool NotHere(const std::string& title) {
   for (const char* one : {"Full screen", "V-Sync", "Pause when you switch away", "Mute in the background", "Esc closes the game"}) if (title == one) return true;
   return false;
 }
+// HDR is hidden where the phone's screen has none, unless it was turned on: then its row says why the picture is the normal one
+bool NoHdrHere() {
+  const char* has = std::getenv("SLUG_HDR");
+  return !(has && *has == '1') && rex::cvar::GetFlagByName("hdr") == "false";
+}
 }  // namespace
 void TellTools(bool fast, bool stopped) {
   static int told = 0;
@@ -236,7 +241,8 @@ void Configure(bool opening = true) {
   g_makers = int(c.commands.size());
   c.commands.push_back({"Debug", "Open debug menu", "Works during a mission. A chooses, B goes back. The first row closes it."});
 #ifdef __ANDROID__
-  for (auto& f : c.features) if (NotHere(f.title)) f.category = kHidden;
+  const bool no_hdr = NoHdrHere();
+  for (auto& f : c.features) if (NotHere(f.title) || (no_hdr && (f.title == "HDR" || f.category == "HDR settings"))) f.category = kHidden;
   for (auto& one : c.commands) if (NotHere(one.title)) one.category = kHidden;
 #endif
   c.value = [](size_t i) { return Now(i); };
@@ -246,6 +252,9 @@ void Configure(bool opening = true) {
   c.pages.push_back({SLUG_RUSH_TITLE, "Game", SLUG_RUSH_PAGE_WORDS, false});
   c.pages.push_back({"Hit boxes", "Training", "What can hit what.", false, {MenuRow::ResetPage}});
   c.pages.push_back({"Debug", "Training", "The makers' own tools for testing the game.", false, {MenuRow::ResetPage}});
+#ifdef __ANDROID__
+  if (!no_hdr)
+#endif
   c.pages.push_back({"HDR settings", "Display", "How bright and strong the HDR picture is.", false, {MenuRow::ResetPage}});
   // The rows' order on a page, by name; those not named come after them, and Reset all is last, below a line
   for (recomp::MenuPage& p : c.pages) {
@@ -298,7 +307,8 @@ unsigned Held(bool* opener) {
   if (!rex::options::away) {
     const auto key = [&](int k, unsigned bit) { if (Down(k)) keys |= bit; };
     key(VK_UP, recomp::kMenuUp); key(VK_DOWN, recomp::kMenuDown); key(VK_LEFT, recomp::kMenuLeft); key(VK_RIGHT, recomp::kMenuRight);
-    key(VK_RETURN, recomp::kMenuConfirm); key(VK_SPACE, recomp::kMenuConfirm); key(VK_BACK, recomp::kMenuBack);
+    if (!Down(VK_MENU)) key(VK_RETURN, recomp::kMenuConfirm);  // (Alt+Enter is full screen)
+    key(VK_SPACE, recomp::kMenuConfirm); key(VK_BACK, recomp::kMenuBack);
     key('Q', recomp::kMenuTabPrev); key('E', recomp::kMenuTabNext); key(VK_DELETE, recomp::kMenuDefault);
     *opener |= Down(VK_ESCAPE) || Down(0x70);  // (F1)
     auto* input = static_cast<rex::input::InputSystem*>(g_host.runtime()->input_system());
@@ -318,7 +328,7 @@ unsigned Held(bool* opener) {
       if (b & X_INPUT_GAMEPAD_LEFT_SHOULDER) pads |= recomp::kMenuTabPrev;
       if (b & X_INPUT_GAMEPAD_RIGHT_SHOULDER) pads |= recomp::kMenuTabNext;
       const uint16_t chord = X_INPUT_GAMEPAD_START | X_INPUT_GAMEPAD_BACK;
-      *opener |= (b & chord) == chord;  // (the keyboard's; a pad's: PadsChord)
+      *opener |= (b & chord) == chord && rex::cvar::GetFlagByName("select_menu") == "true";  // (the keyboard's; a pad's: PadsChord)
     }
   }
   *opener |= !rex::options::away && PadsChord();
@@ -422,6 +432,11 @@ bool MenuStep() {
   next = Clock::now() + std::chrono::milliseconds(16);
   bool opener = false;
   unsigned held = Held(&opener);
+  // F11 and Alt+Enter: full screen, or the window again, and the row goes along (the window does Alt+Enter itself on Windows)
+  static bool full_was = true;
+  const bool full = !rex::options::away && !slug_crt_on() && (Down(0x7A) || (Down(VK_MENU) && Down(VK_RETURN)));
+  if (full && !std::exchange(full_was, full)) Set(RowAt("fullscreen"), !Now(RowAt("fullscreen")));
+  full_was = full;
   const std::string test = g_host.test.exchange(0) ? g_host.test_keys() : "";
   const bool pressed = opener && !opener_was;
   opener_was = opener;

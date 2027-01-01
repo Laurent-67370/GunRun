@@ -26,6 +26,7 @@
 #endif
 
 REXCVAR_DEFINE_BOOL(pause_unfocused, false, "Options", "Pause when you switch away");
+REXCVAR_DEFINE_BOOL(select_menu, true, "Options", "Select opens the menu; off: Select and Start are the game's");
 REXCVAR_DEFINE_BOOL(esc_quits, false, "Options", "Esc closes the game");
 REXCVAR_DEFINE_BOOL(rapid_fire, false, "Options", "Rapid fire");
 REXCVAR_DEFINE_BOOL(frontal_attack, false, "Options", "Frontal attack with shoot and jump together, the game's own setting");
