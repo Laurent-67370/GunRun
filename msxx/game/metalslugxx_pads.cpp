@@ -42,6 +42,8 @@ const char* KeyName(SDL_Scancode key);
 #define SDL_GetWindowPixelDensity(w) 1.0f
 #include "../menu/button_panel.h"
 
+const char* msxx_makers_open();  // metalslugxx_own.cpp
+
 namespace metalslugxx {
 namespace {
 using namespace rex::input;
@@ -160,7 +162,11 @@ uint16_t StartBack(uint32_t user, uint16_t bits) {  // g_lock is held
   if (!SelectMenu() && !g_raw) {  // the game's own, for its debug menu (Back by itself would be the keyboard's Call the Slug)
     a.spent = false, a.until[0] = a.until[1] = {};
     a.held = bits & kGuide;
-    return uint16_t(bits & ~(kGuide | (two == kTwo ? 0 : kBack)));
+    static std::chrono::steady_clock::time_point last[2];
+    const bool both = two == kTwo, makers = both && rex::cvar::GetFlagByName("debug_menu") == "true";
+    if (makers && now - last[user] > std::chrono::milliseconds(250)) msxx_makers_open();  // (the game's own way there is locked: metalslugxx_own.cpp)
+    if (both) last[user] = now;
+    return uint16_t(bits & ~(kGuide | (makers ? kTwo : both ? 0 : kBack)));
   }
   if (two == kTwo || (g_raw && two)) a.spent = true;
   if (g_raw) a.until[0] = a.until[1] = {};
