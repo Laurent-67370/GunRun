@@ -7,13 +7,16 @@ import android.app.Activity;
 import android.app.LocaleManager;
 import android.content.Context;
 import android.content.res.Configuration;
+import android.database.Cursor;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
 import android.graphics.Canvas;
 import android.graphics.Paint;
 import android.graphics.drawable.BitmapDrawable;
+import android.net.Uri;
 import android.os.Build;
 import android.os.LocaleList;
+import android.provider.OpenableColumns;
 import android.view.Gravity;
 import android.view.View;
 import android.view.WindowInsets;
@@ -73,6 +76,17 @@ abstract class Look extends Activity {
         } catch (IOException e) {
             throw new IllegalStateException(e); // (it is in every APK: tools/android_apk.py)
         }
+    }
+
+    // What a file the player picked is called
+    String nameOf(Uri file) {
+        try (Cursor found = getContentResolver().query(file, new String[] {OpenableColumns.DISPLAY_NAME}, null, null, null)) {
+            if (found != null && found.moveToFirst() && found.getString(0) != null)
+                return found.getString(0);
+        } catch (RuntimeException e) {
+            android.util.Log.w("GunRun", "name", e);
+        }
+        return file.getLastPathSegment() == null ? "?" : file.getLastPathSegment();
     }
 
     int dp(float size) {

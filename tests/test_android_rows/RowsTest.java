@@ -49,6 +49,7 @@ public final class RowsTest {
         presets();
         every();
         saves();
+        saveFiles();
         scores();
         System.exit(failed == 0 ? 0 : 1);
     }
@@ -161,6 +162,62 @@ public final class RowsTest {
         same("autosave", Saves.newest(folder).slot, 100);
         write(new File(folder, "state3.bin.part"), "a");
         same("no other file", Saves.newest(folder).slot, 100);
+    }
+
+    // Out of one app, into another and a PC's folder
+    private static void saveFiles() throws Exception {
+        File one = folder(), two = folder(), zip = new File(folder(), "saves.zip");
+        same("nothing", SaveFiles.any(one), false);
+        write(new File(one, "mslug3/saves/full/state1.bin"), "new");
+        write(new File(one, "mslug3/saves/full/state1.bin.info"), "where=Mission 3\n");
+        write(new File(one, "mslug3/saves/full/left-here"), "0");
+        write(new File(one, "mslug3/files/256-p1.p1"), "a ROM");
+        write(new File(one, "mslug2/saves/turbo-original-console/mslug2-7.slot"), "b");
+        write(new File(one, "mslug6/saves/settings.ini"), "c");
+        write(new File(one, "mslug/saves/score_attack.txt"), "d");
+        write(new File(one, "mslugxx/saves/options.txt"), "e");
+        String own = "mslugxx/saves/" + SaveFiles.PROGRESS + "/58410972/00000001/MetalSlugXX.sav/ML_XBLA_Options";
+        write(new File(one, own), "f");
+        new File(one, "mslug3/saves/full/state1.bin").setLastModified(1767225600000L);
+        SaveFiles.write(one, new java.io.FileOutputStream(zip));
+        write(new File(two, "mslug3/saves/full/state1.bin"), "old");
+        write(new File(two, "mslug3/saves/full/state1.bin.thumb"), "old");
+        same("found", java.util.Arrays.toString(SaveFiles.look(zip, two)), "[4, 1]");
+        same("kept", SaveFiles.take(zip, two, false), 3);
+        same("the old one", Files.readString(new File(two, "mslug3/saves/full/state1.bin").toPath()), "old");
+        same("replaced", SaveFiles.take(zip, two, true), 4);
+        List<Saves.Save> all = Saves.all(new File(two, "mslug3"));
+        same("the new one", Files.readString(all.get(0).file.toPath()) + all.get(0).where + all.size(), "newMission 31");
+        same("its time", all.get(0).file.lastModified(), 1767225600000L);
+        same("not the old picture", new File(two, "mslug3/saves/full/state1.bin.thumb").exists(), false);
+        same("XX's", Files.readString(new File(two, own).toPath()), "f");
+        same("no ROM, no settings", new File(two, "mslug3/files").exists() || new File(two, "mslug6").exists()
+            || new File(two, "mslugxx/saves/options.txt").exists(), false);
+        Saves.Save turbo = Saves.all(new File(two, "mslug2")).get(0);
+        same("made in", turbo.turbo + " " + turbo.full + " " + turbo.console + " " + turbo.slot, "true false true 7");
+        // A PC's whole folder, and names that lead elsewhere
+        try (java.util.zip.ZipOutputStream out = new java.util.zip.ZipOutputStream(new java.io.FileOutputStream(zip))) {
+            for (String name : new String[] {"GunRun/user/mslug4/saves/original/state2.bin", "mslug5\\saves\\full\\state3.bin",
+                     "mslug4/saves/full/../../../../x.bin", "mslugxx/saves/" + SaveFiles.PROGRESS + "/../../../x", "x.txt"}) {
+                out.putNextEntry(new java.util.zip.ZipEntry(name));
+                out.write('z');
+            }
+        }
+        same("a PC's", SaveFiles.take(zip, two, false), 2);
+        same("its place", new File(two, "mslug4/saves/original/state2.bin").isFile()
+            && new File(two, "mslug5/saves/full/state3.bin").isFile(), true);
+        // XX's own save: two missions finished
+        java.nio.ByteBuffer words = java.nio.ByteBuffer.allocate(1616);
+        words.put(48, (byte) 2);
+        words.putInt(0, ~words.getInt(48));
+        Files.write(new File(two, own).toPath(), words.array());
+        same("the next mission", Saves.lastMission(new File(two, "mslugxx")), 3);
+        words.put(100, (byte) 1);
+        Files.write(new File(two, own).toPath(), words.array());
+        same("a wrong sum", Saves.lastMission(new File(two, "mslugxx")), 0);
+        byte[] dots = {'R', 'C', 'T', 'H', 'U', 'M', 'B', '1', 1, 0, 1, 0, 1, 2, (byte) 255};
+        Files.write(new File(two, "a.thumb").toPath(), dots);
+        same("a picture", java.util.Arrays.toString(Saves.picture(new File(two, "a"))), "[1, 1, " + 0xff0102ff + "]");
     }
 
     private static void scores() throws Exception {

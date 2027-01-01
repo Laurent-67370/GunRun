@@ -17,7 +17,9 @@ import java.nio.file.Files;
 import java.nio.file.StandardCopyOption;
 import java.util.ArrayList;
 import java.util.Enumeration;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.zip.CRC32;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipException;
@@ -26,9 +28,23 @@ import java.util.zip.ZipFile;
 final class RomImport {
     int kept, unknown, notZip;
     final List<String> damaged = new ArrayList<>(); // (names in the zip)
+    final List<Zip> zips = new ArrayList<>(); // what each was, for RomCheck
+
+    static final class Zip {
+        final String name;
+        final Map<String, Long> files = new LinkedHashMap<>(); // with the checksum the zip gives
+        boolean opens = true, damaged;
+        Zip(String name) {
+            this.name = name;
+        }
+    }
+
     private final byte[] buf = new byte[1 << 16];
 
-    void zip(InputStream in, File games) throws IOException {
+    void zip(String name, InputStream in, File games) throws IOException {
+        Zip now = new Zip(name);
+        int before = damaged.size();
+        zips.add(now);
         if (!games.isDirectory() && !games.mkdirs())
             throw new IOException("cannot make " + games);
         File copy = new File(games, "import.zip"), part = new File(games, "import.part");
@@ -37,13 +53,17 @@ final class RomImport {
             try (ZipFile zip = new ZipFile(copy)) {
                 for (Enumeration<? extends ZipEntry> all = zip.entries(); all.hasMoreElements();) {
                     ZipEntry e = all.nextElement();
-                    if (!e.isDirectory())
-                        one(zip, e, part, games);
+                    if (e.isDirectory())
+                        continue;
+                    now.files.put(e.getName(), e.getCrc());
+                    one(zip, e, part, games);
                 }
             } catch (ZipException e) {
+                now.opens = false;
                 notZip++;
             }
         } finally {
+            now.damaged = damaged.size() > before;
             copy.delete();
             part.delete();
         }

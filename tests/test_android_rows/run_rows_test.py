@@ -8,7 +8,7 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 APP = HERE.parents[1] / 'android'
 SOURCE = APP / 'src/local/gunrun'
-FILES = ('Rows', 'Choices', 'Setup', 'Saves', 'Scores')
+FILES = ('Rows', 'Choices', 'Setup', 'Saves', 'SaveFiles', 'Games', 'Scores')
 
 failed = False
 texts = [dict(re.findall(r'<string name="(\w+)">(.*)</string>', (APP / 'res' / folder / 'strings.xml').read_text('utf8')))

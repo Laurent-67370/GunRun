@@ -23,10 +23,14 @@ public class GamesTest {
         RomImport r = new RomImport();
         for (int i = 2; i < a.length; i++)
             try (FileInputStream in = new FileInputStream(a[i])) {
-                r.zip(in, games);
+                r.zip(new File(a[i]).getName(), in, games);
             }
         System.out.println(
             "kept " + r.kept + " unknown " + r.unknown + " damaged " + r.damaged + " notzip " + r.notZip);
+        for (RomImport.Zip zip : r.zips) {
+            RomCheck c = RomCheck.of(games, zip);
+            System.out.println("said " + c.file + " " + c.kind + " " + (c.game == null ? "-" : c.game.id) + " " + c.part + "+" + c.more);
+        }
         System.out.println("missing neogeo " + Games.missingBios(games).size());
         for (Games.Game g : Games.ALL)
             System.out.println(

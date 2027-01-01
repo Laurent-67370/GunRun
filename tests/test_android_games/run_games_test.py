@@ -70,6 +70,7 @@ def damage(file, name):
 
 def test(folder):
     subprocess.run(['javac', '-d', folder / 'classes', SOURCE / 'Games.java', SOURCE / 'RomImport.java',
+                    SOURCE / 'RomCheck.java',
                     HERE / 'GamesTest.java'], check=True)
 
     def java(*arguments):
@@ -135,6 +136,40 @@ def test(folder):
     (folder / 'not.zip').write_bytes(b'hello')
     out = java('import', folder / 'none', folder / 'not.zip')
     check('kept 0 unknown 0 damaged [] notzip 1' in out, 'a file that is no zip does no harm')
+    check('said not.zip NOT_OPEN' in out, 'and is said so')
+
+    def said(what, kind, *files):
+        folder_now = folder / f'said{len(list(folder.glob("said*")))}'
+        given = java('import', folder_now, *files).splitlines()
+        check(f'said {kind}' in given, what + ('' if f'said {kind}' in given else f': {[l for l in given if l[:4] == "said"]}'))
+
+    def part(name, files, **changes):
+        place = folder / 'parts'
+        place.mkdir(exist_ok=True)
+        return make_set(place / name, {**files, **changes})
+
+    three, turbo, six = sets['mslug3'], sets['mslug2t'], sets['mslug6']
+    first, second = list(three)[:2]
+    alone = {n: c for n, c in turbo.items() if c not in sets['mslug2'].values()}
+    said('a whole set', 'mslug3.zip READY mslug3 +0', zips['neogeo'], zips['mslug3'])
+    said('without neogeo.zip', 'mslug3.zip NEEDS_NEOGEO mslug3 +0', zips['mslug3'])
+    said('neogeo.zip itself', 'neogeo.zip BOARD - +0', zips['neogeo'])
+    fewer = {n: c for n, c in three.items() if n not in (first, second)}
+    said('two files missing', f'mslug3.zip MISSING mslug3 {first}+1', zips['neogeo'], part('mslug3.zip', fewer))
+    said('a file of another version', f'mslug3.zip OTHER_VERSION mslug3 {first}+0',
+         part('mslug3.zip', {**three, first: '12345678'}))
+    said('nothing of the game', 'mslug5.zip NONE mslug5 +0', part('mslug5.zip', {'a.bin': '12345678'}))
+    said('another name', 'my game (1).zip NEEDS_NEOGEO mslug3 +0', part('my game (1).zip', three))
+    said('only what is new in Turbo', 'mslug2t.zip TURBO_ALONE mslug2t +0', part('mslug2t.zip', alone))
+    said('with Metal Slug 2', 'mslug2t.zip READY mslug2t +0', zips['neogeo'], part('mslug2t.zip', alone), zips['mslug2'])
+    board = {n: c for n, c in six.items() if n == 'bios0.ic23'}
+    game = {n: c for n, c in six.items() if n != 'bios0.ic23'}
+    said('6 without its board', 'mslug6.zip NEEDS_AWBIOS mslug6 +0', part('mslug6.zip', game))
+    said('6 in two parts', 'awbios.zip READY mslug6 +0', part('awbios.zip', board), part('mslug6.zip', game))
+    program = next(n for n in three if 'p1' in n or 'pg1' in n)
+    hurt = part('mslug3.zip', three)
+    damage(hurt, program)
+    said('a damaged file', f'mslug3.zip DAMAGED mslug3 {program}+0', zips['neogeo'], hurt)
     if sys.argv[1:]:
         print(java('import', folder / 'given', *(Path(name).resolve() for name in sys.argv[1:])))
 

@@ -12,6 +12,7 @@ import android.graphics.Color;
 import android.graphics.Rect;
 import android.graphics.drawable.GradientDrawable;
 import android.graphics.drawable.StateListDrawable;
+import android.net.Uri;
 import android.os.Bundle;
 import android.util.Log;
 import android.view.Gravity;
@@ -23,14 +24,21 @@ import android.widget.TextView;
 
 import java.io.File;
 import java.io.IOException;
+import java.io.InputStream;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.StandardCopyOption;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 
 public class SettingsActivity extends Look {
     private static final int[] PRESETS = {R.string.modern, R.string.modern_60, R.string.widescreen, R.string.arcade,
         R.string.custom};
     private static final int[] PRESET_WORDS = {R.string.modern_words, R.string.modern_60_words, R.string.widescreen_words,
         R.string.arcade_words, R.string.custom_words};
+    private static final int ADD_MUSIC = 1;
+    private static final String MUSIC = ".+\\.(ogg|oga|flac|mp3|wav)"; // (lib/neogecomp/port/soundtrack.cpp)
     private Rows texts;
     private Games.Game game; // Null: for all of them
     private Choices.OfAll all;
@@ -172,6 +180,8 @@ public class SettingsActivity extends Look {
                     }
                     if (pass == 0 || more)
                         add(row);
+                    if (own != null && row.name.equals("custom_soundtrack"))
+                        addMusic();
                 }
         }
         if (own == null && tab.equals("System"))
@@ -230,6 +240,125 @@ public class SettingsActivity extends Look {
             names.add(texts.tr(one));
         add(row.name, texts.tr(row.title), texts.tr(row.words), own == null ? note(row) : "", names, choices.shown(row),
             choices.locked(row) ? null : to -> choices.choose(row, to));
+    }
+
+    // The folder the game reads: beside its settings (shared/slug_music.h)
+    private File music() {
+        return new File(Setup.settings(Games.home(LauncherActivity.gamesFolder(this), game)).getParentFile(), "soundtrack");
+    }
+
+    private List<String> songs() {
+        List<String> names = new ArrayList<>();
+        String[] all = music().list();
+        for (String one : all == null ? new String[0] : all)
+            if (one.toLowerCase(Locale.ROOT).matches(MUSIC))
+                names.add(one);
+        names.sort(String.CASE_INSENSITIVE_ORDER);
+        return names;
+    }
+
+    // The PC opens the folder itself: an app's own can't be opened on a phone, so its files are shown here
+    private void addMusic() {
+        int count = songs().size();
+        add("soundtrack", getString(R.string.music), getString(R.string.music_words), "",
+            List.of(count == 0 ? getString(R.string.music_empty) : getString(R.string.music_count, count)), 0,
+            to -> showMusic());
+    }
+
+    private void showMusic() {
+        List<String> names = songs();
+        AlertDialog.Builder box = new AlertDialog.Builder(this)
+            .setTitle(R.string.music)
+            .setPositiveButton(R.string.music_add, (dialog, which) -> {
+                Intent i = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+                i.addCategory(Intent.CATEGORY_OPENABLE);
+                i.setType("*/*");
+                i.putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true);
+                startActivityForResult(i, ADD_MUSIC);
+            })
+            .setNeutralButton(R.string.music_names, (dialog, which) -> showSongNames())
+            .setNegativeButton(R.string.back, null);
+        if (names.isEmpty())
+            box.setMessage(R.string.music_none);
+        else
+            box.setItems(names.toArray(new String[0]), (dialog, which) -> new AlertDialog.Builder(this)
+                .setMessage(getString(R.string.music_remove, names.get(which)))
+                .setPositiveButton(R.string.remove, (d, w) -> {
+                    new File(music(), names.get(which)).delete();
+                    fill();
+                    showMusic();
+                })
+                .setNegativeButton(android.R.string.cancel, (d, w) -> showMusic())
+                .show());
+        box.show();
+    }
+
+    // songs.txt: the game writes it when it starts
+    private void showSongNames() {
+        String text = "";
+        try {
+            File list = new File(music(), "songs.txt");
+            if (list.isFile())
+                text = new String(Files.readAllBytes(list.toPath()), StandardCharsets.UTF_8);
+        } catch (IOException e) {
+            Log.e("GunRun", "songs.txt", e);
+        }
+        new AlertDialog.Builder(this)
+            .setTitle(R.string.music_names)
+            .setMessage(text.isEmpty() ? getString(R.string.music_no_names) : text)
+            .setPositiveButton(android.R.string.ok, (dialog, which) -> showMusic())
+            .show();
+    }
+
+    @Override
+    protected void onActivityResult(int request, int result, Intent data) {
+        super.onActivityResult(request, result, data);
+        if (request != ADD_MUSIC || result != RESULT_OK || data == null)
+            return;
+        List<Uri> files = new ArrayList<>();
+        if (data.getClipData() != null)
+            for (int i = 0; i < data.getClipData().getItemCount(); i++)
+                files.add(data.getClipData().getItemAt(i).getUri());
+        else if (data.getData() != null)
+            files.add(data.getData());
+        File folder = music();
+        AlertDialog wait = new AlertDialog.Builder(this).setMessage(R.string.copying).setCancelable(false).show();
+        new Thread(() -> {
+            List<String> not = new ArrayList<>();
+            String wrong = "";
+            try {
+                Files.createDirectories(folder.toPath());
+                for (Uri file : files) {
+                    String name = nameOf(file).replaceAll("[/\\\\]", "_");
+                    if (!name.toLowerCase(Locale.ROOT).matches(MUSIC)) {
+                        not.add(name);
+                        continue;
+                    }
+                    File part = new File(folder, name + ".part");
+                    try (InputStream in = getContentResolver().openInputStream(file)) {
+                        Files.copy(in, part.toPath(), StandardCopyOption.REPLACE_EXISTING);
+                        Files.move(part.toPath(), new File(folder, name).toPath(), StandardCopyOption.REPLACE_EXISTING);
+                    } finally {
+                        part.delete();
+                    }
+                }
+            } catch (Exception e) {
+                wrong = getString(R.string.copy_failed, e);
+            }
+            if (!not.isEmpty())
+                wrong += (wrong.isEmpty() ? "" : "\n\n") + getString(R.string.music_not, String.join(", ", not));
+            String said = wrong;
+            runOnUiThread(() -> {
+                if (isFinishing() || isDestroyed())
+                    return;
+                wait.dismiss();
+                fill();
+                if (said.isEmpty())
+                    showMusic();
+                else
+                    new AlertDialog.Builder(this).setMessage(said).setPositiveButton(android.R.string.ok, null).show();
+            });
+        }).start();
     }
 
     // Which games a row is for, and which have another choice of their own

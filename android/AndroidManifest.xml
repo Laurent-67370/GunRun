@@ -34,6 +34,10 @@
             android:exported="false"
             android:screenOrientation="fullUser"
             android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboard|keyboardHidden" />
+        <activity android:name="local.gunrun.SavesActivity"
+            android:exported="false"
+            android:screenOrientation="fullUser"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboard|keyboardHidden" />
         <activity android:name="local.gunrun.GameActivity"
             android:exported="false"
             android:screenOrientation="sensorLandscape"

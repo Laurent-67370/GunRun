@@ -39,11 +39,13 @@ import java.io.InputStreamReader;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.util.ArrayList;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
+import java.util.Set;
 
 public class LauncherActivity extends Look {
-    private static final int PICK = 1, WAY = 2, SETTINGS = 3;
+    private static final int PICK = 1, WAY = 2, SETTINGS = 3, SAVES = 4;
     private static final int[] COLORS = {Color.rgb(176, 74, 36), Color.rgb(196, 138, 34), Color.rgb(140, 44, 52),
         Color.rgb(48, 112, 84), Color.rgb(52, 92, 140), Color.rgb(104, 76, 136), Color.rgb(98, 118, 44),
         Color.rgb(44, 108, 122)};
@@ -54,6 +56,7 @@ public class LauncherActivity extends Look {
     private final List<PlateButton> ways = new ArrayList<>();
     private TextView status, state, saved;
     private Saves.Save newest;
+    private int reached; // Metal Slug XX saves by itself: the mission to go on at
     private View title;
     private ProgressBar working;
     private boolean busy;
@@ -93,14 +96,24 @@ public class LauncherActivity extends Look {
     }
 
     // Both versions of 2 can be played
-    private boolean versions(Games.Game g) {
+    private static boolean versions(Context c, Games.Game g) {
         Games.Game turbo = Games.byId("mslug2t");
-        return g != null && g.id.equals("mslug2") && packed(this).contains(turbo) && ready(turbo) && ready(g);
+        File games = gamesFolder(c);
+        return g != null && g.id.equals("mslug2") && packed(c).contains(turbo) && ready(games, turbo) && ready(games, g);
     }
 
     // The version to play: Turbo unless the player chose the other
+    static Games.Game version(Context c, Games.Game g) {
+        boolean turbo = c.getSharedPreferences("app", MODE_PRIVATE).getBoolean("turbo", true);
+        return turbo && versions(c, g) ? Games.byId("mslug2t") : g;
+    }
+
+    static void version(Context c, boolean turbo) {
+        c.getSharedPreferences("app", MODE_PRIVATE).edit().putBoolean("turbo", turbo).apply();
+    }
+
     private Games.Game version(Games.Game g) {
-        return versions(g) && getSharedPreferences("app", MODE_PRIVATE).getBoolean("turbo", true) ? Games.byId("mslug2t") : g;
+        return version(this, g);
     }
 
     @Override
@@ -144,12 +157,13 @@ public class LauncherActivity extends Look {
         scroll.setFillViewport(true); // The strips take the height there is; on a low screen they keep theirs
         scroll.setVerticalScrollBarEnabled(false);
         scroll.addView(main);
-        setScreen(header(screen.screenWidthDp >= 560), scroll);
+        setScreen(header(screen.screenWidthDp >= 640), scroll);
         refresh();
         if (!games.isEmpty())
             slots.get(games.indexOf(picked)).requestFocus(); // (for a gamepad: a finger leaves nothing in focus)
     }
 
+    // roomy: all in one row with their full words; else the buttons are in a row of their own
     private LinearLayout header(boolean roomy) {
         LinearLayout row = new LinearLayout(this);
         row.setGravity(Gravity.CENTER_VERTICAL);
@@ -167,15 +181,25 @@ public class LauncherActivity extends Look {
         status.setMaxLines(2);
         status.setPadding(dp(12), 0, dp(8), 0);
         row.addView(status, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1));
-        row.addView(button(false, roomy ? R.string.global_settings : R.string.global_short, v -> settings(null)));
-        row.addView(button(false, roomy ? R.string.add : R.string.add_short, v -> pick()), size(OWN, OWN, 0, 8, 0, 0, 0));
-        View help =
-            button(false, R.string.help, v -> tell(getString(R.string.help), getString(R.string.controls), false));
-        LinearLayout.LayoutParams last = new LinearLayout.LayoutParams(
-            LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
-        last.setMargins(dp(8), 0, 0, 0);
-        row.addView(help, last);
-        return row;
+        View[] buttons = {
+            button(false, roomy ? R.string.global_settings : R.string.global_short, v -> settings(null)),
+            button(false, R.string.saves, v -> {
+                if (!busy)
+                    startActivityForResult(new Intent(this, SavesActivity.class), SAVES);
+            }),
+            button(false, roomy ? R.string.add : R.string.add_short, v -> pick()),
+            button(false, R.string.help, v -> tell(getString(R.string.help), getString(R.string.controls), false))};
+        LinearLayout under = new LinearLayout(this);
+        for (int i = 0; i < buttons.length; i++)
+            (roomy ? row : under).addView(buttons[i], size(roomy ? OWN : 0, OWN, roomy ? 0 : 1, i == 0 ? 0 : 8, 0, 0, 0));
+        if (roomy)
+            return row;
+        LinearLayout both = column();
+        both.setBackgroundColor(Arcade.PANEL);
+        both.addView(row);
+        under.setPadding(dp(12), 0, dp(12), dp(5));
+        both.addView(under);
+        return both;
     }
 
     // The strips: in one row, or in two where they would be too narrow for a finger
@@ -226,8 +250,8 @@ public class LauncherActivity extends Look {
         play = button(true, R.string.play_large, v -> choose(picked, 0));
         box.addView(play, new LinearLayout.LayoutParams(full, own));
         last = button(false, R.string.continue_last, v -> {
-            if (newest != null)
-                choose(picked, Setup.SLOT + newest.slot);
+            if (newest != null || reached > 0)
+                choose(picked, newest != null ? Setup.SLOT + newest.slot : Setup.MISSION + 100 * reached);
         });
         box.addView(last, size(full, own, 0, 0, 8, 0, 0));
         saved = words(12, Arcade.QUIET);
@@ -270,7 +294,7 @@ public class LauncherActivity extends Look {
             .setTitle(R.string.version)
             .setSingleChoiceItems(names, version(picked) == picked ? 1 : 0,
                 (dialog, which) -> {
-                    getSharedPreferences("app", MODE_PRIVATE).edit().putBoolean("turbo", which == 0).apply();
+                    version(this, which == 0);
                     dialog.dismiss();
                     refresh();
                 })
@@ -407,7 +431,10 @@ public class LauncherActivity extends Look {
     }
 
     private boolean ready(Games.Game g) {
-        File dir = gamesFolder(this);
+        return ready(gamesFolder(this), g);
+    }
+
+    static boolean ready(File dir, Games.Game g) {
         return Games.missing(dir, g).isEmpty() && (!Games.neoGeo(g) || Games.missingBios(dir).isEmpty());
     }
 
@@ -447,15 +474,19 @@ public class LauncherActivity extends Look {
         play.show(getString(ready ? R.string.play_large : R.string.add_large));
         play.setEnabled(!busy);
         newest = ready ? newestSave(version(picked)) : null;
-        last.setVisibility(newest == null ? View.GONE : View.VISIBLE);
-        saved.setVisibility(newest == null ? View.GONE : View.VISIBLE);
+        boolean itself = ready && picked.id.equals("mslugxx");
+        reached = itself ? Saves.lastMission(Games.home(gamesFolder(this), picked)) : 0;
+        last.setVisibility(newest == null && reached == 0 ? View.GONE : View.VISIBLE);
+        saved.setVisibility(newest == null && !itself ? View.GONE : View.VISIBLE);
+        if (itself)
+            saved.setText((reached > 0 ? getString(R.string.mission, reached) + ". " : "") + getString(R.string.by_itself));
         last.setEnabled(!busy);
         if (newest != null)
             saved.setText((newest.where.isEmpty() ? getString(R.string.saved) : newest.where) + "  ·  "
                 + DateUtils.formatDateTime(this, newest.when, DateUtils.FORMAT_SHOW_DATE | DateUtils.FORMAT_SHOW_TIME));
         for (PlateButton way : ways)
             way.setEnabled(ready && !busy);
-        version.setVisibility(versions(picked) ? View.VISIBLE : View.GONE);
+        version.setVisibility(versions(this, picked) ? View.VISIBLE : View.GONE);
         version.show(getString(R.string.version) + ": "
             + getString(version(picked) == picked ? R.string.normal : R.string.turbo) + "  ▾");
         settings.setEnabled(!busy);
@@ -588,10 +619,43 @@ public class LauncherActivity extends Look {
         return 0;
     }
 
+    // What became of a file the player added, in the PC launcher's words
+    private String words(RomCheck c) {
+        boolean six = c.game != null && c.game.id.equals("mslug6");
+        String set = " " + getString(six ? R.string.rom_atomiswave : c.game == null && !c.part.isEmpty() ? R.string.rom_neogeo : R.string.rom_arcade);
+        String more = c.more > 0 ? getString(R.string.rom_more, c.more) : "";
+        switch (c.kind) {
+            case READY:
+                return getString(R.string.rom_ready, c.game.title);
+            case BOARD:
+                return getString(R.string.rom_in, c.file);
+            case NOT_OPEN:
+                return getString(R.string.rom_not_open, c.file);
+            case OTHER_ARCHIVE:
+                return getString(R.string.rom_archive, c.file);
+            case NONE:
+                return getString(R.string.rom_none, c.file) + set;
+            case MISSING:
+                return getString(R.string.rom_missing, c.file, c.part, more) + set;
+            case OTHER_VERSION:
+                return getString(R.string.rom_version, c.file, c.part, more) + set;
+            case DAMAGED:
+                return getString(R.string.rom_damaged, c.file) + set;
+            case HURT:
+                return getString(R.string.damaged, c.part, c.game.id);
+            case TURBO_ALONE:
+                return getString(R.string.rom_turbo, c.file);
+            case NEEDS_AWBIOS:
+                return getString(R.string.rom_awbios);
+            default:
+                return getString(R.string.rom_no_neogeo);
+        }
+    }
+
     @Override
     protected void onActivityResult(int request, int result, Intent data) {
         super.onActivityResult(request, result, data);
-        if (request == WAY && result == RESULT_OK && data != null)
+        if ((request == WAY || request == SAVES) && result == RESULT_OK && data != null)
             choose(Games.byId(data.getStringExtra(PlayActivity.GAME)), data.getIntExtra(PlayActivity.BEGIN, 0));
         if (request != PICK || result != RESULT_OK || data == null)
             return;
@@ -606,21 +670,18 @@ public class LauncherActivity extends Look {
         refresh();
         new Thread(() -> {
             RomImport r = new RomImport();
-            String note;
+            Set<String> said = new LinkedHashSet<>();
             try {
                 for (Uri u : uris)
                     try (InputStream in = getContentResolver().openInputStream(u)) {
-                        r.zip(in, gamesFolder(this));
+                        r.zip(nameOf(u), in, gamesFolder(this));
                     }
-                note = r.kept > 0 ? getString(R.string.copied, r.kept)
-                                  : getString(r.unknown > 0       ? R.string.none_known
-                                            : r.damaged.isEmpty() ? R.string.not_zip
-                                                                  : R.string.none_good);
-                if (!r.damaged.isEmpty())
-                    note += "\n" + getString(R.string.damaged_in_zip, String.join(", ", r.damaged));
             } catch (Exception e) {
-                note = getString(R.string.copy_failed, e);
+                said.add(getString(R.string.copy_failed, e));
             }
+            for (RomImport.Zip zip : r.zips)
+                said.add(words(RomCheck.of(gamesFolder(this), zip)));
+            String note = String.join("\n\n", said);
             final String shown = note;
             runOnUiThread(() -> {
                 busy = false;
