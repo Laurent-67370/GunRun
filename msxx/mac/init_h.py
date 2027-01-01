@@ -1,8 +1,10 @@
 # init_h.py FILE: the two places in the PC's metalslugxx_init.h (translated on Windows, not in the patch) that have to be different on
 # the Mac, as in resources/templates/codegen/init_h.inja. Changes nothing when they are there already, and stops when it doesn't know the file.
-import re, sys
+import os, re, sys
 
 path = sys.argv[1]
+if not os.path.exists(path):  # (build.sh configures before it translates: the header comes later)
+    sys.exit()
 text = before = open(path, encoding="utf-8", newline="").read().replace("\r\n", "\n")
 if "clang::musttail" not in text:
     text, found = re.subn(r"(#define DEFINE_REX_FUNC\(name\) .*\\\n.*alias.*\\\n.*\n)", lambda m: """#if REX_PLATFORM_MAC
