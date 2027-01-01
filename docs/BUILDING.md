@@ -99,6 +99,13 @@ build-tools and a platform:
 
     SLUG_ANDROID_HOME=<Android SDK> python tools/android_apk.py
 
+Shaders need librashader 0.12.1, built from its source for `aarch64-linux-android` with its C API, and the NDK's
+`libc++_shared.so`. Put them beside the games as `liblibrashader.so` and `libc++_shared.so`.
+
+Without `SLUG_ANDROID_KEY` the app is signed with a test key. An update has to be signed with the same key as the app
+before it, so for one you give out, set it to a folder with your `gunrun-release.keystore` (PKCS12, alias `gunrun`)
+and its `password.txt`.
+
 The settings, missions and bosses of its first screen are in `android/assets/rows.txt`, made from the PC's own lists.
 After a change to one of them, make it again:
 
