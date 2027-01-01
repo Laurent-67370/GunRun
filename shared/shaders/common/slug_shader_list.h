@@ -78,6 +78,9 @@ public:
     // What draws the shaders: Vulkan, unless the player says OpenGL or it couldn't (then OpenGL, till the row or the
     // shaders change)
     bool Vulkan() const {
+#ifdef __APPLE__
+        if (!hdr.Use()) return false; // (on a Mac only for HDR: slug_vk_mac.h)
+#endif
         return driver_ != 2 && noVulkan_.empty() &&
             std::none_of(layers_.begin(), layers_.end(),
                 [&](const Layer &layer) { return layer.on && notByVulkan_.count(layer.id); });

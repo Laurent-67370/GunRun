@@ -14,6 +14,13 @@
 #include <rex/ui/vulkan/instance.h>
 #include <rex/ui/vulkan/util.h>
 
+#ifdef __APPLE__
+#include <dispatch/dispatch.h>
+#include <objc/message.h>
+#include <objc/runtime.h>
+#include <pthread.h>
+#endif
+
 #include "../hdr/slug_hdr.h"
 #include "hdr_spirv.h"
 #include "tell.h"
@@ -40,6 +47,39 @@ void Say(const std::string& what) {
 // (the test build, on a screen without HDR: SLUG_HDR_TEST=yes or try: the same numbers on a plain 10 bit surface; no, off, refuse; fail: offered, but it can't be started)
 constexpr float kUsualPaper = 200;
 const char* Pretend() { return std::getenv("SLUG_HDR_TEST"); }
+#elif defined(__APPLE__)
+constexpr float kUsualPaper = 100;  // (what macOS shows as bright as every other window's white: measured with both in one window; not ITU-R BT.2408's 203)
+const char* Pretend() { return nullptr; }
+// How many times brighter than an ordinary white the screen with our window can get, 1: no HDR. macOS has to be asked on the main thread: elsewhere the last answer
+std::atomic<float> g_headroom{0}, g_room_now{1};  // (the second: at this moment; less, the brighter the screen is set)
+void AskScreen(void*) {
+  const id screen = reinterpret_cast<id (*)(Class, SEL)>(objc_msgSend)(objc_getClass("NSScreen"), sel_registerName("mainScreen"));
+  const SEL most = sel_registerName("maximumPotentialExtendedDynamicRangeColorComponentValue");
+  g_headroom = screen ? float(reinterpret_cast<double (*)(id, SEL)>(objc_msgSend)(screen, most)) : 1.0f;
+  if (screen) g_room_now = float(reinterpret_cast<double (*)(id, SEL)>(objc_msgSend)(screen, sel_registerName("maximumExtendedDynamicRangeColorComponentValue")));
+}
+float Headroom() {
+  static std::atomic<int64_t> asked{0};
+  if (pthread_main_np() && !g_headroom) AskScreen(nullptr);
+  const int64_t now = std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now().time_since_epoch()).count();
+  int64_t last = asked;
+  if (now - last >= 250 && asked.compare_exchange_strong(last, now)) dispatch_async_f(dispatch_get_main_queue(), nullptr, AskScreen);  // (another screen, perhaps)
+  return g_headroom;
+}
+bool ScreenHasHdr() { return Headroom() > 1.05f; }
+// For each picture: how far above an ordinary white it may go (slug_vk_mac.h's Room, for the other games)
+float Room() {
+  using Clock = std::chrono::steady_clock;
+  static Clock::time_point since{}, before{};
+  static float room = 0;
+  const float most = std::max(Headroom(), 1.1f);
+  const auto now = Clock::now();
+  if (room == 0 || now - before > std::chrono::seconds(1)) since = now, room = most;
+  before = now;
+  const float to = now - since < std::chrono::seconds(3) ? most : std::clamp(g_room_now.load(), 1.1f, most);
+  room += (to - room) * 0.05f;
+  return room;
+}
 #else
 constexpr float kUsualPaper = 400;  // (gamescope's --hdr-sdr-content-nits as it comes)
 const char* Pretend() { return nullptr; }
@@ -144,6 +184,14 @@ struct VulkanHdr::Impl {
     l.contrast = REXCVAR_GET(hdr_contrast);
     l.wide = REXCVAR_GET(hdr_wide);
     l.subtle = REXCVAR_GET(hdr) == "subtle";
+#ifdef __APPLE__
+    // macOS cuts off what is brighter than the screen can be. With little room Strong is Subtle, or bright skies would be one white
+    static bool little = false;
+    const float room = Room();
+    little = room < (little ? 1.55f : 1.45f);
+    l.peak = std::min(l.peak, kUsualPaper * room);
+    l.subtle = l.subtle || little;
+#endif
     return l;
   }
   void Words() {  // for the menu's row
@@ -151,6 +199,9 @@ struct VulkanHdr::Impl {
     if (!on || open) Say("");
     else if (as && !std::strcmp(as, "no")) Say("This screen has no HDR, so the picture is the normal one.");
     else if (as && !std::strcmp(as, "off")) Say("This screen has HDR, but it's switched off. Until it's on, the picture is the normal one.");
+#ifdef __APPLE__
+    else if (refused || broken) Say("HDR couldn't be used: " + why + ". The picture is the normal one.");
+#endif
     else if (refused || broken)
       Say("HDR couldn't be used: " + why + ". The picture is the normal one. On a Steam Deck it needs the OLED model, Game Mode, and HDR on in Steam's Display settings.");
   }
@@ -323,6 +374,9 @@ struct VulkanHdr::Impl {
     b.pClearValues = &p == &pictures[1] ? &kNone : &kBlack;
   }
   void Metadata(VkSwapchainKHR swapchain, const slughdr::Look& look) {  // (what the screen, or gamescope, may fit to itself)
+#ifdef __APPLE__
+    return;  // (macOS would fit the picture to the screen a second time: Look has done it)
+#endif
     if (!set_metadata || Pretend() || (swapchain == told_chain && look.peak == told_peak && look.paper == told_paper)) return;
     told_chain = swapchain;
     told_peak = look.peak;
@@ -354,12 +408,12 @@ VkImage VulkanHdr::picture() const { return impl_->pictures[0].image; }
 bool VulkanHdr::Wanted(VkSurfaceKHR surface) {
   Impl& m = *impl_;
 #ifdef __APPLE__
-  // MoltenVK offers HDR10 whatever the screen is, so nobody here knows yet if it would look right: as in the other games, not on a Mac
-  if (m.on != HdrOn()) {
-    m.on = HdrOn();
-    Say(m.on ? "HDR doesn't work on a Mac yet. The picture stays the normal one." : "");
+  // MoltenVK offers HDR10 whatever the screen is: macOS is asked
+  if (HdrOn() && !ScreenHasHdr()) {
+    m.on = true;
+    Say("This screen has no HDR, so the picture is the normal one.");
+    return false;
   }
-  return false;
 #endif
   const bool on = HdrOn();
   static int before = -1;  // for the check's lines: what the setting was
@@ -394,7 +448,7 @@ bool VulkanHdr::Pick(VkPhysicalDevice card, const std::vector<VkSurfaceFormatKHR
   Impl& m = *impl_;
   m.picked = false;
 #ifdef __APPLE__
-  return false;  // (see Wanted)
+  if (HdrOn() && !ScreenHasHdr()) return false;  // (see Wanted)
 #endif
   if (!HdrOn() || (m.on && m.broken)) return false;
   m.on = true;

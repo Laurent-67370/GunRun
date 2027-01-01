@@ -121,9 +121,6 @@ public:
 
     std::string Description() const {
         const std::string what = SlugHdrFeature()[0].description;
-#ifdef __APPLE__
-        return "HDR doesn't work on a Mac yet, so the picture is the normal one.";
-#endif
         if (offer_ == slughdr::Offer::No) {
             return "This screen has no HDR, so the picture is the normal one. " + what;
         }
@@ -131,6 +128,11 @@ public:
             return "This screen has HDR, but it's switched off in Windows (Settings, System, Display). Until it's on, "
                    "the picture is the normal one.";
         }
+#ifdef __APPLE__
+        if (on_ && !refused_.empty()) {
+            return "HDR couldn't be used: " + refused_ + ". The picture is the normal one.";
+        }
+#endif
         if (on_ && !refused_.empty()) {
             return "HDR couldn't be used: " + refused_ +
                 ". The picture is the normal one. On a Steam Deck it needs the OLED model, Game Mode, and HDR on in "

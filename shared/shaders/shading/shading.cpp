@@ -1590,7 +1590,11 @@ void Shading::ShowHdr(const uint32_t *pixels, int width, int height, const SDL_F
         drawn = Draw(at.w, at.h, false, true); // none to draw with: the picture itself
     }
     const GLuint textures[4] = {drawn, overlay ? m_overlay : 0, m_layer, shade ? 0 : m_menu};
+#ifdef __APPLE__
+    const slughdr::Numbers n(slughdr::Fits(m_look));
+#else
     const slughdr::Numbers n(m_look);
+#endif
     const vk::Light numbers = {
         {static_cast<float>(at.x), static_cast<float>(at.y), static_cast<float>(std::max(at.w, 1)),
             static_cast<float>(std::max(at.h, 1))},
