@@ -14,6 +14,11 @@
 #include <rex/ui/vulkan/instance.h>
 #include <rex/ui/vulkan/util.h>
 
+#ifdef __ANDROID__
+#include <SDL3/SDL_system.h>
+#include <SDL3/SDL_version.h>
+#include "slug_app.h"
+#endif
 #include "../hdr/slug_hdr.h"
 #include "hdr_spirv.h"
 #include "tell.h"
@@ -40,9 +45,19 @@ void Say(const std::string& what) {
 // (the test build, on a screen without HDR: SLUG_HDR_TEST=yes or try: the same numbers on a plain 10 bit surface; no, off, refuse; fail: offered, but it can't be started)
 constexpr float kUsualPaper = 200;
 const char* Pretend() { return std::getenv("SLUG_HDR_TEST"); }
+#elif defined(__ANDROID__)
+constexpr float kUsualPaper = 200;
+const char* Pretend() { return nullptr; }
 #else
 constexpr float kUsualPaper = 400;  // (gamescope's --hdr-sdr-content-nits as it comes)
 const char* Pretend() { return nullptr; }
+#endif
+#ifdef __ANDROID__
+// A driver may offer HDR10 whatever the screen is: the app has asked the screen itself (GameScreen.java)
+bool ScreenHas() {
+  static const bool has = [] { const char* s = std::getenv("SLUG_HDR"); return s && !std::strcmp(s, "1"); }();
+  return has;
+}
 #endif
 }  // namespace
 std::string HdrTrouble() {
@@ -69,6 +84,9 @@ constexpr VkFormat kFormat = VK_FORMAT_A2B10G10R10_UNORM_PACK32;  // (red in the
 constexpr VkImageSubresourceRange kWhole = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1};
 constexpr VkImageLayout kDrawn = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL, kRead = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
 const VkSurfaceFormatKHR* Find(const std::vector<VkSurfaceFormatKHR>& formats) {
+#ifdef __ANDROID__
+  if (!ScreenHas()) return nullptr;
+#endif
   const VkColorSpaceKHR space = Pretend() ? VK_COLOR_SPACE_SRGB_NONLINEAR_KHR : VK_COLOR_SPACE_HDR10_ST2084_EXT;
   const auto at = std::find_if(formats.begin(), formats.end(), [&](const VkSurfaceFormatKHR& f) { return f.format == kFormat && f.colorSpace == space; });
   return at == formats.end() || (Pretend() && !std::strcmp(Pretend(), "refuse")) ? nullptr : &*at;
@@ -151,8 +169,13 @@ struct VulkanHdr::Impl {
     if (!on || open) Say("");
     else if (as && !std::strcmp(as, "no")) Say("This screen has no HDR, so the picture is the normal one.");
     else if (as && !std::strcmp(as, "off")) Say("This screen has HDR, but it's switched off. Until it's on, the picture is the normal one.");
+#ifdef __ANDROID__
+    else if (!ScreenHas()) Say("This phone's screen has no HDR, so the picture is the normal one.");
+    else if (refused || broken) Say("HDR couldn't be used: " + why + ". The picture is the normal one.");
+#else
     else if (refused || broken)
       Say("HDR couldn't be used: " + why + ". The picture is the normal one. On a Steam Deck it needs the OLED model, Game Mode, and HDR on in Steam's Display settings.");
+#endif
   }
 
   static bool Did(VkResult result, const char* step) {  // (the log says which step a driver refused)
@@ -339,7 +362,9 @@ struct VulkanHdr::Impl {
 };
 
 VulkanHdr::VulkanHdr(const VulkanDevice* device, VkDescriptorSetLayout image_layout) : impl_(std::make_unique<Impl>(device, image_layout)) {
-#ifdef __APPLE__
+#ifdef __ANDROID__
+  Report(std::string("screen: Android, Vulkan ") + device->properties().deviceName);
+#elif defined(__APPLE__)
   Report(std::string("screen: by Metal, Vulkan ") + device->properties().deviceName);
 #else
   Report(std::string("screen: by x11, Vulkan ") + device->properties().deviceName);  // (main_posix.cpp asks GTK for x11, under Wayland too)
@@ -449,6 +474,9 @@ bool VulkanHdr::Open(uint32_t width, uint32_t height, VkFormat window_format, co
   m.Words();
   REXLOG_INFO("HDR: the picture goes to the screen as HDR10{}, {}x{}", Pretend() ? " (a test: on a plain surface)" : "", width, height);
   Report("HDR: the picture goes to the screen as HDR10");
+#ifdef __ANDROID__
+  slug_app_tell(SLUG_APP_HDR, 1);  // (the app's window goes along: GameMenu.java)
+#endif
   return true;
 }
 void VulkanHdr::Refuse(const char* why) {
@@ -460,6 +488,9 @@ void VulkanHdr::Refuse(const char* why) {
 void VulkanHdr::Close() {
   Impl& m = *impl_;
   if (m.open) REXLOG_INFO("HDR: closed");
+#ifdef __ANDROID__
+  if (m.open) slug_app_tell(SLUG_APP_HDR, 0);
+#endif
   m.Drop();
   m.open = m.picked = m.menu_drawn = false;
   m.told_chain = VK_NULL_HANDLE;

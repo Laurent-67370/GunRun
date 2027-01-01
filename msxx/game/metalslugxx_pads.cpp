@@ -151,11 +151,17 @@ struct Alone {
   bool spent = false;  // both were held, or our menu was open: not the game's any more
 };
 Alone g_alone[2];
+bool SelectMenu() { return rex::cvar::GetFlagByName("select_menu") == "true"; }  // System > Select opens the menu
 uint16_t StartBack(uint32_t user, uint16_t bits) {  // g_lock is held
   Alone& a = g_alone[user];
   const auto now = std::chrono::steady_clock::now();
   const uint16_t two = bits & kTwo;
   a.seen = now;
+  if (!SelectMenu() && !g_raw) {  // the game's own, for its debug menu (Back by itself would be the keyboard's Call the Slug)
+    a.spent = false, a.until[0] = a.until[1] = {};
+    a.held = bits & kGuide;
+    return uint16_t(bits & ~(kGuide | (two == kTwo ? 0 : kBack)));
+  }
   if (two == kTwo || (g_raw && two)) a.spent = true;
   if (g_raw) a.until[0] = a.until[1] = {};
   uint16_t give = 0;
@@ -173,13 +179,13 @@ bool SelectOpens() {
   static const bool chosen = recomp::MenuButtonsFromEnvironment() != recomp::MenuButtons::Chord;
   for (int p = 0; chosen && p < 2; ++p)
     for (int a = 0; a + 1 < kActions; ++a) if (const Input* i = g_map[p][size_t(a)]; i && i->button == SDL_GAMEPAD_BUTTON_BACK) return false;
-  return chosen;
+  return chosen && SelectMenu();
 }
 bool HeldNow(bool chord) {
   std::lock_guard lock(g_lock);
   const auto now = std::chrono::steady_clock::now();
   for (const Alone& a : g_alone)  // (a pad that was pulled out says nothing any more)
-    if (now - a.seen < std::chrono::milliseconds(250) && (chord ? (a.held & kGuide) || (a.held & kTwo) == kTwo || ((a.held & kTwo) == 0x20 && SelectOpens()) : a.held != 0)) return true;
+    if (now - a.seen < std::chrono::milliseconds(250) && (chord ? (a.held & kGuide) || ((a.held & kTwo) == kTwo && SelectMenu()) || ((a.held & kTwo) == 0x20 && SelectOpens()) : a.held != 0)) return true;
   return false;
 }
 uint16_t OnKeys(uint32_t user, uint16_t buttons) {

@@ -1170,3 +1170,17 @@ diff --git a/thirdparty/CMakeLists.txt b/thirdparty/CMakeLists.txt
  
  #=============================================================================
  # DXC API headers (vendored from DirectXShaderCompiler, runtime-loaded)
+diff --git a/src/ui/vulkan/vulkan_presenter.cpp b/src/ui/vulkan/vulkan_presenter.cpp
+--- a/src/ui/vulkan/vulkan_presenter.cpp
++++ b/src/ui/vulkan/vulkan_presenter.cpp
+@@ -1439,6 +1439,10 @@
+   VkSwapchainKHR swapchain;
+   VkResult swapchain_create_result =
+       dfn.vkCreateSwapchainKHR(device, &swapchain_create_info, nullptr, &swapchain);
++#if REX_PLATFORM_ANDROID
++  // (the window just went away: no fault of HDR's)
++  if (swapchain_create_result == VK_ERROR_SURFACE_LOST_KHR) return VK_NULL_HANDLE;
++#endif
+   if (swapchain_create_result != VK_SUCCESS && picked_hdr) {
+     // The normal picture then. (The old swapchain is retired even by a failure. Should it be in the
+     // way still, the caller starts over with a new surface, and HDR is refused by then.)
