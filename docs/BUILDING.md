@@ -157,6 +157,9 @@ Set `SLUG_TARGET=android`, and `SLUG_LLVM` to the NDK's `toolchains/llvm/prebuil
 without `SLUG_TARGET`, as above. Then `ready/objects.py` and `games12/build.py` make `libmslug.so`, `libmslug2.so` and
 `libmslugx.so` in `slug-private/android-arm64/out`.
 
+Metal Slug 6 is built with `SYSTEM=android ms6/build.sh OUT` ([ms6/android/README.md](../ms6/android/README.md)). Put its three
+libraries into the same `out` folder.
+
 Metal Slug XX is built like the Linux one ([msxx/README.md](../msxx/README.md)), then with `msxx/android/build.sh SRC OUT`,
 whose head says what it needs. Put its four libraries into the same `out` folder, and the tables of its scenery into
 `out/xx`.

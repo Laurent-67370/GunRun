@@ -41,7 +41,7 @@ RELEASE = Path(os.environ['SLUG_ANDROID_KEY']) if os.environ.get('SLUG_ANDROID_K
 SHADERS = slugbuild.P / 'parts/engine/shaders'
 GAMES = ('mslug', 'mslug2', 'mslug2t', 'mslugx', 'mslug3', 'mslug4', 'mslug5', 'mslug6', 'mslugxx')
 MORE = {'mslug6': ('libms6core.so', 'libms6_game.so'),
-        'mslugxx': ('librexruntime.so', 'libc++_shared.so', 'libxxcopy.so')}  # What a game's library loads (ms6/android/build.sh)
+        'mslugxx': ('librexruntime.so', 'libc++_shared.so', 'libxxcopy.so')}  # What a game's library loads (ms6/android.sh, msxx/android/build.sh)
 OLDEST, TARGET = '29', '35'  # (Android 10: tools/android.py)
 
 
