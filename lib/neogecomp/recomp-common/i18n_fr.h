@@ -8,6 +8,260 @@
 namespace recomp::i18n {
 
 inline constexpr Entry kFrench[] = {
+    {"Preset", "Préréglage"},
+    {"Not sure? Leave it on Modern. Modern fills your screen, and you can walk and shoot all the way "
+     "across it. Modern 60 is the same with 60fps on. Widescreen fills it too, but keeps the arcade's "
+     "original edges. Arcade is the original 4:3 picture, limits and speed. The game restarts if it "
+     "has to.",
+     "Pas sûr ? Reste sur Moderne. Moderne remplit ton écran, et tu peux marcher et tirer sur toute la "
+     "largeur. Moderne 60 est pareil, à 60 images par seconde. Écran large le remplit aussi, mais "
+     "garde les bords d'origine de l'arcade. Arcade, c'est l'image 4:3, les limites et la vitesse "
+     "d'origine. Le jeu redémarre s'il le faut."},
+    {"Modern", "Moderne"},
+    {"Modern 60", "Moderne 60"},
+    {"Widescreen", "Écran large"},
+    {"Custom", "Personnalisé"},
+    {"Screen shape", "Format de l'image"},
+    {"The shape of the picture. 4:3 always uses the original play area. The game restarts right away "
+     "and picks up where you were.",
+     "La forme de l'image. En 4:3, la zone de jeu est toujours celle d'origine. Le jeu redémarre "
+     "aussitôt et reprend là où tu étais."},
+    {"Play area", "Zone de jeu"},
+    {"Full width lets you walk and shoot across the whole picture. Your saves won't carry over to the "
+     "other play area, but they'll be there when you switch back. Changing it restarts the game, and "
+     "you'll be asked first.",
+     "Toute la largeur te laisse marcher et tirer dans toute l'image. Tes sauvegardes ne passent pas "
+     "dans l'autre zone de jeu, mais tu les retrouves en revenant. Le changement redémarre le jeu, et "
+     "on te demande d'abord."},
+    {"Full width", "Toute la largeur"},
+    {"Original", "D'origine"},
+    {"Machine", "Machine"},
+    {"Arcade is the coin-op machine. Home console is the version people had at home, with its own "
+     "options screen and a set number of credits. Each has its own saves. Changing it restarts the "
+     "game, and you'll be asked first.",
+     "Arcade, c'est la borne. Console de salon, c'est la version qu'on avait chez soi, avec son propre "
+     "écran d'options et un nombre fixe de crédits. Chacune a ses sauvegardes. Le changement redémarre "
+     "le jeu, et on te demande d'abord."},
+    {"Arcade (MVS)", "Arcade (MVS)"},
+    {"Home console (AES)", "Console (AES)"},
+    {"Music volume", "Volume de la musique"},
+    {"How loud the music is. Changes right away.", "Le volume de la musique. Change aussitôt."},
+    {"Effects volume", "Volume des effets"},
+    {"How loud the sound effects and voices are. Changes right away.",
+     "Le volume des bruitages et des voix. Change aussitôt."},
+    {"On needs no coins. Off is like the real machine: put a coin in first. On a gamepad, choose a "
+     "button for Coin under Controls. Takes effect the next time you start the game.",
+     "Avec Oui, pas besoin de pièces. Avec Non, c'est comme sur la vraie borne : il faut d'abord "
+     "mettre une pièce. Sur une manette, choisis un bouton pour Pièce dans les commandes. Prend effet "
+     "au prochain démarrage du jeu."},
+    {"Autosave", "Sauvegarde automatique"},
+    {"Saves by itself at the start of each mission. It never touches your own saves. Load it from the "
+     "launcher's Saves page. Changes right away.",
+     "Sauvegarde tout seul au début de chaque mission, sans toucher à tes propres sauvegardes. Change "
+     "aussitôt."},
+    {"Boss health bar", "Barre de vie des boss"},
+    {"Shows a boss's name and how much health it has left, at the top of the screen. Changes right "
+     "away.",
+     "Montre en haut de l'écran le nom du boss et la vie qu'il lui reste. Change aussitôt."},
+    {"Slug attack", "Attaque du Slug"},
+    {"The button that makes your Slug charge and blow up. With D, pressing Shoot and Jump together no "
+     "longer does it, so you can jump while you keep firing. D is V on the keyboard and Y on a "
+     "gamepad, unless you changed it. Changes right away.",
+     "Le bouton qui lance ton Slug à l'attaque et le fait exploser. Avec D, presser Tir et Saut "
+     "ensemble ne le fait plus, et tu peux sauter en tirant. D est Y sur une manette, sauf si tu l'as "
+     "changé. Change aussitôt."},
+    {"Shoot + Jump", "Tir + Saut"},
+    {"Custom soundtrack", "Ta propre musique"},
+    {"Plays your own music instead of the game's, from the game's soundtrack folder. Give a file the "
+     "name of the song it replaces (songs.txt in the folder lists them), or put in any music and it "
+     "plays one file after another. Ogg, MP3, FLAC and WAV. If you change this while you play, it "
+     "starts with the next song.",
+     "Joue ta propre musique à la place de celle du jeu, depuis son dossier soundtrack. Donne à un "
+     "fichier le nom du morceau qu'il remplace (songs.txt les liste), ou mets-y ce que tu veux, et "
+     "tout passe à la suite. Ogg, MP3, FLAC et WAV."},
+    {"On, shuffled", "Oui, mélangée"},
+    {"Instant replay", "Revoir l'action"},
+    {"Always keeps the last 30 seconds ready to save. This takes some extra processor time and battery "
+     "while you play.",
+     "Garde toujours les 30 dernières secondes, prêtes à être enregistrées. Cela demande un peu plus "
+     "au processeur et à la batterie."},
+    {"Run", "Partie"},
+    {"The run that Play a run plays. A new recording gets the next free number and never replaces "
+     "another one.",
+     "La partie que lance Rejouer une partie. Un nouvel enregistrement prend le prochain numéro libre "
+     "et n'en remplace jamais un autre."},
+    {"Input display", "Commandes à l'écran"},
+    {"Shows the stick and the buttons you're pressing in the corner of the picture.",
+     "Montre dans un coin de l'image le stick et les boutons que tu presses."},
+    {"Practice point", "Point d'entraînement"},
+    {"Marks a moment you can go back to as often as you like. Set it with the \\ key or the right "
+     "shoulder button. Go back with Backspace or the left shoulder. Replay (the ] key, or click the "
+     "right stick) shows your last try and hands you the controls when it ends. You can change these "
+     "buttons on the launcher's Controllers page.",
+     "Marque un moment où tu peux revenir autant que tu veux. Sur une manette, la gâchette haute "
+     "droite le pose et la gauche y revient. Revoir (clic sur le stick droit) montre ton dernier essai "
+     "et te rend les commandes à la fin."},
+    {"Rewind", "Retour en arrière"},
+    {"Hold R or the left trigger to run the game backwards, up to 90 seconds. Let go and you play on "
+     "from there.",
+     "Garde le bouton de retour ou la gâchette gauche appuyés pour faire reculer le jeu, jusqu'à 90 "
+     "secondes. Lâche, et tu reprends de là."},
+    {"Countdown after rewind", "Décompte après le retour"},
+    {"Gives you a countdown to get ready when you let go of rewind. Off goes straight back to the game.",
+     "Un compte à rebours pour te préparer quand tu lâches le retour en arrière. Sans lui, tu reprends "
+     "aussitôt."},
+    {"Fast forward", "Avance rapide"},
+    {"Hold Tab or the right trigger to speed through a part you want to skip.",
+     "Garde le bouton d'avance ou la gâchette droite appuyés pour passer vite une partie."},
+    {"Fast forward speed", "Vitesse de l'avance rapide"},
+    {"How fast the game runs while you hold fast forward. If your computer can't keep up, it goes as "
+     "fast as it can. Only matters if Fast forward is on.",
+     "La vitesse du jeu pendant l'avance rapide. Si ton appareil ne suit pas, il va aussi vite qu'il "
+     "peut. Ne sert que si Avance rapide est activée."},
+    {"Sound in fast forward and rewind", "Son pendant l'avance et le retour"},
+    {"Keeps the sound on while you hold fast forward or rewind. You hear short pieces of it at their "
+     "normal pitch, and backwards while you rewind.",
+     "Garde le son pendant l'avance rapide et le retour en arrière. Tu en entends de courts morceaux à "
+     "leur hauteur normale, et à l'envers quand tu reviens en arrière."},
+    {"Show game info", "Infos du jeu"},
+    {"Shows numbers like positions over the picture.",
+     "Montre des nombres, comme les positions, sur l'image."},
+    {"Show ground lines", "Lignes du sol"},
+    {"Draws the ground as lines. They show up once the picture moves.",
+     "Dessine le sol en lignes. Elles apparaissent dès que l'image bouge."},
+    {"D destroys all enemies", "D détruit tous les ennemis"},
+    {"Press D to destroy every enemy on the screen. D is V on the keyboard and Y on a gamepad, unless "
+     "you changed it.",
+     "Appuie sur D pour détruire tous les ennemis à l'écran. D est V au clavier et Y sur une manette, "
+     "si tu ne l'as pas changé."},
+    {"Enable debug page", "Page de débogage"},
+    {"Lets you open the makers' debug menu in the game, under Esc > Training > Advanced > Debug. It's "
+     "mostly in Japanese, and things can break. Autosave turns off once you've opened it, until you "
+     "restart the game.",
+     "Permet d'ouvrir le menu de débogage des créateurs dans le jeu, dans Échap > Entraînement > "
+     "Avancé > Débogage. Il est surtout en japonais, et des choses peuvent casser. La sauvegarde "
+     "automatique s'arrête dès que tu l'as ouvert, jusqu'au prochain démarrage du jeu."},
+    {"Border", "Bordure"},
+    {"Only shows with 4:3, or when your screen is wider than the picture, and with Picture size on "
+     "Normal. A picture around the game, where the screen would be black. RetroArch's bezel overlays "
+     "work too.",
+     "Ne se voit qu'en 4:3, ou si ton écran est plus large que l'image, et avec Taille de l'image sur "
+     "Normale. Une image autour du jeu, là où l'écran serait noir. Les cadres de RetroArch marchent "
+     "aussi."},
+    {"Record video", "Filmer une vidéo"},
+    {"Starts a video of your game with its sound. Choose this again to stop and save it. The picture "
+     "is the game's own, three times its size, without menus, shaders or anything else drawn over it. "
+     "Keys: Alt+F12. Gamepad: press both sticks in.",
+     "Filme ton jeu avec le son. Choisis-la encore pour arrêter et enregistrer. C'est l'image du jeu "
+     "lui-même, trois fois plus grande, sans menus ni rien par-dessus."},
+    {"Save the replay", "Garder les 30 dernières secondes"},
+    {"Saves the last 30 seconds you played as a video. Needs Instant replay turned on first. Keys: "
+     "Alt+Shift+F12.",
+     "Enregistre en vidéo les 30 dernières secondes de jeu. Il faut d'abord activer Revoir l'action."},
+    {"Take a screenshot", "Faire une capture"},
+    {"Saves the picture as a PNG, three times the game's size. Key: F12.",
+     "Enregistre l'image en PNG, trois fois plus grande que celle du jeu."},
+    {"Record a run", "Enregistrer une partie"},
+    {"Remembers every button you press, so the game can play the same run back exactly. Choose this "
+     "again to stop. Loading a save, a reset or changing a setting that affects the game also ends it. "
+     "Rewinding takes the run back with you. Key: F8.",
+     "Retient chaque bouton que tu presses, pour rejouer exactement la même partie. Choisis-la encore "
+     "pour arrêter. Charger une sauvegarde, une réinitialisation ou un réglage qui change le jeu "
+     "l'arrête aussi."},
+    {"Play a run", "Rejouer une partie"},
+    {"Plays the run picked in Run. Your own game waits and comes back when it's over. Left and right "
+     "skip 10 seconds, and Start lets you take over. Keys: Shift+F8.",
+     "Rejoue la partie choisie dans Partie. Ton propre jeu attend et revient ensuite. Gauche et droite "
+     "sautent 10 secondes, et Start te rend les commandes."},
+    {"Open the folder", "Ouvrir le dossier"},
+    {"Opens the folder with your videos, screenshots and runs. To delete one, delete its file there.",
+     "Ouvre le dossier de tes vidéos, captures et parties. Pour en supprimer une, supprime son fichier."},
+    {"All bosses", "Tous les boss"},
+    {"Fight the boss of every mission against the clock, one after the other. For one player, from the "
+     "boss of Mission 1. The time only runs during the fights. No saves, rewind, fast forward, cheats "
+     "or training. This leaves the game you're in.",
+     "Affronte le boss de chaque mission contre la montre, l'un après l'autre. Pour un joueur. Le "
+     "temps ne compte que pendant les combats. Ni sauvegardes, ni retour en arrière, ni avance rapide, "
+     "ni triche, ni entraînement. Tu quittes ta partie en cours."},
+    {"Fight this boss alone against the clock. For one player. The time only runs during the fight. No "
+     "saves, rewind, fast forward, cheats or training. This leaves the game you're in.",
+     "Affronte ce boss seul contre la montre. Pour un joueur. Le temps ne compte que pendant le "
+     "combat. Ni sauvegardes, ni retour en arrière, ni avance rapide, ni triche, ni entraînement. Tu "
+     "quittes ta partie en cours."},
+    {"Frame advance", "Image par image"},
+    {"Pauses the game so you can go through it one frame at a time. Press O (your step hotkey), Tab or "
+     "the right trigger for the next frame, or hold it to keep going. The frame's number is at the "
+     "bottom of the picture. P (your pause hotkey), or this row again, lets the game run on.",
+     "Met le jeu en pause pour avancer image par image. La gâchette droite montre la suivante, ou "
+     "reste dessus pour continuer. Choisis cette ligne encore pour laisser le jeu reprendre."},
+    {"Open debug menu", "Ouvrir le menu de test"},
+    {"Works during a mission. A chooses, B goes back. The first row closes it.",
+     "Pendant une mission. A choisit, B revient. La première ligne le ferme."},
+    {"Set up buttons", "Régler les boutons"},
+    {"Shows a picture of the controls. Press the button you want for each one as it lights up, then "
+     "try them out. Start keeps them. The launcher's Controllers page has the same buttons.",
+     "Montre une image des commandes. Presse le bouton que tu veux pour chacune quand elle s'allume, "
+     "puis essaie-les. Start les garde."},
+    {"Reset buttons", "Réinitialiser les boutons"},
+    {"Puts every key and gamepad button back to the default, for both players. Press it twice.",
+     "Remet tous les boutons par défaut, pour les deux joueurs. Presse deux fois."},
+    {"Boss Rush", "Boss Rush"},
+    {"Fight the boss of every mission against the clock, or just one of them.",
+     "Affronte le boss de chaque mission contre la montre, ou un seul."},
+    {"Debug", "Tests"},
+    {"The makers' own tools for testing the game.", "Les outils de test des créateurs du jeu."},
+    {"HDR settings", "Réglages HDR"},
+    {"How bright HDR is on this screen. The picture beside the menu changes at once, and the menu "
+     "itself is as bright as Paper white.",
+     "La luminosité du HDR sur cet écran. L'image à côté du menu change aussitôt, et le menu a la "
+     "luminosité de Blanc du papier."},
+    {"A fight or a stage to practise in, and the aids for it.",
+     "Un combat ou un niveau pour t'entraîner, et les aides qui vont avec."},
+    {"Dummy", "Mannequin"},
+    {"What player 2 does in a training session.",
+     "Ce que fait le joueur 2 pendant l'entraînement."},
+    {"Capture", "Captures"},
+    {"Play", "Jouer"},
+    {"Pick a mission", "Choisir une mission"},
+    {"Start at any mission, at a later part of it or at its boss.",
+     "Commence à n'importe quelle mission, plus loin dedans ou à son boss."},
+    {"Plays your own music instead of the game's. Sound effects and voices stay. To replace a certain "
+     "song, name your file after it (songs.txt in the folder has the names). Any other music plays as "
+     "a playlist. You choose the folder on the game's page in the launcher.",
+     "Joue ta propre musique à la place de celle du jeu, depuis son dossier soundtrack. Donne à un "
+     "fichier le nom du morceau qu'il remplace (songs.txt les liste), ou mets-y ce que tu veux, et "
+     "tout passe à la suite. Ogg, MP3, FLAC et WAV."},
+    {"How hard the game is. 1 is the easiest and 8 the hardest. The arcade used 4. Takes effect the "
+     "next time you start the game.",
+     "La difficulté du jeu. 1 est la plus facile et 8 la plus dure. L'arcade était sur 4. Prend effet "
+     "au prochain démarrage du jeu."},
+    {"More lives let you last longer before you have to continue. The arcade gave you 3. Takes effect "
+     "the next time you start the game.",
+     "Plus de vies te font tenir plus longtemps avant de devoir continuer. L'arcade en donnait 3. "
+     "Prend effet au prochain démarrage du jeu."},
+    {"Lets you play on after a Game Over. Turn it off if you want a Game Over to be the end. Takes "
+     "effect the next time you start the game.",
+     "Te laisse continuer après un Game Over. Désactive-le si un Game Over doit être la fin. Prend "
+     "effet au prochain démarrage du jeu."},
+    {"Optimized gets rid of most of the original slowdown, so big fights run smoothly. It runs the Neo "
+     "Geo's CPU at 200%. Arcade keeps the slowdown. We recommend Optimized.",
+     "Fluide enlève presque tous les ralentissements d'origine : les grands combats restent fluides. "
+     "Le processeur de la Neo Geo tourne à 200 %. Borne garde les ralentissements. Nous conseillons "
+     "Fluide."},
+    {"Choose red or white blood. Japan's arcades had red, most other countries got white. Takes effect "
+     "the next time you start the game.",
+     "Du sang rouge ou blanc. Il était rouge dans les salles japonaises, blanc dans la plupart des "
+     "autres pays. Prend effet au prochain démarrage du jeu."},
+    {"Makes a Slug's Vulcan easier to aim. Hold fire to lock its angle and keep shooting while you "
+     "move. Let go to turn it again. The arcade didn't have this.",
+     "Rend la Vulcan d'un Slug plus facile à viser. Garde le tir appuyé pour bloquer son angle et "
+     "tirer en roulant. Relâche pour la tourner à nouveau. L'arcade n'avait pas cela."},
+    {"Advanced", "Avancé"},
+    {"Options you'll rarely need.", "Des options dont tu auras rarement besoin."},
+    {"Add a border", "Ajouter une bordure"},
+    {"Choose a picture (png or jpg) from your phone. It's in Border the next time you open this menu.",
+     "Choisis une image (png ou jpg) de ton téléphone. Elle sera dans Bordure la prochaine fois que tu "
+     "ouvres ce menu."},
     {"Difficulty", "Difficulté"},
     {"Takes effect with your next new game.", "Compte à partir de ta prochaine partie."},
     {"4 (normal)", "4 (normale)"},

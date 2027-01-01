@@ -374,6 +374,12 @@ bool Shading::Open(SDL_Window *window, std::string &error, const slughdr::Look *
     }
 #ifdef __ANDROID__ // The app has one window, so OpenGL can't have another: Vulkan or nothing
     if (hdr) {
+        std::string none;
+        const Library *library = TheLibrary(none);
+        if (!vulkan || (library && !library->vulkan.There())) {
+            error = "Vulkan can't draw your shaders here";
+            return false;
+        }
         OpenLight(window, *hdr, error);
         return m_vk != nullptr;
     }
