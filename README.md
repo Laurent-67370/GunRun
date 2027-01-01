@@ -517,7 +517,20 @@ The game never sees that picture. Its logic, timing and difficulty stay as they 
 
 ## Roadmap
 
-**Main focus now: the new systems**
+**Main focus now: widescreen drawn by the games themselves**
+
+The arcade games only prepare what fits on a 4:3 screen, so until now GunRun added much of the scenery at the sides on top of
+the finished picture. That's why pieces there can still flicker, pop in or vanish when you walk back. We're changing that in
+Full width:
+
+- **The games look ahead and behind:** they load and draw the level past the old screen edges themselves, on both sides.
+- **Our own artwork goes into the game's memory:** where the original has nothing to show, the piece we drew becomes part of
+  the level, so it moves with everything else and stays where it belongs.
+- **Ground at the sides counts for everyone,** so enemies, grenades and items can use it too, not only you.
+
+Metal Slug 3, X and 2 come first, then the other games. Original and Widescreen stay as they are.
+
+**Also now: the new systems**
 
 Android, Linux on ARM64 and the Mac are out as experimental versions. If you have one of them, tell us in
 [Issues](../../issues) how it runs. Work on 1.1 starts once the worst faults you report are fixed.
