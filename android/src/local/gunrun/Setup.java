@@ -398,10 +398,29 @@ final class Setup {
         } else {
             all.put("SLUG_HOME", saves.getPath());
             giveVolume(volume);
+            all.put("SLUG_PADS", pads());
             all.put("SLUG_SETUP", (fast() ? "1 " : "0 ") + view() + (width() == 400 ? " 1 1" : " 0 1"));
             all.put("SLUG_BOOT", value("boot", 2) == 0 ? titleAt() : "");
         }
         return all;
+    }
+
+    // A gamepad's buttons, as the menu's Set up buttons wrote them: ten for each player
+    private String pads() throws IOException {
+        String[] names = {"up", "down", "left", "right", "b1", "b2", "b3", "b4", "start", "coin"};
+        String[] usual = {"dpup", "dpdown", "dpleft", "dpright", "x", "a", "b", "y", "start", "none"};
+        List<String> all = lines(settings(home));
+        StringBuilder pads = new StringBuilder();
+        for (int player = 1; player <= 2; player++)
+            for (int i = 0; i < names.length; i++) {
+                String pad = usual[i];
+                int start = all.indexOf("[gamepad" + player + "]");
+                for (String line : start < 0 ? new ArrayList<String>() : all.subList(start + 1, end(all, start)))
+                    if (line.matches(names[i] + "\\s*=\\s*\\S+\\s*"))
+                        pad = line.substring(line.indexOf('=') + 1).trim();
+                pads.append(pad).append(' ');
+            }
+        return pads.toString();
     }
 
     // The frames to skip, up to the last empty picture before the title
