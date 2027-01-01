@@ -68,7 +68,8 @@ def main():
             folder = made / f'{game}-{number}'
             text = '[features]\n' + ''.join(f'{k}={v}\n' for k, v in settings.items() if k != 'console')
             text += 'system_mode_id=' + ('aes' if settings['console'] else 'mvs') + '\n'
-            text += '\n[gamepad2]\nb1=leftshoulder\ncoin = back\n' if number % 2 else ''
+            # (without a word about the coin the launcher gives it Select, for who had it there before the menu was)
+            text += '\n[gamepad1]\ncoin=none\n[gamepad2]\ncoin = back\n' + ('b1=leftshoulder\n' if number % 2 else '')
             for place in (folder, phone / 'saves' if game == 'mslug6' else phone):
                 place.mkdir(parents=True)
                 (place / 'settings.ini').write_text(text)
