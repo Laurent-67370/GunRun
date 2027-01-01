@@ -7,6 +7,8 @@ those that are there) with SDL 2's. SDL is in slug-private/sdk/android/SDL2: lib
 of the same release (android-project/app/src/main/java).
 It needs a JDK, Pillow, and the SDK's build-tools and one of its platforms. The key it signs with is made the first
 time (slug-private/android-debug.keystore).
+SLUG_ANDROID_KEY: a folder with the key of the apps that are given out (gunrun-release.keystore, its password.txt).
+Shaders: liblibrashader.so (librashader 0.12.1 built for arm64, and the NDK's libc++_shared.so) beside the games' libraries.
 The libraries hold translated code, made from the player's ROMs: the app is for that player alone.
 """
 import argparse
@@ -34,6 +36,9 @@ SDL3 = slugbuild.SDL3  # Only for 3, 4 and 5
 WORK = slugbuild.MADE / 'apk'
 INTRO = slugbuild.P / 'parts/intro'  # The PC launcher's pictures (made from the games: not in the repository)
 KEY = slugbuild.P / 'android-debug.keystore'
+# A folder with the key of the apps that are given out, gunrun-release.keystore, and its password.txt
+RELEASE = Path(os.environ['SLUG_ANDROID_KEY']) if os.environ.get('SLUG_ANDROID_KEY') else None
+SHADERS = slugbuild.P / 'parts/engine/shaders'
 GAMES = ('mslug', 'mslug2', 'mslug2t', 'mslugx', 'mslug3', 'mslug4', 'mslug5', 'mslug6', 'mslugxx')
 MORE = {'mslug6': ('libms6core.so', 'libms6_game.so'),
         'mslugxx': ('librexruntime.so', 'libc++_shared.so', 'libxxcopy.so')}  # What a game's library loads (ms6/android/build.sh)
@@ -102,6 +107,27 @@ def version(repair):
     return name, parts[0] * 1000000 + parts[1] * 10000 + parts[2] * 100 + parts[3] + repair
 
 
+def make_shaders(file):
+    """The PC's shader presets in one file (Shaders.java), with their licences"""
+    with zipfile.ZipFile(file, 'w', zipfile.ZIP_DEFLATED, compresslevel=9) as packed:
+        for one in sorted(SHADERS.rglob('*')):
+            if one.is_file():
+                text = one.read_bytes()
+                if one.name == 'LICENSES.md':
+                    text = text.replace(b'librashader.dll 0.12.0', b'liblibrashader.so (librashader 0.12.1, built for Android)')
+                packed.writestr(one.relative_to(SHADERS).as_posix(), text)
+    return file
+
+
+def licences():
+    """What the app shows under Licenses: this repository's, and those of what is taken ready-made"""
+    root, parts = HERE.parent, slugbuild.P / 'parts'
+    found = {'GunRun.txt': root / 'LICENSE', 'Third-party notices.txt': root / 'THIRD_PARTY_NOTICES.md', 'Shaders.txt': SHADERS / 'LICENSES.md'}
+    for file in (*parts.glob('LICENSE-*.txt'), *(root / 'licenses').glob('*.txt')):
+        found[file.name.replace('LICENSE-', '')] = file
+    return {name: file for name, file in sorted(found.items()) if file.is_file()}
+
+
 def make_apk(tools, android_jar, games, name, number):
     """The APK before it is signed"""
     if WORK.exists():
@@ -134,10 +160,18 @@ def make_apk(tools, android_jar, games, name, number):
             file.write(picture, f'assets/intro/{picture.name}', compress_type=zipfile.ZIP_STORED)
         for border in sorted((slugbuild.P / 'parts/engine/borders').glob('*.png')):
             file.write(border, f'assets/borders/{border.name}')
+        file.write(make_shaders(WORK / 'shaders.zip'), 'assets/shaders.zip', compress_type=zipfile.ZIP_STORED)
+        for name, text in licences().items():
+            file.write(text, f'assets/licences/{name}', compress_type=zipfile.ZIP_DEFLATED)
         if 'mslugxx' in games:  # The tables its scenery is made from (XxFiles.java)
             for table in sorted((slugbuild.OUT / 'xx').iterdir()):
                 file.write(table, f'assets/xx/{table.name}', compress_type=zipfile.ZIP_DEFLATED)
-        more = [slugbuild.OUT / name for game in games for name in MORE.get(game, ())]
+        names = [name for game in games for name in MORE.get(game, ())]
+        if (slugbuild.OUT / 'liblibrashader.so').exists():
+            names += ['liblibrashader.so', 'libc++_shared.so']
+        else:
+            print('no liblibrashader.so: the games have no shaders')
+        more = [slugbuild.OUT / name for name in dict.fromkeys(names)]
         # Not compressed, and aligned below: Android loads a library from the APK as it lies there
         for library in (android_sets.make(WORK / 'sets'), SDL / 'lib/libSDL2.so', SDL3 / 'lib/libSDL3.so', *games.values(), *more):
             file.write(library, f'lib/arm64-v8a/{library.name}', compress_type=zipfile.ZIP_STORED)
@@ -147,6 +181,10 @@ def make_apk(tools, android_jar, games, name, number):
 
 
 def sign(tools, apk, out):
+    if RELEASE:  # (the password is read by the tool itself: not on a command line)
+        run('java', '-jar', tools / 'lib/apksigner.jar', 'sign', '--ks', RELEASE / 'gunrun-release.keystore', '--ks-type', 'PKCS12',
+            '--ks-key-alias', 'gunrun', '--ks-pass', f"file:{RELEASE / 'password.txt'}", '--out', out, apk)
+        return
     if not KEY.exists():
         run('keytool', '-genkeypair', '-keystore', KEY, '-storepass', 'android', '-keypass', 'android', '-alias',
             'gunrun', '-keyalg', 'RSA', '-keysize', '2048', '-validity', '10000', '-dname', 'CN=GunRun local build')

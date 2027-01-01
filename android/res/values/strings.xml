@@ -197,4 +197,18 @@
     <string name="xx_full">Metal Slug XX couldn’t be written. Is the phone’s storage full?</string>
     <string name="log_share">Share the log</string>
     <string name="log_words">The last game’s log, if something went wrong. In it: what the game wrote, your phone’s model and its Android version. Nothing is sent unless you share it.</string>
+    <string name="shader_own">Your own preset</string>
+    <string name="shader_own_words">What Shader’s Your own draws with. Choosing one here switches Shader to Your own.</string>
+    <string name="shader_own_none">You have none yet. Add a RetroArch preset (.slangp) to the shaders folder below, then choose it here.</string>
+    <string name="shader_first">The first one found</string>
+    <string name="shader_gone">%1$s (not found)</string>
+    <string name="shader_folder">Shaders folder</string>
+    <string name="shader_folder_words">Your own presets, for every game. A preset and the files it uses go in as one .zip.</string>
+    <string name="shader_add">Add shaders</string>
+    <string name="shader_none">No shaders of your own yet.</string>
+    <string name="shader_remove">Remove %1$s from the shaders folder?</string>
+    <string name="shader_not">Not added: %1$s. It has to be a .zip with a .slangp preset in it, or a preset alone.</string>
+    <string name="licences">Licenses</string>
+    <string name="licences_words">What GunRun is made with, and the licenses.</string>
+    <string name="licences_show">Show</string>
 </resources>

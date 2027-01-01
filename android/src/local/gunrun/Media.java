@@ -10,6 +10,8 @@ import android.content.ContentResolver;
 import android.content.ContentValues;
 import android.content.Context;
 import android.content.Intent;
+import android.content.pm.PackageInfo;
+import android.content.pm.PackageManager;
 import android.database.Cursor;
 import android.net.Uri;
 import android.os.FileObserver;
@@ -32,14 +34,20 @@ final class Media {
 
     // The folders the game is told, and the ones that wait in them since last time
     static void start(Activity activity, File games) {
-        File captures = captures(games), look = new File(games, "look"), borders = borders(games);
+        File captures = captures(games), borders = borders(games);
         captures.mkdirs();
         borders.mkdirs();
         GameScreen.variable("SLUG_CAPTURES", captures.getPath());
-        // (the borders folder is the one beside these two, which the games look for shaders in)
-        GameScreen.variable("NEOGECOMP_SHADERS", new File(look, "shaders").getPath());
-        GameScreen.variable("RECOMP_SHADERS", new File(look, "shaders").getPath());
         Context app = activity.getApplicationContext();
+        try {
+            PackageInfo its = app.getPackageManager().getPackageInfo(app.getPackageName(), 0);
+            Shaders.unpack(() -> app.getAssets().open("shaders.zip"), games, its.getLongVersionCode() + " " + its.lastUpdateTime);
+        } catch (IOException | PackageManager.NameNotFoundException e) { // (the game says that its shader isn't there)
+            Log.e("GunRun", "shaders", e);
+        }
+        // (the borders folder is the one beside the player's own shaders)
+        GameScreen.variable("NEOGECOMP_SHADERS", Shaders.ours(games).getPath());
+        GameScreen.variable("RECOMP_SHADERS", Shaders.own(games).getPath());
         observer = new FileObserver(captures, FileObserver.MOVED_TO) { // (a finished one gets its name last)
             @Override
             public void onEvent(int event, String name) {

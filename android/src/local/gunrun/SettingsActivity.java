@@ -38,7 +38,7 @@ public class SettingsActivity extends Look {
     private static final int[] PRESET_WORDS = {R.string.modern_words, R.string.modern_60_words, R.string.widescreen_words,
         R.string.arcade_words, R.string.custom_words};
     static final int ADD_FILES = RESULT_FIRST_USER; // What it ends with when the player wants to add one
-    private static final int ADD_MUSIC = 1;
+    private static final int ADD_MUSIC = 1, ADD_SHADERS = 2;
     private static final String MUSIC = ".+\\.(ogg|oga|flac|mp3|wav)"; // (lib/neogecomp/port/soundtrack.cpp)
     private Rows texts;
     private Games.Game game; // Null: for all of them
@@ -185,8 +185,13 @@ public class SettingsActivity extends Look {
                         addMusic();
                 }
         }
-        if (own == null && tab.equals("System"))
+        if (tab.equals("Display") && more && choices.has("shader"))
+            addShaders();
+        if (own == null && tab.equals("System")) {
             addReset();
+            add("licences", getString(R.string.licences), getString(R.string.licences_words), "",
+                List.of(getString(R.string.licences_show)), 0, to -> showLicences());
+        }
         if (own != null && tab.equals("Game") && game.id.equals("mslugxx"))
             addLeona();
         View again = at == null ? null : list.findViewWithTag(at);
@@ -274,6 +279,84 @@ public class SettingsActivity extends Look {
             });
     }
 
+    // What Your own draws with, and the folder with the player's presets: one for every game
+    private void addShaders() {
+        File games = LauncherActivity.gamesFolder(this), folder = Shaders.own(games);
+        List<File> homes = new ArrayList<>();
+        for (Choices.OfGame one : own == null ? all.games : List.of(own))
+            homes.add(Games.home(games, Games.byId(one.game)));
+        List<String> found = new ArrayList<>(List.of("")), names = new ArrayList<>(List.of(getString(R.string.shader_first)));
+        String now = "";
+        try {
+            now = Shaders.chosen(homes.get(0));
+            found.addAll(Shaders.presets(folder));
+        } catch (IOException e) {
+            Log.e("GunRun", "shaders", e);
+        }
+        boolean none = found.size() == 1;
+        for (String one : found.subList(1, found.size()))
+            names.add(one.substring(0, one.length() - Shaders.PRESET.length()));
+        if (!found.contains(now)) {
+            found.add(now);
+            names.add(now.startsWith("more:") ? now.substring(5) : getString(R.string.shader_gone, now));
+        }
+        add("shader own", getString(R.string.shader_own), getString(none ? R.string.shader_own_none : R.string.shader_own_words),
+            "", names, found.indexOf(now), names.size() == 1 ? null : to -> {
+                for (File home : homes)
+                    Shaders.choose(home, found.get(to));
+                Rows.Row row = choices.row("shader");
+                choices.choose(row, row.choices.size() - 1); // (Your own is the last)
+            });
+        int count = Shaders.entries(folder).size();
+        add("shader folder", getString(R.string.shader_folder), getString(R.string.shader_folder_words), "",
+            List.of(count == 0 ? getString(R.string.music_empty) : getString(R.string.music_count, count)), 0, to -> showShaders());
+    }
+
+    private void showShaders() {
+        File folder = Shaders.own(LauncherActivity.gamesFolder(this));
+        List<String> names = Shaders.entries(folder);
+        AlertDialog.Builder box = new AlertDialog.Builder(this)
+            .setTitle(R.string.shader_folder)
+            .setPositiveButton(R.string.shader_add, (dialog, which) -> pick(ADD_SHADERS))
+            .setNegativeButton(R.string.back, null);
+        if (names.isEmpty())
+            box.setMessage(R.string.shader_none);
+        else
+            box.setItems(names.toArray(new String[0]), (dialog, which) -> new AlertDialog.Builder(this)
+                .setMessage(getString(R.string.shader_remove, names.get(which)))
+                .setPositiveButton(R.string.remove, (d, w) -> {
+                    change(() -> Shaders.remove(new File(folder, names.get(which))));
+                    showShaders();
+                })
+                .setNegativeButton(android.R.string.cancel, (d, w) -> showShaders())
+                .show());
+        box.show();
+    }
+
+    private void showLicences() throws IOException {
+        List<String> names = new ArrayList<>(List.of(getAssets().list("licences")));
+        new AlertDialog.Builder(this)
+            .setTitle(R.string.licences)
+            .setItems(names.toArray(new String[0]), (dialog, which) -> change(() -> {
+                try (InputStream in = getAssets().open("licences/" + names.get(which))) {
+                    new AlertDialog.Builder(this)
+                        .setTitle(names.get(which))
+                        .setMessage(new String(in.readAllBytes(), StandardCharsets.UTF_8))
+                        .setPositiveButton(R.string.back, (d, w) -> change(this::showLicences))
+                        .show();
+                }
+            }))
+            .setNegativeButton(R.string.back, null)
+            .show();
+    }
+
+    private void pick(int what) {
+        startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT)
+                                   .addCategory(Intent.CATEGORY_OPENABLE)
+                                   .setType("*/*")
+                                   .putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true), what);
+    }
+
     // The folder the game reads: beside its settings (shared/slug_music.h)
     private File music() {
         return new File(Setup.settings(Games.home(LauncherActivity.gamesFolder(this), game)).getParentFile(), "soundtrack");
@@ -301,13 +384,7 @@ public class SettingsActivity extends Look {
         List<String> names = songs();
         AlertDialog.Builder box = new AlertDialog.Builder(this)
             .setTitle(R.string.music)
-            .setPositiveButton(R.string.music_add, (dialog, which) -> {
-                Intent i = new Intent(Intent.ACTION_OPEN_DOCUMENT);
-                i.addCategory(Intent.CATEGORY_OPENABLE);
-                i.setType("*/*");
-                i.putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true);
-                startActivityForResult(i, ADD_MUSIC);
-            })
+            .setPositiveButton(R.string.music_add, (dialog, which) -> pick(ADD_MUSIC))
             .setNeutralButton(R.string.music_names, (dialog, which) -> showSongNames())
             .setNegativeButton(R.string.back, null);
         if (names.isEmpty())
@@ -345,7 +422,8 @@ public class SettingsActivity extends Look {
     @Override
     protected void onActivityResult(int request, int result, Intent data) {
         super.onActivityResult(request, result, data);
-        if (request != ADD_MUSIC || result != RESULT_OK || data == null)
+        boolean shaders = request == ADD_SHADERS;
+        if (!shaders && request != ADD_MUSIC || result != RESULT_OK || data == null)
             return;
         List<Uri> files = new ArrayList<>();
         if (data.getClipData() != null)
@@ -353,7 +431,7 @@ public class SettingsActivity extends Look {
                 files.add(data.getClipData().getItemAt(i).getUri());
         else if (data.getData() != null)
             files.add(data.getData());
-        File folder = music();
+        File folder = shaders ? Shaders.own(LauncherActivity.gamesFolder(this)) : music();
         AlertDialog wait = new AlertDialog.Builder(this).setMessage(R.string.copying).setCancelable(false).show();
         new Thread(() -> {
             List<String> not = new ArrayList<>();
@@ -362,6 +440,11 @@ public class SettingsActivity extends Look {
                 Files.createDirectories(folder.toPath());
                 for (Uri file : files) {
                     String name = nameOf(file).replaceAll("[/\\\\]", "_");
+                    if (shaders) {
+                        if (!Shaders.add(() -> open(file), name, folder))
+                            not.add(name);
+                        continue;
+                    }
                     if (!name.toLowerCase(Locale.ROOT).matches(MUSIC)) {
                         not.add(name);
                         continue;
@@ -378,19 +461,28 @@ public class SettingsActivity extends Look {
                 wrong = getString(R.string.copy_failed, e);
             }
             if (!not.isEmpty())
-                wrong += (wrong.isEmpty() ? "" : "\n\n") + getString(R.string.music_not, String.join(", ", not));
+                wrong += (wrong.isEmpty() ? "" : "\n\n") + getString(shaders ? R.string.shader_not : R.string.music_not, String.join(", ", not));
             String said = wrong;
             runOnUiThread(() -> {
                 if (isFinishing() || isDestroyed())
                     return;
                 wait.dismiss();
                 fill();
-                if (said.isEmpty())
+                if (said.isEmpty() && shaders)
+                    showShaders();
+                else if (said.isEmpty())
                     showMusic();
                 else
                     new AlertDialog.Builder(this).setMessage(said).setPositiveButton(android.R.string.ok, null).show();
             });
         }).start();
+    }
+
+    private InputStream open(Uri file) throws IOException {
+        InputStream in = getContentResolver().openInputStream(file);
+        if (in == null)
+            throw new IOException(String.valueOf(file.getLastPathSegment()));
+        return in;
     }
 
     // Which games a row is for, and which have another choice of their own

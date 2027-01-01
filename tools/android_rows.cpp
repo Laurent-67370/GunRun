@@ -29,10 +29,10 @@ using recomp::FeatureInfo;
 using Texts = std::vector<std::string>;
 
 // What a phone has no use for: a window, V-Sync, a CRT and a keyboard's hotkey
-static const std::set<std::string> kNotHere = {"vsync", "crt_output", "crt_monitor", "crt_display", "esc_quits"};
+static const std::set<std::string> kNotHere = {"vsync", "crt_output", "crt_monitor", "crt_display", "esc_quits", "shader_driver"};
 
 // What the games don't do on a phone yet: left out until they do
-static const std::set<std::string> kNotYet = {"shader", "shader_driver", "hdr", "pause_unfocused", "mute_unfocused"};
+static const std::set<std::string> kNotYet = {"hdr", "pause_unfocused", "mute_unfocused"};
 
 static std::vector<std::string> said; // Every text the player reads, in its order
 

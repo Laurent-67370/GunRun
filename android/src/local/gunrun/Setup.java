@@ -54,7 +54,7 @@ final class Setup {
     // Each setting's choice, by its place in the list
     static Map<String, Integer> read(File home) throws IOException {
         Map<String, String> all = new LinkedHashMap<>();
-        for (String line : section(lines(settings(home)))) {
+        for (String line : section(lines(settings(home)), SECTION)) {
             int equals = line.indexOf('=');
             if (equals > 0)
                 all.put(line.substring(0, equals).trim(), line.substring(equals + 1).trim());
@@ -124,8 +124,8 @@ final class Setup {
         return new ArrayList<>(Files.readAllLines(file.toPath(), StandardCharsets.UTF_8));
     }
 
-    private static List<String> section(List<String> all) {
-        int start = all.indexOf(SECTION);
+    private static List<String> section(List<String> all, String section) {
+        int start = all.indexOf(section);
         return start < 0 ? new ArrayList<>() : all.subList(start + 1, end(all, start));
     }
 
@@ -136,15 +136,26 @@ final class Setup {
         return end;
     }
 
-    // Everything else in the file stays as it was
+    static String value(File home, String section, String name) throws IOException {
+        for (String line : section(lines(settings(home)), section))
+            if (line.matches(name + "\\s*=.*"))
+                return line.substring(line.indexOf('=') + 1).trim();
+        return "";
+    }
+
     static void write(File home, Map<String, ?> changes) throws IOException {
+        write(home, SECTION, changes);
+    }
+
+    // Everything else in the file stays as it was
+    static void write(File home, String section, Map<String, ?> changes) throws IOException {
         List<String> all = lines(settings(home));
-        if (!all.contains(SECTION)) {
+        if (!all.contains(section)) {
             if (!all.isEmpty())
                 all.add("");
-            all.add(SECTION);
+            all.add(section);
         }
-        int start = all.indexOf(SECTION);
+        int start = all.indexOf(section);
         for (Map.Entry<String, ?> change : changes.entrySet()) {
             String line = change.getKey() + "=" + change.getValue();
             int end = end(all, start), at = start + 1;
