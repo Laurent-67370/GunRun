@@ -55,10 +55,10 @@ configure() {
 	local M="-fno-file-reproducible -fmacro-prefix-map=$HERE/game=$GAME/src -fmacro-prefix-map=$HERE/engine/include=$SRC/include -fmacro-prefix-map=$HERE/engine=$SRC/src/ui -fmacro-prefix-map=$B=$XX/build/game"
 	[ -z "$HIDE_PATHS" ] || M="-fno-file-reproducible -ffile-prefix-map=$W/= -ffile-prefix-map=$XX/="
 	# (v2: no AVX. Processors from before 2013 have no AVX2: the game stopped there before it began, 0xC0000142, issue 25)
-	local F="-march=x86-64-v2 -I$HERE/compat -I$HERE/engine/include $M"
+	local F="-mssse3 -msse4.1 -mcx16 -msahf -I$HERE/compat -I$HERE/engine/include $M"
 	local L X="-fms-extensions"; L=("-DCMAKE_SHARED_LINKER_FLAGS=-Wl,--export-all-symbols -Wl,@$B/noexport.rsp $B/kernel.def")
 	if [ $SYSTEM = linux ]; then	# (everything is handed on there without lists; compat/ is for llvm-mingw only)
-		L=(); X="-include $HERE/linux/first.h"; F="--gcc-install-dir=$XX_SDK/usr/lib/gcc-14/lib/gcc/x86_64-linux-gnu/14 -march=x86-64-v2 -I$HERE/engine/include $M -ffile-prefix-map=$XX_SDK/=sdk/"; mkdir -p "$XX_RT"
+		L=(); X="-include $HERE/linux/first.h"; F="--gcc-install-dir=$XX_SDK/usr/lib/gcc-14/lib/gcc/x86_64-linux-gnu/14 -mssse3 -msse4.1 -mcx16 -msahf -I$HERE/engine/include $M -ffile-prefix-map=$XX_SDK/=sdk/"; mkdir -p "$XX_RT"
 		cp "$XX_SDK/usr/lib/gcc/x86_64-linux-gnu/10/libgcc_eh.a" "$XX_RT/"; cp "$XX_SDK/lib/x86_64-linux-gnu/libgcc_s.so.1" "$XX_RT/libgcc_s.so"
 		printf '@"%s" "%s" %%*\r\n' "$PYTHON" "$HERE/linux/pkgconfig.py" > "$XX_PKG"
 	fi
@@ -67,7 +67,7 @@ configure() {
 		# Old Command Line Tools leave their C++ headers behind, and clang looks there before the SDK: then the SDK's own are named (as slug-src/tools/mac.py)
 		[ ! -d /Library/Developer/CommandLineTools/usr/include/c++/v1 ] || NEWCXX="-nostdinc++ -cxx-isystem $(xcrun --show-sdk-path)/usr/include/c++/v1"
 		X="$NEWCXX -include $HERE/linux/first.h"
-		F="-I$B/compat -I$HERE/engine/include -ffile-prefix-map=$W/= -ffile-prefix-map=$XX/="; [ $ARCH != x86_64 ] || F="-march=x86-64-v2 $F"	# (Rosetta has no AVX2 before macOS 15)
+		F="-I$B/compat -I$HERE/engine/include -ffile-prefix-map=$W/= -ffile-prefix-map=$XX/="; [ $ARCH != x86_64 ] || F="-mssse3 -msse4.1 -mcx16 -msahf $F"	# (Rosetta has no AVX2 before macOS 15)
 		[ -e "$SRC/.git" ] || git init -q "$SRC"	# (thirdparty/ puts its patch into FFmpeg with git)
 		"$PYTHON" "$HERE/mac/init_h.py" "$GEN/default/metalslugxx_init.h" || exit 1
 	fi
