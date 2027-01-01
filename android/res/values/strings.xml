@@ -128,4 +128,13 @@
     <string name="differs_version">Not Turbo</string>
     <string name="differs_rapid">Rapid fire</string>
     <string name="differs_vulcan">Vulcan Fix</string>
+    <string name="action">ACTION</string>
+    <string name="throw_weapon">THROW</string>
+    <string name="melee">MELEE</string>
+    <string name="slug">SLUG</string>
+    <string name="add_help_xx">This game needs your own copy from the Xbox 360: \"Metal Slug XX (World) (XBLA).zip\", or the console\'s file from it. It is copied into the app, only once. Your Leona add-on can be added the same way.</string>
+    <string name="controls_xx">Metal Slug XX has more buttons: WEAPON changes the weapon, THROW throws it away, SPECIAL is the frontal attack, ACTION the soldier\'s special action, MELEE the special melee attack. SLUG is there while the cheat Call the Slug is on. In the game\'s own menus, JUMP (A) chooses and GRENADE (B) goes back.</string>
+    <string name="xx_unpacks">Getting Metal Slug XX ready… %1$d %%</string>
+    <string name="xx_added">Metal Slug XX is ready to play.</string>
+    <string name="leona_added">The Leona add-on is in.</string>
 </resources>

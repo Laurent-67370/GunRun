@@ -128,4 +128,13 @@
     <string name="differs_version">Pas Turbo</string>
     <string name="differs_rapid">Tir automatique</string>
     <string name="differs_vulcan">Canon verrouillé</string>
+    <string name="action">ACTION</string>
+    <string name="throw_weapon">JETER</string>
+    <string name="melee">MÊLÉE</string>
+    <string name="slug">SLUG</string>
+    <string name="add_help_xx">Ce jeu a besoin de ta propre copie Xbox 360 : « Metal Slug XX (World) (XBLA).zip », ou le fichier de la console qu’il contient. Elle est copiée dans l’application, une seule fois. Ton extension Leona s’ajoute de la même façon.</string>
+    <string name="controls_xx">Metal Slug XX a d’autres boutons : ARME change d’arme, JETER la jette, SPÉCIAL est l’attaque frontale, ACTION l’action spéciale du soldat, MÊLÉE l’attaque spéciale au corps à corps. SLUG apparaît quand la triche Call the Slug est activée. Dans les menus du jeu, SAUT (A) valide et GRENADE (B) revient.</string>
+    <string name="xx_unpacks">Préparation de Metal Slug XX… %1$d %%</string>
+    <string name="xx_added">Metal Slug XX est prêt.</string>
+    <string name="leona_added">L’extension Leona est ajoutée.</string>
 </resources>

@@ -10,7 +10,9 @@ final class TouchLayout {
     static final int FIRE = 0, JUMP = 1, GRENADE = 2, START = 3, PAUSE = 4, WEAPON = 5, SPECIAL = 6,
                      // The training tools' (slug_app.h)
                      REWIND = 7, FAST = 8, POINT_SET = 9, POINT_BACK = 10, STEP = 11, GO_ON = 12,
-                     STICK = 13, COUNT = 14;
+                     // Only Metal Slug XX's
+                     ACTION = 13, THROW = 14, MELEE = 15, SLUG = 16,
+                     STICK = 17, COUNT = 18;
     // The default. Fire, jump and grenade lie in an arc around the right thumb, fire and jump side by side, so it can
     // slide from one to the other; the stick rests where the left thumb falls. Start and the pause menu lie in the
     // black strips a 20:9 phone has beside the 16:9 picture (0.218 of the short side wide). Each: the edge it is
@@ -31,12 +33,17 @@ final class TouchLayout {
         {1, 0.390f, -0.220f, 0.060f},
         {1, 0.270f, -0.090f, 0.060f},
         {1, 0.410f, -0.090f, 0.060f},
+        {0, 0.300f, 0.690f, 0.070f},
+        {0, 0.650f, 0.270f, 0.070f},
+        {0, 0.480f, 0.600f, 0.070f},
+        {0, 0.275f, 0.890f, 0.060f},
         {1, 0.300f, 0.300f, 0.170f},
     };
     private static final int[] TOOL = {1, 4, 2, 2, 8, 8}; // whose button it is, from REWIND to GO_ON (slug_app.h)
     static final float MIN_R = 0.04f, MAX_R = 0.25f;
     final float[] x = new float[COUNT], y = new float[COUNT], r = new float[COUNT];
     boolean six; // Metal Slug 6: only it has the change of weapon and the special attack. Not in the saved line
+    boolean xx, slug; // Metal Slug XX: 6's two and its own, and Call the Slug while that cheat is on
     int tools; // the training tools that are on: the sum of slug_app.h's. Not in the saved line either
     boolean fresh; // the default, not yet placed on a screen
     float alpha = 0.45f; // how opaque the controls are, 0.1 .. 1
@@ -69,7 +76,11 @@ final class TouchLayout {
     }
 
     boolean has(int i) {
-        return i <= PAUSE || i == STICK || (i <= SPECIAL ? six : (tools & TOOL[i - REWIND]) != 0);
+        if (i <= PAUSE || i == STICK)
+            return true;
+        if (i >= ACTION)
+            return xx && (i != SLUG || slug);
+        return i <= SPECIAL ? six || xx : (tools & TOOL[i - REWIND]) != 0;
     }
 
     // The button under a point of a w x h screen, or -1: the nearest whose circle, a little enlarged, holds it. With
@@ -121,7 +132,7 @@ final class TouchLayout {
     }
 
     String save() {
-        StringBuilder b = new StringBuilder("5");
+        StringBuilder b = new StringBuilder("6");
         for (int i = 0; i < COUNT; i++)
             b.append(String.format(Locale.ROOT, " %.4f %.4f %.4f", x[i], y[i], r[i]));
         b.append(String.format(Locale.ROOT, " %.3f %d %d", alpha, vibrate ? 1 : 0, autoFire ? 1 : 0));
@@ -136,8 +147,9 @@ final class TouchLayout {
             return t;
         String[] p = line.trim().split("\\s+");
         // Older lines end sooner: 2 had neither the change of weapon nor the special attack, 3 not the latter, 4 not the
-        // training tools. What a line does not have keeps its default place
-        int count = p[0].equals("2") ? 6 : p[0].equals("3") ? 7 : p[0].equals("4") ? 8 : p[0].equals("5") ? COUNT : -1;
+        // training tools, 5 not Metal Slug XX's own. What a line does not have keeps its default place
+        int count = p[0].equals("2") ? 6 : p[0].equals("3") ? 7 : p[0].equals("4") ? 8 : p[0].equals("5") ? 14
+            : p[0].equals("6") ? COUNT : -1;
         if (count < 0 || p.length != 1 + 3 * count + 3)
             return t;
         try {

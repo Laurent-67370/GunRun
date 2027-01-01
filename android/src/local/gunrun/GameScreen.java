@@ -114,8 +114,8 @@ final class GameScreen {
 
     static GameMenu addControls(Activity activity, ViewGroup layout, TouchPad.Keys keys) {
         int all = ViewGroup.LayoutParams.MATCH_PARENT;
-        boolean six = chosen(activity).id.equals("mslug6");
-        TouchPad pad = new TouchPad(activity, keys, six);
+        Games.Game game = chosen(activity);
+        TouchPad pad = new TouchPad(activity, keys, game.id.equals("mslug6"), Games.xx(game));
         layout.addView(pad, new ViewGroup.LayoutParams(all, all));
         for (int i = 0; i < layout.getChildCount(); i++)
             if (layout.getChildAt(i) instanceof SurfaceView)

@@ -26,12 +26,18 @@ import java.util.zip.ZipFile;
 final class RomImport {
     int kept, unknown, notZip;
     final List<String> damaged = new ArrayList<>(); // (names in the zip)
+    // For a file with nothing in it for the other games (XxFiles): true if it was for this one
+    interface Other {
+        boolean take(File file) throws IOException;
+    }
+    Other other;
     private final byte[] buf = new byte[1 << 16];
 
     void zip(InputStream in, File games) throws IOException {
         if (!games.isDirectory() && !games.mkdirs())
             throw new IOException("cannot make " + games);
         File copy = new File(games, "import.zip"), part = new File(games, "import.part");
+        int[] before = {kept, unknown, notZip, damaged.size()};
         try {
             write(in, copy);
             try (ZipFile zip = new ZipFile(copy)) {
@@ -42,6 +48,10 @@ final class RomImport {
                 }
             } catch (ZipException e) {
                 notZip++;
+            }
+            if (other != null && kept == before[0] && damaged.size() == before[3] && other.take(copy)) {
+                unknown = before[1];
+                notZip = before[2];
             }
         } finally {
             copy.delete();

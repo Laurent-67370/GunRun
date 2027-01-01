@@ -79,6 +79,8 @@ def test(folder):
     sets = {}
     for line in java('list').splitlines():
         game, name, crc = line.split()
+        if game == 'mslugxx':  # Not known by checksums (XxFiles.java)
+            continue
         sets.setdefault(game, {})[name] = crc
 
     sections = (ROOT / 'docs/ROMS.md').read_text('utf8').split('\n## ')

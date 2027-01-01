@@ -4,7 +4,7 @@ package local.gunrun;
 
 public class TouchLayoutTest {
     static final String[] NAMES = {"FIRE", "JUMP", "GRENADE", "START", "PAUSE", "WEAPON", "SPECIAL", "REWIND",
-        "FAST", "SET", "BACK", "STEP", "RESUME", "STICK"};
+        "FAST", "SET", "BACK", "STEP", "RESUME", "ACTION", "THROW", "MELEE", "SLUG", "STICK"};
     static int failed = 0;
     static void check(boolean ok, String what) {
         if (!ok)
@@ -15,7 +15,7 @@ public class TouchLayoutTest {
     static void screen(int w, int h) {
         float u = Math.min(w, h);
         TouchLayout t = new TouchLayout();
-        t.six = true;
+        t.six = t.xx = t.slug = true;
         t.tools = 15;
         t.fit(w, h);
         String on = " (" + w + "x" + h + ")";
@@ -98,7 +98,7 @@ public class TouchLayoutTest {
 
     static void settings() {
         TouchLayout t = new TouchLayout();
-        t.six = true;
+        t.six = t.xx = t.slug = true;
         t.tools = 15;
         int w = 2400, h = 1080;
         t.move(0, -500, 99999, w, h);
@@ -155,6 +155,13 @@ public class TouchLayoutTest {
                 shown += last.has(i) && i > TouchLayout.SPECIAL && i < TouchLayout.STICK ? NAMES[i] + " " : "";
             shown += "/";
         }
+        TouchLayout five = TouchLayout.load("5" + " 0.6 0.6 0.07".repeat(13) + " 0.2 0.7 0.17 0.450 1 1");
+        check(five.x[TouchLayout.STICK] == 0.2f && five.x[TouchLayout.GO_ON] == 0.6f
+                && five.x[TouchLayout.ACTION] == def.x[TouchLayout.ACTION] && !five.fresh,
+            "a line from before Metal Slug XX's buttons keeps its places");
+        five.xx = true;
+        check(five.has(TouchLayout.SPECIAL) && five.has(TouchLayout.MELEE) && !five.has(TouchLayout.SLUG),
+            "Call the Slug has a button only while the cheat is on");
         check(shown.equals("REWIND /SET BACK /FAST /STEP RESUME /"), "each tool shows its own buttons: " + shown);
         String old = "1"
             + " 0.5 0.5 0.1".repeat(7) + " 0.450 0.1600 1"; // (version 0.10's, with A B C D Coin Start Menu)
@@ -168,7 +175,7 @@ public class TouchLayoutTest {
     public static void main(String[] args) {
         if (args.length == 2) { // (the default places on a screen, for a picture of them)
             TouchLayout t = new TouchLayout();
-        t.six = true;
+        t.six = t.xx = t.slug = true;
             t.fit(Integer.parseInt(args[0]), Integer.parseInt(args[1]));
             for (int i = 0; i < TouchLayout.COUNT; i++)
                 System.out.println(NAMES[i] + " " + t.x[i] + " " + t.y[i] + " " + t.r[i]);

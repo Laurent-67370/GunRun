@@ -33,8 +33,9 @@ SDL3 = slugbuild.SDL3  # Only for 3, 4 and 5
 WORK = slugbuild.MADE / 'apk'
 INTRO = slugbuild.P / 'parts/intro'  # The PC launcher's pictures (made from the games: not in the repository)
 KEY = slugbuild.P / 'android-debug.keystore'
-GAMES = ('mslug', 'mslug2', 'mslug2t', 'mslugx', 'mslug3', 'mslug4', 'mslug5', 'mslug6')
-MORE = {'mslug6': ('libms6core.so', 'libms6_game.so')}  # What a game's library loads (ms6/android/build.sh)
+GAMES = ('mslug', 'mslug2', 'mslug2t', 'mslugx', 'mslug3', 'mslug4', 'mslug5', 'mslug6', 'mslugxx')
+MORE = {'mslug6': ('libms6core.so', 'libms6_game.so'),
+        'mslugxx': ('librexruntime.so', 'libc++_shared.so', 'libxxcopy.so')}  # What a game's library loads (ms6/android/build.sh)
 OLDEST, TARGET = '29', '35'  # (Android 10: tools/android.py)
 
 
@@ -122,6 +123,9 @@ def make_apk(tools, android_jar, games):
             file.write(picture, f'assets/intro/{picture.name}', compress_type=zipfile.ZIP_STORED)
         for border in sorted((slugbuild.P / 'parts/engine/borders').glob('*.png')):
             file.write(border, f'assets/borders/{border.name}')
+        if 'mslugxx' in games:  # The tables its scenery is made from (XxFiles.java)
+            for table in sorted((slugbuild.OUT / 'xx').iterdir()):
+                file.write(table, f'assets/xx/{table.name}', compress_type=zipfile.ZIP_DEFLATED)
         more = [slugbuild.OUT / name for game in games for name in MORE.get(game, ())]
         # Not compressed, and aligned below: Android loads a library from the APK as it lies there
         for library in (SDL / 'lib/libSDL2.so', SDL3 / 'lib/libSDL3.so', *games.values(), *more):
