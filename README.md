@@ -539,6 +539,8 @@ These are built from 1.0.6. Work on 1.1 starts once GunRun runs on all of them.
 - **Metal Slug 7,** the Nintendo DS game that XX is based on. You'd need your own copy.
 - **Classic sounds in 6 and XX** ([requested here](../../issues/51)): an option to play them with the sound effects of the
   Neo Geo games.
+- **Nintendo Switch** ([requested here](../../issues/59)): a homebrew version for consoles that can run it. It has the same kind of
+  processor as the phones, so the Android and Linux on ARM versions come first and show what's possible.
 - **Custom levels** for the Neo Geo games.
 
 Missing something? Suggest it in [Issues](../../issues).
