@@ -336,7 +336,8 @@ you, choose More info, then Run anyway.
 
 **Mac:** open the `.dmg` and drag GunRun into Applications. The app isn't signed with an Apple account, so macOS refuses it the
 first time. Open it once, close the message, then go to System Settings, Privacy & Security, and choose Open Anyway. After
-that it opens normally.
+that it opens normally. In full screen, macOS turns on Game Mode by itself on Apple silicon with macOS 14 or newer, in every game
+but XX.
 
 **Android:** open the `.apk` on your phone or tablet and allow the installation when Android asks. Then add your ROMs on the first
 screen.
@@ -700,7 +701,9 @@ GunRun stands on other people's work:
 - [ner0](https://forums.libretro.com/t/flycast-atomiswave-service-button-transparant-character/25088) on the Libretro
   forums: found the hidden red blood setting of 6
 - [Tzeentchnet](https://github.com/Tzeentchnet): two fixes in 6, picking up weapons with Invincibility on and the black box
-  in Mission 1
+  in Mission 1. On the Mac, Game Mode, lower battery use in 3, 4 and 5 and a large part of the build scripts. Also the tool for
+  `.neo` files
+- [Laurent-67370](https://github.com/Laurent-67370): started the Android app
 - [ReXGlue](https://github.com/rexglue/rexglue-sdk) by Tom Clay, which comes from [Xenia](https://xenia.jp), and
   [FluffyQuack's Metal Slug XX port](https://github.com/FluffyQuack/rexglue-MetalSlugXX): the base of XX
 - [MAME](https://www.mamedev.org), [Neo Geo Launcher](https://github.com/vornoff/neogeo-launcher) and the MiSTer cores:
