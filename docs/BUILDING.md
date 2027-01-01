@@ -66,6 +66,33 @@ Compiling all seven takes about an hour. What the translator writes is made from
 A few pieces of code in 2, 2 Turbo, 4 and 5 are not translated. The programs run them through a built-in 68000 emulator
 (Musashi in 2, neogecomp's own in 4 and 5).
 
+## Linux on ARM64
+
+The same tools on the same Windows computer also build for Linux on 64-bit ARM. Translate the games as above. You need two
+more things:
+
+- The headers and libraries of Steam Runtime 3 for ARM64, from Valve's `steamrt3c` SDK sysroot. We used build
+  3c.0.20261110.268876. `SLUG_SYSROOT` says where they are.
+- SDL 2, which 1, 2, 2 Turbo and X use. That SDK only has the version that runs on top of SDL 3. Build SDL 2.32.8 from
+  its source for `aarch64-linux-gnu` with the SDK's headers. Put its headers into `include/SDL2` and the library into
+  `lib/libSDL2-2.0.so.0` of one folder, and set `SLUG_LINUX_SDL2` to that folder. Ours has X11 and KMSDRM, no Wayland.
+
+Then set `SLUG_TARGET=linux` and `SLUG_ARCH=arm64`. The scripts are the same as for the other systems:
+
+    python ready/objects.py
+    python tools/build_all.py 1 2 2t x 3 4 5 launcher slug-go
+
+The programs are in `slug-private/linux-arm64/out`.
+
+Metal Slug 6 is built with `SYSTEM=linux SLUG_ARCH=arm64 ms6/build.sh OUT`, and XX with
+`SYSTEM=linux ARCH=arm64 msxx/build.sh OUT`, in the places their README files name. For XX, `XX_SDK` says where the SDK is.
+
+Shaders need librashader 0.12.1, built from its source for `aarch64-unknown-linux-gnu` with its C API. Put it beside the
+games as `librashader.so`.
+
+The programs run with memory pages of 4, 16 and 64 KB. We have no such computer, so we could only build them, not play
+them.
+
 ## On a Mac
 
 All nine games and the launcher, on a Mac with Apple silicon. The programs run on macOS 12 or newer. XX needs 13.3, and
