@@ -14,6 +14,10 @@ shaders, training tools and Score attack.</b></p>
 </p>
 
 <p align="center">
+<a href="https://decompbuddy.com"><img src="https://decompbuddy.com/get-it-on.svg" alt="Get It On Decomp Buddy" width="198" height="28"></a>
+</p>
+
+<p align="center">
   <a href="../../releases">Download</a> ·
   <a href="https://youtu.be/s2hAoyg3i1Y">Trailer</a> ·
   <a href="#getting-started">Getting started</a> ·
