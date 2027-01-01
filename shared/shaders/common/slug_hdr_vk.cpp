@@ -158,6 +158,10 @@ using slugvk::MakeSurface;
 // As under Proton: only the surface itself knows, gamescope's in Game Mode or the desktop's
 Offer Offered(void *) {
     const char *as = Pretend();
+#ifdef __ANDROID__ // The app asks the phone's screen (GameScreen.java)
+    const char *app = getenv("SLUG_HDR");
+    if (!as) return app && !strcmp(app, "1") ? Offer::Yes : Offer::No;
+#endif
     return !as               ? Offer::Unknown
         : !strcmp(as, "yes") ? Offer::Yes
         : !strcmp(as, "off") ? Offer::SwitchedOff
@@ -166,7 +170,11 @@ Offer Offered(void *) {
 }
 
 // gamescope's --hdr-sdr-content-nits as it comes
+#ifdef __ANDROID__
+float UsualPaper() { return 200.0f; }
+#else
 float UsualPaper() { return 400.0f; }
+#endif
 
 bool OfferStale(void *) { return false; }
 #else // (macOS: not yet. The menu's row says so and stays on Off)

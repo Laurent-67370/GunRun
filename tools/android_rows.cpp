@@ -32,7 +32,10 @@ using Texts = std::vector<std::string>;
 static const std::set<std::string> kNotHere = {"vsync", "crt_output", "crt_monitor", "crt_display", "esc_quits", "shader_driver"};
 
 // What the games don't do on a phone yet: left out until they do
-static const std::set<std::string> kNotYet = {"hdr", "pause_unfocused", "mute_unfocused"};
+static bool NotYet(const std::string &game, const std::string &row) {
+    const bool later = game == "mslug6" || game == "mslugxx"; // (their shaders and HDR come next)
+    return row == "pause_unfocused" || row == "mute_unfocused" || (later && (row == "shader" || row == "hdr"));
+}
 
 static std::vector<std::string> said; // Every text the player reads, in its order
 
@@ -99,7 +102,7 @@ static void Rows(const std::string &game, const std::string &folder) {
     std::stringstream text;
     text << file.rdbuf();
     std::vector<FeatureInfo> rows = recomp::ParseFeatureList(text.str());
-    rows.erase(std::remove_if(rows.begin(), rows.end(), [](const FeatureInfo &row) { return kNotHere.count(row.name) || kNotYet.count(row.name); }),
+    rows.erase(std::remove_if(rows.begin(), rows.end(), [&](const FeatureInfo &row) { return kNotHere.count(row.name) || NotYet(game, row.name); }),
         rows.end());
     if (rows.empty()) {
         fprintf(stderr, "no rows for %s\n", game.c_str());

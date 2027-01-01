@@ -22,6 +22,7 @@ row	boss_health	Display	0	0	Boss health bar	Shows you how close a boss is to dyi
 row	screen_flashes	Display	0	0	Screen flashes	Turn this off if bright flashes bother your eyes. Small ones, like on enemies you hit, stay.	On|Off				
 row	picture	Display	1	0	Picture size	Normal is as big as fits without stretching. Stretch to fill covers the whole screen, which can look wider. Integer scale gives you the most even pixels, with a frame around the picture.	Normal|Stretch to fill|Integer scale			integer_scale	
 row	overscan	Display	1	0	Overscan	Full shows 8 extra pixels at each side that arcade monitors usually hid. Some games have rough edges there, and Metal Slug 5 can flicker black.	Cropped (304x224)|Full (320x224)				shape=0,1
+row	hdr	Display	1	0	HDR	Gives you brighter highlights if you have an HDR screen. It looks best with a CRT shader. Set the brightness in the game's menu, under Display, Advanced.	Off|Subtle|Strong	off|subtle|strong	off|strong|subtle		
 row	input_lag	Display	1	0	Input lag readout	Shows you how long it takes until a button press is on the picture. Your screen adds a little on top of that.	Off|On				
 row	volume	Audio	0	0	Volume	Turns the whole game up or down.	100%|90%|80%|70%|60%|50%|40%|30%|20%|10%|Muted				
 row	music_volume	Audio	0	0	Music volume	Turns the music up or down.	100%|90%|80%|70%|60%|50%|40%|30%|20%|10%|Muted				
@@ -85,6 +86,7 @@ row	boss_health	Display	0	0	Boss health bar	Shows you how close a boss is to dyi
 row	screen_flashes	Display	0	0	Screen flashes	Turn this off if bright flashes bother your eyes. Small ones, like on enemies you hit, stay.	On|Off				
 row	picture	Display	1	0	Picture size	Normal is as big as fits without stretching. Stretch to fill covers the whole screen, which can look wider. Integer scale gives you the most even pixels, with a frame around the picture.	Normal|Stretch to fill|Integer scale			integer_scale	
 row	overscan	Display	1	0	Overscan	Full shows 8 extra pixels at each side that arcade monitors usually hid. Some games have rough edges there, and Metal Slug 5 can flicker black.	Cropped (304x224)|Full (320x224)				shape=0,1
+row	hdr	Display	1	0	HDR	Gives you brighter highlights if you have an HDR screen. It looks best with a CRT shader. Set the brightness in the game's menu, under Display, Advanced.	Off|Subtle|Strong	off|subtle|strong	off|strong|subtle		
 row	input_lag	Display	1	0	Input lag readout	Shows you how long it takes until a button press is on the picture. Your screen adds a little on top of that.	Off|On				
 row	volume	Audio	0	0	Volume	Turns the whole game up or down.	100%|90%|80%|70%|60%|50%|40%|30%|20%|10%|Muted				
 row	music_volume	Audio	0	0	Music volume	Turns the music up or down.	100%|90%|80%|70%|60%|50%|40%|30%|20%|10%|Muted				
@@ -151,6 +153,7 @@ row	boss_health	Display	0	0	Boss health bar	Shows you how close a boss is to dyi
 row	screen_flashes	Display	0	0	Screen flashes	Turn this off if bright flashes bother your eyes. Small ones, like on enemies you hit, stay.	On|Off				
 row	picture	Display	1	0	Picture size	Normal is as big as fits without stretching. Stretch to fill covers the whole screen, which can look wider. Integer scale gives you the most even pixels, with a frame around the picture.	Normal|Stretch to fill|Integer scale			integer_scale	
 row	overscan	Display	1	0	Overscan	Full shows 8 extra pixels at each side that arcade monitors usually hid. Some games have rough edges there, and Metal Slug 5 can flicker black.	Cropped (304x224)|Full (320x224)				shape=0,1
+row	hdr	Display	1	0	HDR	Gives you brighter highlights if you have an HDR screen. It looks best with a CRT shader. Set the brightness in the game's menu, under Display, Advanced.	Off|Subtle|Strong	off|subtle|strong	off|strong|subtle		
 row	input_lag	Display	1	0	Input lag readout	Shows you how long it takes until a button press is on the picture. Your screen adds a little on top of that.	Off|On				
 row	volume	Audio	0	0	Volume	Turns the whole game up or down.	100%|90%|80%|70%|60%|50%|40%|30%|20%|10%|Muted				
 row	music_volume	Audio	0	0	Music volume	Turns the music up or down.	100%|90%|80%|70%|60%|50%|40%|30%|20%|10%|Muted				
@@ -217,6 +220,7 @@ row	boss_health	Display	0	0	Boss health bar	Shows you how close a boss is to dyi
 row	screen_flashes	Display	0	0	Screen flashes	Turn this off if bright flashes bother your eyes. Small ones, like on enemies you hit, stay.	On|Off				
 row	picture	Display	1	0	Picture size	Normal is as big as fits without stretching. Stretch to fill covers the whole screen, which can look wider. Integer scale gives you the most even pixels, with a frame around the picture.	Normal|Stretch to fill|Integer scale			integer_scale	
 row	overscan	Display	1	0	Overscan	Full shows 8 extra pixels at each side that arcade monitors usually hid. Some games have rough edges there, and Metal Slug 5 can flicker black.	Cropped (304x224)|Full (320x224)				shape=0,1
+row	hdr	Display	1	0	HDR	Gives you brighter highlights if you have an HDR screen. It looks best with a CRT shader. Set the brightness in the game's menu, under Display, Advanced.	Off|Subtle|Strong	off|subtle|strong	off|strong|subtle		
 row	input_lag	Display	1	0	Input lag readout	Shows you how long it takes until a button press is on the picture. Your screen adds a little on top of that.	Off|On				
 row	volume	Audio	0	0	Volume	Turns the whole game up or down.	100%|90%|80%|70%|60%|50%|40%|30%|20%|10%|Muted				
 row	music_volume	Audio	0	0	Music volume	Turns the music up or down.	100%|90%|80%|70%|60%|50%|40%|30%|20%|10%|Muted				
@@ -282,6 +286,7 @@ row	boss_health	Display	0	0	Boss health bar	Shows you how close a boss is to dyi
 row	screen_flashes	Display	0	0	Screen flashes	Turn this off if bright flashes bother your eyes. Small ones, like on enemies you hit, stay.	On|Off				
 row	picture	Display	1	0	Picture size	Normal is as big as fits without stretching. Stretch to fill covers the whole screen, which can look wider. Integer scale gives you the most even pixels, with a frame around the picture.	Normal|Stretch to fill|Integer scale			integer_scale	
 row	overscan	Display	1	0	Overscan	Full shows 8 extra pixels at each side that arcade monitors usually hid. Some games have rough edges there, and Metal Slug 5 can flicker black.	Cropped (304x224)|Full (320x224)				shape=0,1
+row	hdr	Display	1	0	HDR	Gives you brighter highlights if you have an HDR screen. It looks best with a CRT shader. Set the brightness in the game's menu, under Display, Advanced.	Off|Subtle|Strong	off|subtle|strong	off|strong|subtle		
 row	input_lag	Display	1	0	Input lag readout	Shows you how long it takes until a button press is on the picture. Your screen adds a little on top of that.	Off|On				
 row	volume	Audio	0	0	Volume	Turns the whole game up or down.	100%|90%|80%|70%|60%|50%|40%|30%|20%|10%|Muted				
 row	music_volume	Audio	0	0	Music volume	Turns the music up or down.	100%|90%|80%|70%|60%|50%|40%|30%|20%|10%|Muted				
@@ -347,6 +352,7 @@ row	boss_health	Display	0	0	Boss health bar	Shows you how close a boss is to dyi
 row	screen_flashes	Display	0	0	Screen flashes	Turn this off if bright flashes bother your eyes. Small ones, like on enemies you hit, stay.	On|Off				
 row	picture	Display	1	0	Picture size	Normal is as big as fits without stretching. Stretch to fill covers the whole screen, which can look wider. Integer scale gives you the most even pixels, with a frame around the picture.	Normal|Stretch to fill|Integer scale			integer_scale	
 row	overscan	Display	1	0	Overscan	Full shows 8 extra pixels at each side that arcade monitors usually hid. Some games have rough edges there, and Metal Slug 5 can flicker black.	Cropped (304x224)|Full (320x224)				shape=0,1
+row	hdr	Display	1	0	HDR	Gives you brighter highlights if you have an HDR screen. It looks best with a CRT shader. Set the brightness in the game's menu, under Display, Advanced.	Off|Subtle|Strong	off|subtle|strong	off|strong|subtle		
 row	input_lag	Display	1	0	Input lag readout	Shows you how long it takes until a button press is on the picture. Your screen adds a little on top of that.	Off|On				
 row	volume	Audio	0	0	Volume	Turns the whole game up or down.	100%|90%|80%|70%|60%|50%|40%|30%|20%|10%|Muted				
 row	music_volume	Audio	0	0	Music volume	Turns the music up or down.	100%|90%|80%|70%|60%|50%|40%|30%|20%|10%|Muted				
@@ -401,7 +407,6 @@ row	demo_sound	Game	1	0	Demo sound	Lets you hear the title screen and demos. Tur
 row	show_credits	Game	1	0	Show credits	Shows how many coins you have left. With Free play on, you don't need it.	On|Off				
 row	shape	Display	0	0	Screen shape	Pick the one that fits your screen. 16:9 is for most TVs and monitors, 16:10 for the Steam Deck. 4:3 is the original picture.	16:9|16:10|4:3				
 row	area	Display	0	0	Play area	Full width lets you walk and shoot all the way across the wide picture. Original stops you where the original game did. 4:3 always uses Original. Each has its own saves.	Full width|Original				
-row	shader	Display	0	0	Shader	Makes the picture look like an old arcade monitor or TV. CRT Royale looks the most real but is the slowest. CRT Light is good for slow computers. Scanlines adds only the lines. xBRZ and ScaleFX smooth out the pixels instead. You can also use your own presets, from the shaders folder.	Off|CRT Geom|CRT Lottes|CRT Royale|CRT Guest|CRT Light|CRT Newpixie|Scanlines: light|Scanlines: strong|Scanlines: OSSC|Scanlines: dark|Sharp bilinear|Bilinear|Bicubic|xBRZ|ScaleFX|Your own	off|crt|crt-lottes|crt-royale|crt-guest|crt-light|crt-newpixie|scanlines-light|scanlines-strong|scanlines-ossc|scanlines-dark|sharp-bilinear|bilinear|bicubic|xbrz|scalefx|your-own	off|crt|crt-lottes|crt-royale|crt-guest|crt-light|scanlines-light|scanlines-strong|scanlines-ossc|scanlines-dark|xbrz|scalefx|your-own|crt-newpixie|sharp-bilinear|bilinear|bicubic		
 row	fps60	Display	0	0	60fps	Makes everything move more smoothly. The game itself plays the same. It adds a little input lag, and you may see glitches. Turns the options under Less input lag off.	Off|On				
 row	boss_health	Display	0	0	Boss health bar	Shows you how close a boss is to dying, with its name, at the top of the screen.	Off|On				
 row	screen_flashes	Display	0	0	Screen flashes	Turn this off if bright flashes bother your eyes. Small ones, like on enemies you hit, stay.	On|Off				
@@ -455,7 +460,6 @@ row	xx_language	Game	1	0	Game language	The language you read in the game. In Ger
 row	boot	Game	1	0	Straight to the title	Gets you into the game faster by skipping the logos.	On|Off				
 row	shape	Display	0	0	Screen shape	Pick the one that fits your screen. 16:9 is for most TVs and monitors, 16:10 for the Steam Deck. 4:3 is the original picture.	16:9|16:10|4:3				
 row	area	Display	0	0	Play area	Full width lets you walk and shoot all the way across the wide picture. Original stops you where the original game did. 4:3 always uses Original.	Full width|Original				
-row	shader	Display	0	0	Shader	Makes the picture look like an old arcade monitor or TV. CRT Royale looks the most real but is the slowest. CRT Light is good for slow computers. Scanlines adds only the lines. xBRZ and ScaleFX smooth out the pixels instead. You can also use your own presets, from the shaders folder.	Off|CRT Geom|CRT Lottes|CRT Royale|CRT Guest|CRT Light|CRT Newpixie|Scanlines: light|Scanlines: strong|Scanlines: OSSC|Scanlines: dark|Sharp bilinear|Bilinear|Bicubic|xBRZ|ScaleFX|Your own	off|crt|crt-lottes|crt-royale|crt-guest|crt-light|crt-newpixie|scanlines-light|scanlines-strong|scanlines-ossc|scanlines-dark|sharp-bilinear|bilinear|bicubic|xbrz|scalefx|your-own	off|crt|crt-lottes|crt-royale|crt-guest|crt-light|scanlines-light|scanlines-strong|scanlines-ossc|scanlines-dark|xbrz|scalefx|your-own|crt-newpixie|sharp-bilinear|bilinear|bicubic		
 row	fps60	Display	0	0	60fps	Makes everything move more smoothly. The game itself plays the same. It adds a little input lag, and you may see glitches.	Off|On				
 row	boss_health	Display	0	0	Boss health bar	Shows you how close a boss is to dying, with its name, at the top of the screen.	Off|On				
 row	screen_flashes	Display	0	0	Screen flashes	Turn this off if bright flashes bother your eyes. Small ones, like on enemies you hit, stay.	On|Off				
@@ -617,6 +621,9 @@ fr	Normal is as big as fits without stretching. Stretch to fill covers the whole
 fr	Full shows 8 extra pixels at each side that arcade monitors usually hid. Some games have rough edges there, and Metal Slug 5 can flicker black.	Entier montre 8 pixels de plus de chaque côté, que les moniteurs d'arcade cachaient souvent. Certains jeux y ont des bords irréguliers, et Metal Slug 5 peut y clignoter en noir.
 fr	Cropped (304x224)	Coupé (304x224)
 fr	Full (320x224)	Entier (320x224)
+fr	Gives you brighter highlights if you have an HDR screen. It looks best with a CRT shader. Set the brightness in the game's menu, under Display, Advanced.	Donne des lumières plus vives sur un écran HDR. C'est plus beau avec un shader CRT. Règle la luminosité dans le menu du jeu, dans Image, Avancé.
+fr	Subtle	Léger
+fr	Strong	Fort
 fr	Shows you how long it takes until a button press is on the picture. Your screen adds a little on top of that.	Montre le temps entre un bouton appuyé et l'image. Ton écran en ajoute un peu.
 fr	Turns the whole game up or down.	Règle le son de tout le jeu.
 fr	Music volume	Volume de la musique

@@ -25,6 +25,9 @@
 #include "../third_party/librashader.h"
 #include "../common/slug_shade_library.h"
 #include "slug_shade_vk.h"
+#ifdef __ANDROID__
+#include "../../slug_app.h"
+#endif
 
 namespace port {
 
@@ -369,6 +372,12 @@ bool Shading::Open(SDL_Window *window, std::string &error, const slughdr::Look *
         m_vsync = false;
         return true;
     }
+#ifdef __ANDROID__ // The app has one window, so OpenGL can't have another: Vulkan or nothing
+    if (hdr) {
+        OpenLight(window, *hdr, error);
+        return m_vk != nullptr;
+    }
+#endif
     if (hdr && vulkan) {
         std::string none;
         const Library *library = TheLibrary(none);
@@ -443,6 +452,9 @@ bool Shading::OpenLight(SDL_Window *window, const slughdr::Look &look, std::stri
             m_vk = std::move(drawer);
             m_light = true;
             m_vsync = false;
+#ifdef __ANDROID__
+            slug_app_tell(SLUG_APP_HDR, 1);
+#endif
             return true;
         }
         if (drawer->offered || tries <= 1) {
@@ -481,6 +493,11 @@ void Shading::Close() {
         }
         m_links.clear();
         m_vk.reset(); // And its pictures
+#ifdef __ANDROID__
+        if (m_light) {
+            slug_app_tell(SLUG_APP_HDR, 0);
+        }
+#endif
         m_light = false;
         m_menu = 0;
         m_menuWidth = m_menuHeight = 0;

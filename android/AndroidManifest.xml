@@ -43,7 +43,7 @@
             android:launchMode="singleTask"
             android:theme="@android:style/Theme.DeviceDefault.NoActionBar.Fullscreen"
             android:configChanges="layoutDirection|locale|orientation|uiMode|screenLayout|screenSize|smallestScreenSize
-|keyboard|keyboardHidden|navigation"
+|keyboard|keyboardHidden|navigation|colorMode"
             android:preferMinimalPostProcessing="true" />
         <activity android:name="local.gunrun.Game3Activity"
             android:exported="false"
@@ -52,7 +52,7 @@
             android:launchMode="singleTask"
             android:theme="@android:style/Theme.DeviceDefault.NoActionBar.Fullscreen"
             android:configChanges="layoutDirection|locale|orientation|uiMode|screenLayout|screenSize|smallestScreenSize
-|keyboard|keyboardHidden|navigation"
+|keyboard|keyboardHidden|navigation|colorMode"
             android:preferMinimalPostProcessing="true" />
         <activity android:name="local.gunrun.Game6Activity"
             android:exported="false"
@@ -61,7 +61,7 @@
             android:launchMode="singleTask"
             android:theme="@android:style/Theme.DeviceDefault.NoActionBar.Fullscreen"
             android:configChanges="layoutDirection|locale|orientation|uiMode|screenLayout|screenSize|smallestScreenSize
-|keyboard|keyboardHidden|navigation"
+|keyboard|keyboardHidden|navigation|colorMode"
             android:preferMinimalPostProcessing="true" />
         <activity android:name="local.gunrun.GameXXActivity"
             android:exported="false"
