@@ -275,7 +275,7 @@ own copy in the `roms` folder and GunRun adds it when you start XX, or choose it
 | Shaders and borders | Working in every game |
 | Save states | Working in 1 to 6. XX has its own save |
 | Windows 10 and 11 | Tested the most |
-| Linux, x86-64 | New, with much less testing than Windows |
+| Linux, x86-64 | Working, tested on a Steam Deck OLED |
 | Mac, Apple silicon and Intel | Experimental: tested on one M1 so far, not yet on a real Intel Mac |
 | Android | Experimental: new in 1.0.7 |
 | Linux on ARM64 | Experimental: new in 1.0.7, not yet tried on a real device |
