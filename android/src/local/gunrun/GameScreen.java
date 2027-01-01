@@ -62,14 +62,13 @@ final class GameScreen {
     // What the PC's launcher tells the game about its settings, and how it is started
     static Setup prepare(Activity activity, File home, String game) throws IOException {
         Setup setup = new Setup(home, game);
-        if (setup.backToArcade())
+        if (setup.noConsole())
             Toast.makeText(activity, R.string.no_console, Toast.LENGTH_LONG).show();
-        setup.saves().mkdirs();
         int start = activity.getIntent().getIntExtra(START, 0);
         boolean load = activity.getIntent().getBooleanExtra(LOAD, false);
         for (Map.Entry<String, String> one : setup.variables(start, load).entrySet())
             variable(one.getKey(), one.getValue());
-        useLanguage();
+        useLanguage(activity);
         return setup;
     }
 
@@ -105,10 +104,11 @@ final class GameScreen {
         return DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.SHORT).format(new Date(file.lastModified()));
     }
 
-    // The menu is in the phone's language, where there is a table for it
-    static void useLanguage() {
+    // The menu is in the app's language or the phone's, where there is a table for it
+    static void useLanguage(Activity activity) {
         variable("SLUG_PHONE", "1");
-        variable("RECOMP_LANGUAGE", Locale.getDefault().toLanguageTag());
+        String language = Look.language(activity);
+        variable("RECOMP_LANGUAGE", language.isEmpty() ? Locale.getDefault().toLanguageTag() : language);
     }
 
     static GameMenu addControls(Activity activity, ViewGroup layout, TouchPad.Keys keys) {

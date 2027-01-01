@@ -121,6 +121,7 @@
     <string name="reset_words">Puts every game’s settings back to the defaults. Your play area, controls, ROM sets and saves stay as they are.</string>
     <string name="reset_do">Reset</string>
     <string name="reset_none">All at default</string>
+    <string name="no_console">Your neogeo.zip doesn’t have the home console’s system ROM (neo-epo.bin or neo-po.bin), so the game will start as the arcade version.</string>
     <string name="differs_area">Original</string>
     <string name="differs_speed">Arcade speed</string>
     <string name="differs_machine">Home console</string>

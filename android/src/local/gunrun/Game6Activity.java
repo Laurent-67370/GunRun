@@ -24,7 +24,8 @@ import org.libsdl3.app.SDLActivity;
 
 public class Game6Activity extends SDLActivity {
     private static final int LOAD = 10; // What ask() takes: the game as it was left (phone6.cpp)
-    private File home;
+    private File home, saves;
+    private Setup setup;
     private GameMenu menu;
 
     private static native void ask(int what);
@@ -33,7 +34,13 @@ public class Game6Activity extends SDLActivity {
     protected void onCreate(Bundle saved) {
         home = Games.home(LauncherActivity.gamesFolder(this), GameScreen.chosen(this));
         GameScreen.variable("RECOMP_LOG", Game3Activity.log(home).getPath());
-        GameScreen.useLanguage();
+        saves = save();
+        try {
+            setup = GameScreen.prepare(this, home, "mslug6");
+            saves = setup.saves();
+        } catch (IOException e) {
+            Log.e("GunRun", "prepare", e);
+        }
         super.onCreate(saved);
         menu = GameScreen.addControls(this, mLayout, (code, down) -> {
             if (down)
@@ -44,7 +51,7 @@ public class Game6Activity extends SDLActivity {
         GameScreen.hideBars(this);
         if (!new File(save(), "ms6_boot.state").exists())
             Toast.makeText(this, R.string.first_start, Toast.LENGTH_LONG).show();
-        else if (!again() && place().exists())
+        else if (!again() && getIntent().getIntExtra(GameScreen.START, 0) == 0 && place().exists())
             new AlertDialog.Builder(this)
                 .setTitle(R.string.go_on)
                 .setMessage(GameScreen.when(place()))
@@ -58,23 +65,9 @@ public class Game6Activity extends SDLActivity {
         return getIntent().getBooleanExtra(GameScreen.LOAD, false);
     }
 
-    // The place kept when the app was left. The game has one for each play area, as the settings say
+    // The place kept when the app was left
     private File place() {
-        int shape = 0, area = 0;
-        try {
-            for (String line : Files.readAllLines(new File(save(), "settings.ini").toPath())) {
-                String[] parts = line.split("=", 2);
-                if (parts.length == 2 && parts[1].trim().matches("\\d+")) {
-                    if (parts[0].trim().equals("shape"))
-                        shape = Integer.parseInt(parts[1].trim());
-                    else if (parts[0].trim().equals("area"))
-                        area = Integer.parseInt(parts[1].trim());
-                }
-            }
-        } catch (IOException e) { // Not there before the first start
-            shape = area = 0;
-        }
-        return new File(save(), "states-" + (shape == 2 ? "4x3" : area == 1 ? "original" : "full") + "/slot0.state");
+        return new File(saves, "mslug6-0.slot");
     }
 
     @Override
@@ -137,11 +130,12 @@ public class Game6Activity extends SDLActivity {
     @Override
     protected String[] getArguments() {
         String[] usual = {"--roms", home.getPath(), "--save", save().getPath()};
-        if (!again())
+        String load = System.getenv("SLUG_LOAD"); // (a save from the first screen, or the place of the last start)
+        if (load == null || load.isEmpty())
             return usual;
         String[] all = Arrays.copyOf(usual, usual.length + 2);
         all[usual.length] = "--load";
-        all[usual.length + 1] = "0";
+        all[usual.length + 1] = load;
         return all;
     }
 
@@ -163,7 +157,8 @@ public class Game6Activity extends SDLActivity {
         if (code != 0 && !Setup.startsAgain(code))
             LauncherActivity.leaveNote(this, "main: " + code);
         try {
-            new Setup(home, "mslug6").leaveAgain(code);
+            if (setup != null)
+                Setup.leaveAgain(home, "mslug6", code, setup.language());
         } catch (IOException e) {
             Log.e("GunRun", "again", e);
         }
