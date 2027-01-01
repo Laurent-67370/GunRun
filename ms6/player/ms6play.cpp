@@ -1630,7 +1630,8 @@ int main(int argc, char **argv) {
 	int firstW = wide && !ten ? 1281 : 1280, firstH = ten ? 800 : wide ? 720 : 960;
 	if (!hidden && !onCrt()) slug_winsize_start(), slug_winsize_read(&firstW, &firstH);
 	int crtX = 0, crtY = 0; if (onCrt()) slug_crt_screen(&crtX, &crtY, &firstW, &firstH);
-	window = SDL_CreateWindow("Metal Slug 6 (recomp)", firstW, firstH,
+	constexpr const char *TITLE = "Metal Slug 6 (recomp)";
+	window = SDL_CreateWindow(TITLE, firstW, firstH,
 			SDL_WINDOW_OPENGL | SDL_WINDOW_RESIZABLE | FINE | SDL_WINDOW_HIDDEN | (fullscreen && !hidden && !onCrt() ? SDL_WINDOW_FULLSCREEN : 0));	// (shown below, once it is the one that stays)
 	if (!window || !SDL_GL_CreateContext(window)) fail(std::string("Window/OpenGL: ") + SDL_GetError());
 	if (onCrt() && !hidden) SDL_SetWindowPosition(window, crtX, crtY), SDL_SetWindowFullscreen(window, true);
@@ -1787,7 +1788,7 @@ int main(int argc, char **argv) {
 		if (resetAsked || stateAsk == 2 || pointAsk > 1) runs::lost();
 		static unsigned setFrom = 2, setTo = 60;
 		// (a first start: only once the kept start is written, as the game's program begins; it must hold the game as it is, or every later start would begin with these)
-		static bool bootKept = !firstBoot; if (!bootKept) { bootKept = GetFileAttributesA((save + "/ms6_boot.state").c_str()) != INVALID_FILE_ATTRIBUTES || frameNo > 6000; started = bootKept; setFrom = frameNo + (bootKept ? 0 : 1); setTo = frameNo + 60; if (started && hidden) fprintf(stderr, "STARTED at picture %u\n", frameNo); }	// (6000: it could not be written)
+		static bool bootKept = !firstBoot; if (!bootKept) { bootKept = GetFileAttributesA((save + "/ms6_boot.state").c_str()) != INVALID_FILE_ATTRIBUTES || frameNo > 6000; started = bootKept; if (started) SDL_SetWindowTitle(window, TITLE); setFrom = frameNo + (bootKept ? 0 : 1); setTo = frameNo + 60; if (started && hidden) fprintf(stderr, "STARTED at picture %u\n", frameNo); }	// (6000: it could not be written)
 		const bool waited6 = started && loadWaits >= 0; if (waited6) { const int n = loadWaits; loadWaits = -1; runs::lost(); const char *why = loadState(n); if (n) tell(why ? why : "LOADED " + std::to_string(n)); else DeleteFileA(slotFile(0).c_str()); setTo = 0; }
 	// (at power-on and after a reset only; a loaded save keeps its own)
 		if (resetAsked) setFrom = frameNo + 1, setTo = frameNo + 1200;
