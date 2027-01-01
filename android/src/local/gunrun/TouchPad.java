@@ -29,12 +29,15 @@ public class TouchPad extends View {
     private static final int[] KEYS = {
         KeyEvent.KEYCODE_Z, KeyEvent.KEYCODE_X, KeyEvent.KEYCODE_C, KeyEvent.KEYCODE_1, KeyEvent.KEYCODE_F1,
         KeyEvent.KEYCODE_V, KeyEvent.KEYCODE_B, KeyEvent.KEYCODE_R, KeyEvent.KEYCODE_TAB, KeyEvent.KEYCODE_BACKSLASH,
-        KeyEvent.KEYCODE_DEL, KeyEvent.KEYCODE_O, KeyEvent.KEYCODE_P};
+        KeyEvent.KEYCODE_DEL, KeyEvent.KEYCODE_O, KeyEvent.KEYCODE_P, KeyEvent.KEYCODE_N, KeyEvent.KEYCODE_M,
+        KeyEvent.KEYCODE_COMMA, KeyEvent.KEYCODE_5};
     private static final int[] NAMES = {
         R.string.fire, R.string.jump, R.string.grenade, R.string.start, R.string.pause, R.string.weapon,
         R.string.special, R.string.rewind, R.string.fast_forward, R.string.point_set, R.string.point_back,
-        R.string.step, R.string.resume, R.string.stick};
+        R.string.step, R.string.resume, R.string.action, R.string.throw_weapon, R.string.melee, R.string.slug,
+        R.string.stick};
     private static final String[] LETTERS = {"A", "B", "C"}; // (as the game's own menus and screens call them)
+    private static final String[] LETTERS_XX = {"X", "A", "B"}; // (the console's)
     private static final int[] DIRS = {
         KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_DOWN, KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT};
     private static final int[] TOOLS = {R.string.smaller, R.string.bigger, R.string.fainter, R.string.stronger,
@@ -58,12 +61,13 @@ public class TouchPad extends View {
     private final Paint fill = new Paint(Paint.ANTI_ALIAS_FLAG), line = new Paint(Paint.ANTI_ALIAS_FLAG),
                         text = new Paint(Paint.ANTI_ALIAS_FLAG);
 
-    public TouchPad(Context c, Keys keys, boolean six) {
+    public TouchPad(Context c, Keys keys, boolean six, boolean xx) {
         super(c);
         this.keys = keys;
         prefs = c.getSharedPreferences("touch", Context.MODE_PRIVATE);
         layout = TouchLayout.load(prefs.getString("layout", null));
         layout.six = six;
+        layout.xx = xx;
         java.util.Arrays.fill(finger, -1);
         line.setStyle(Paint.Style.STROKE);
         text.setTextAlign(Paint.Align.CENTER);
@@ -152,6 +156,15 @@ public class TouchPad extends View {
         stickFinger = -1;
         stick.release();
         steer();
+    }
+
+    // Metal Slug XX's cheat is on: a button for it
+    void callsSlug(boolean on) {
+        if (layout.slug == on)
+            return;
+        release(TouchLayout.SLUG);
+        layout.slug = on;
+        invalidate();
     }
 
     // Out of the way of the game's menu, and back
@@ -338,7 +351,7 @@ public class TouchPad extends View {
             text.setColor(held ? Color.rgb(20, 18, 16) : white(alpha + 0.35f));
             word(c, getContext().getString(NAMES[i]), x, letter ? y - 0.1f * r : y, 0.5f * r, 1.6f * r);
             if (letter)
-                word(c, LETTERS[i], x, y + 0.48f * r, 0.36f * r, r);
+                word(c, (layout.xx ? LETTERS_XX : LETTERS)[i], x, y + 0.48f * r, 0.36f * r, r);
         }
         drawStick(c, layout.x[TouchLayout.STICK] * w, layout.y[TouchLayout.STICK] * h, layout.r[TouchLayout.STICK] * u,
             alpha);

@@ -11,7 +11,7 @@ final class GameMenu {
     // the folder; Add a border
     static final int MESSAGE = 0x8000, TOOLS = MESSAGE + 2, GALLERY = MESSAGE + 3, BORDER = MESSAGE + 4;
     private static final int HOLD = 80; // ms: the games look at their keys once for each picture
-    private final TouchPad pad;
+    final TouchPad pad;
     private final TouchPad.Keys keys;
     private boolean open;
 

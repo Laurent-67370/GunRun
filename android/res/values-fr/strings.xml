@@ -183,4 +183,16 @@
     <string name="leona_words">Permet de jouer avec Leona. Ajoute ta propre copie de l’extension : le fichier Xbox 360 ou le zip qui le contient.</string>
     <string name="leona_there">Ajoutée. Tu trouveras Leona au choix du soldat.</string>
     <string name="leona_add">Ajouter</string>
+    <string name="action">ACTION</string>
+    <string name="throw_weapon">JETER</string>
+    <string name="melee">MÊLÉE</string>
+    <string name="slug">SLUG</string>
+    <string name="add_help_xx">Ce jeu a besoin de ta propre copie Xbox 360 : « Metal Slug XX (World) (XBLA).zip », ou le fichier de la console qu’il contient. Elle est copiée dans l’application, une seule fois. Ton extension Leona s’ajoute de la même façon.</string>
+    <string name="controls_xx">Metal Slug XX a d’autres boutons : ARME change d’arme, JETER la jette, SPÉCIAL est l’attaque frontale, ACTION l’action spéciale du soldat, MÊLÉE l’attaque spéciale au corps à corps. SLUG apparaît quand la triche Call the Slug est activée. Dans les menus du jeu, SAUT (A) valide et GRENADE (B) revient.</string>
+    <string name="xx_unpacks">Préparation de Metal Slug XX… %1$d %%</string>
+    <string name="xx_added">Metal Slug XX est prêt.</string>
+    <string name="leona_added">L’extension Leona est ajoutée.</string>
+    <string name="xx_version">C’est une autre version de Metal Slug XX. GunRun a besoin de celle du 22 février 2010, appelée d’habitude Metal Slug XX (World) (XBLA).</string>
+    <string name="xx_other">%1$s est un fichier Xbox 360 d’un autre jeu.</string>
+    <string name="xx_full">Impossible d’écrire Metal Slug XX. Le stockage du téléphone est-il plein ?</string>
 </resources>

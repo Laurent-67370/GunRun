@@ -188,7 +188,8 @@ public class LauncherActivity extends Look {
                     startActivityForResult(new Intent(this, SavesActivity.class), SAVES);
             }),
             button(false, roomy ? R.string.add : R.string.add_short, v -> pick()),
-            button(false, R.string.help, v -> tell(getString(R.string.help), getString(R.string.controls), false))};
+            button(false, R.string.help, v -> tell(getString(R.string.help), getString(R.string.controls)
+                + (games.contains(Games.byId("mslugxx")) ? "\n\n" + getString(R.string.controls_xx) : ""), false))};
         LinearLayout under = new LinearLayout(this);
         for (int i = 0; i < buttons.length; i++)
             (roomy ? row : under).addView(buttons[i], size(roomy ? OWN : 0, OWN, roomy ? 0 : 1, i == 0 ? 0 : 8, 0, 0, 0));
@@ -346,7 +347,7 @@ public class LauncherActivity extends Look {
     }
 
     // How the last game ended, if it was with an error (Game3Activity)
-    private static File noteFile(Context c) {
+    static File noteFile(Context c) {
         return new File(gamesFolder(c), "ended.txt");
     }
 
@@ -361,6 +362,12 @@ public class LauncherActivity extends Look {
     @Override
     protected void onResume() {
         super.onResume();
+        try {
+            if (games.contains(Games.byId("mslugxx")))
+                XxFiles.settings(this, false);
+        } catch (IOException e) {
+            android.util.Log.e("GunRun", "settings", e);
+        }
         if (Build.VERSION.SDK_INT < 33 && !language(this).equals(shownIn)) { // Changed on the page of settings
             recreate();
             return;
@@ -442,7 +449,7 @@ public class LauncherActivity extends Look {
         File dir = gamesFolder(this);
         long time = played().getLong(g.id, 0);
         if (!ready(g))
-            return getString(R.string.to_add, Games.missing(dir, g).isEmpty() ? "neogeo" : g.id);
+            return getString(R.string.to_add, Games.missing(dir, g).isEmpty() ? "neogeo" : Games.xx(g) ? "Metal Slug XX (World) (XBLA)" : g.id);
         if (!Games.damaged(dir, g).isEmpty())
             return getString(R.string.damaged_short);
         if (time == 0)
@@ -525,7 +532,7 @@ public class LauncherActivity extends Look {
         StringBuilder text = new StringBuilder();
         // (all of them missing: the set was not added yet; some: a set of another version)
         if (files.size() == g.files.length / 2)
-            text.append(getString(R.string.add_help, g.id));
+            text.append(Games.xx(g) ? getString(R.string.add_help_xx) : getString(R.string.add_help, g.id));
         else if (!files.isEmpty())
             text.append(getString(R.string.missing, String.join(", ", files)));
         if (!bios.isEmpty())
@@ -604,6 +611,8 @@ public class LauncherActivity extends Look {
     }
 
     private static Class<?> screen(Games.Game g) {
+        if (Games.xx(g))
+            return GameXXActivity.class;
         if (!Games.neoGeo(g))
             return Game6Activity.class;
         return Games.newEngine(g) ? Game3Activity.class : GameActivity.class;
@@ -617,6 +626,20 @@ public class LauncherActivity extends Look {
                 if (p.processName.startsWith(getPackageName() + ":game"))
                     return p.pid;
         return 0;
+    }
+
+    // A file the other games do not know: Metal Slug XX's, or its add-on
+    private boolean takeXx(File file, RomImport.Zip zip) throws IOException {
+        String told = XxFiles.take(this, file,
+            now -> runOnUiThread(() -> status.setText(getString(R.string.xx_unpacks, now))));
+        zip.said = told.equals(XxFiles.GAME)      ? getString(R.string.xx_added)
+            : told.equals(XxFiles.LEONA)          ? getString(R.string.leona_added)
+            : told.contains("different version")  ? getString(R.string.xx_version)
+            : told.contains("different game")     ? getString(R.string.xx_other, zip.name)
+            : told.startsWith("Could not write")  ? getString(R.string.xx_full)
+            : told.matches("The (package is damaged|file is damaged|game's ).*") ? getString(R.string.rom_damaged, zip.name)
+                                                                                     : null;
+        return told.equals(XxFiles.GAME) || told.equals(XxFiles.LEONA);
     }
 
     // What became of a file the player added, in the PC launcher's words
@@ -673,6 +696,8 @@ public class LauncherActivity extends Look {
         new Thread(() -> {
             RomImport r = new RomImport();
             Set<String> said = new LinkedHashSet<>();
+            if (games.contains(Games.byId("mslugxx")))
+                r.other = file -> takeXx(file, r.zips.get(r.zips.size() - 1));
             try {
                 for (Uri u : uris)
                     try (InputStream in = getContentResolver().openInputStream(u)) {
@@ -682,7 +707,7 @@ public class LauncherActivity extends Look {
                 said.add(getString(R.string.copy_failed, e));
             }
             for (RomImport.Zip zip : r.zips)
-                said.add(words(RomCheck.of(gamesFolder(this), zip)));
+                said.add(zip.said != null ? zip.said : words(RomCheck.of(gamesFolder(this), zip)));
             String note = String.join("\n\n", said);
             final String shown = note;
             runOnUiThread(() -> {

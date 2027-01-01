@@ -35,38 +35,41 @@ final class RomImport {
         final String name;
         final Map<String, Long> files = new LinkedHashMap<>(); // with the checksum the zip gives
         boolean opens = true, damaged;
+        String said; // (what it was for Metal Slug XX)
         Zip(String name) {
             this.name = name;
         }
     }
 
+    // For a file with nothing in it for the other games (XxFiles): true if it was for this one
+    interface Other {
+        boolean take(File file) throws IOException;
+    }
+    Other other;
+
     private final byte[] buf = new byte[1 << 16];
 
     void zip(String name, InputStream in, File games) throws IOException {
         Zip now = new Zip(name);
-        int before = damaged.size();
         zips.add(now);
         if (!games.isDirectory() && !games.mkdirs())
             throw new IOException("cannot make " + games);
         File copy = new File(games, "import.zip"), part = new File(games, "import.part");
+        int[] before = {kept, unknown, notZip, damaged.size()};
         try {
             write(in, copy);
-            if (sevenZip(copy))
+            try {
                 all(now, copy, part, games);
-            else try (ZipFile zip = new ZipFile(copy)) {
-                for (Enumeration<? extends ZipEntry> all = zip.entries(); all.hasMoreElements();) {
-                    ZipEntry e = all.nextElement();
-                    if (e.isDirectory())
-                        continue;
-                    now.files.put(e.getName(), e.getCrc());
-                    one(zip, e, part, games);
-                }
+            } catch (ZipException e) {
+                now.opens = false;
+                notZip++;
             }
-        } catch (ZipException e) {
-            now.opens = false;
-            notZip++;
+            if (other != null && kept == before[0] && damaged.size() == before[3] && other.take(copy)) {
+                unknown = before[1];
+                notZip = before[2];
+            }
         } finally {
-            now.damaged = damaged.size() > before;
+            now.damaged = damaged.size() > before[3];
             copy.delete();
             part.delete();
         }
@@ -80,10 +83,22 @@ final class RomImport {
     }
 
     private void all(Zip now, File copy, File part, File games) throws IOException {
-        try (SevenZip zip = new SevenZip(copy)) {
-            for (int i = 0; i < zip.count(); i++) {
-                now.files.put(zip.name(i), zip.crc(i));
-                one(zip, i, part, games);
+        if (sevenZip(copy)) {
+            try (SevenZip zip = new SevenZip(copy)) {
+                for (int i = 0; i < zip.count(); i++) {
+                    now.files.put(zip.name(i), zip.crc(i));
+                    one(zip, i, part, games);
+                }
+            }
+            return;
+        }
+        try (ZipFile zip = new ZipFile(copy)) {
+            for (Enumeration<? extends ZipEntry> all = zip.entries(); all.hasMoreElements();) {
+                ZipEntry e = all.nextElement();
+                if (e.isDirectory())
+                    continue;
+                now.files.put(e.getName(), e.getCrc());
+                one(zip, e, part, games);
             }
         }
     }

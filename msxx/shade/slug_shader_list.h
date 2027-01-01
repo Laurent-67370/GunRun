@@ -67,6 +67,7 @@ public:
     std::function<void(bool again)> follow;   // the window made right for Wanted(), and LoadInto called
     std::function<void(int value)> chosen;    // the Shader row's value, for the host's own list of features
     std::string problem;                      // to be said to the player ("" when all is well); the host clears it
+    std::function<void()> addBorder;          // on a phone: lets the player choose a picture for it
     Border *border = nullptr;                 // the host's, for its row (the last of the Display page's)
     bool stale = true;                        // the menu's rows are to be made again (Refresh), when the menu has done with a press
 
@@ -245,7 +246,7 @@ public:
             Look(false);
         }
         mc.features.resize(featuresAt_);
-        mc.commands.erase(std::remove_if(mc.commands.begin(), mc.commands.end(), [](const recomp::MenuCommand &c) { return IsShaderPage(c.category); }),
+        mc.commands.erase(std::remove_if(mc.commands.begin(), mc.commands.end(), [](const recomp::MenuCommand &c) { return IsShaderPage(c.category) || c.title == kAddBorder; }),
                           mc.commands.end());
         commandsAt_ = mc.commands.size();
         rows_.clear();
@@ -263,6 +264,10 @@ public:
                 border->Look();
             }
             feature(recomp::layout::kDisplay, "Border", border->Description(), border->Choices(), kBorder);
+        }
+        if (addBorder) { // (a phone: no shaders there)
+            command(recomp::layout::kDisplay, kAddBorder, "Choose a picture (png or jpg) from your phone. It's in Border the next time you open this menu.", Do::AddBorder);
+            return;
         }
         // The list
         for (size_t i = 0; i < layers_.size(); i++) {
@@ -385,6 +390,7 @@ public:
             Note("Reset to the preset's own values.");
             break;
         case Do::Save: SaveMine(); break;
+        case Do::AddBorder: addBorder(); break;
         case Do::Look:
             Look(true);
             Note("The shaders were read again.");
@@ -413,7 +419,8 @@ private:
         std::string title, id;
         std::filesystem::path path;
     };
-    enum class Do { Layer, Add, Another, Up, Down, Remove, Reset, Save, Look, Place };
+    static constexpr const char *kAddBorder = "Add a border";
+    enum class Do { Layer, Add, Another, Up, Down, Remove, Reset, Save, Look, Place, AddBorder };
     enum { kEnabled = -1, kEvery = -2, kOn = -3, kSize = -4, kBorder = -5 }; // (rows_: these, or a setting's number)
 
     std::string path_, only_, everyPath_, own_;

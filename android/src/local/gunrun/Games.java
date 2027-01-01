@@ -96,6 +96,8 @@ final class Games {
             "ax3003m01.mrom3", "4fe37370",
             "ax3004m01.mrom4", "2f4c4c6f",
             "bios0.ic23", "719b2b0b"),
+        // The Xbox 360's, not known by checksums: XxFiles unpacks it, and this file comes last
+        new Game("mslugxx", "Metal Slug XX", "game/default.xex", "-"),
     };
 
     // 3, 4 and 5 run on the other engine (games345), with SDL 3
@@ -104,12 +106,16 @@ final class Games {
     }
 
     static boolean neoGeo(Game g) {
-        return !g.id.equals("mslug6");
+        return !g.id.equals("mslug6") && !xx(g);
+    }
+
+    static boolean xx(Game g) {
+        return g.id.equals("mslugxx");
     }
 
     // When it came out
     static int year(Game g) {
-        int[] years = {1996, 1998, 2006, 1999, 2000, 2002, 2003, 2006};
+        int[] years = {1996, 1998, 2006, 1999, 2000, 2002, 2003, 2006, 2010};
         return years[Arrays.asList(ALL).indexOf(g)];
     }
 
@@ -125,7 +131,7 @@ final class Games {
         return new File(games, g.id.equals("mslug2t") ? "mslug2" : g.id);
     }
     static File roms(File games, Game g) {
-        return new File(new File(games, g.id), "files");
+        return xx(g) ? home(games, g) : new File(new File(games, g.id), "files");
     }
     // Where a game finds a file: 2 Turbo's pictures and sounds are Metal Slug 2's
     static File path(File games, Game g, int i) {
