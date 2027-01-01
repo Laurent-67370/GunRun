@@ -1682,6 +1682,13 @@ int main(int argc, char **argv) {
         SDL_SetNumberProperty(properties, SDL_PROP_WINDOW_CREATE_FLAGS_NUMBER,
                               SDL_WINDOW_RESIZABLE | SDL_WINDOW_HIGH_PIXEL_DENSITY | (fullNow ? SDL_WINDOW_FULLSCREEN : 0) |
                                   (opengl ? SDL_WINDOW_OPENGL : 0) | (getenv("NEOGECOMP_HIDDEN_WINDOW") || hiddenWindow ? SDL_WINDOW_HIDDEN : 0));
+#ifdef __ANDROID__
+        if (opengl) { // (its surface is made with the window, for what the shaders' context asks: shading.cpp)
+            SDL_GL_SetAttribute(SDL_GL_CONTEXT_PROFILE_MASK, SDL_GL_CONTEXT_PROFILE_ES);
+            SDL_GL_SetAttribute(SDL_GL_CONTEXT_MAJOR_VERSION, 3);
+            SDL_GL_SetAttribute(SDL_GL_CONTEXT_MINOR_VERSION, 0);
+        }
+#endif
         SDL_Window *made = SDL_CreateWindowWithProperties(properties);
         SDL_DestroyProperties(properties);
 #ifndef __ANDROID__

@@ -251,19 +251,45 @@ static int shade_start(const char *title, int full) {
 }
 
 // Puts another window in this one's place: for a shader (gl 1, or 3 by Vulkan), for HDR (2) or for SDL's renderer (0).
-// The old one goes when the new one works.
+// The old one goes when the new one works. An Android app has only one window: there the old one goes first, and if the
+// new one doesn't work, a plain one comes back.
+#ifdef __ANDROID__
+#define SHADE_ONE 1
+#else
+#define SHADE_ONE 0
+#endif
+static void shade_gone(void) {
+    if (s_menu_tex) SDL_DestroyTexture(s_menu_tex);
+    s_menu_tex = NULL;
+    if (s_layer_tex) SDL_DestroyTexture(s_layer_tex);
+    if (s_words_tex) SDL_DestroyTexture(s_words_tex);
+    s_layer_tex = s_words_tex = NULL;
+    if (s_tex) SDL_DestroyTexture(s_tex);
+    if (s_ren) SDL_DestroyRenderer(s_ren);
+    if (s_win) SDL_DestroyWindow(s_win);
+    s_tex = NULL;
+    s_ren = NULL;
+    s_win = NULL;
+}
 static int shade_window(int gl) {
-    const Uint32 was = SDL_GetWindowFlags(s_win), full = was & SDL_WINDOW_FULLSCREEN_DESKTOP;
+    static Uint32 was;
+    static char title[64];
+    if (s_win) { // (none when a plain one comes back)
+        was = SDL_GetWindowFlags(s_win);
+        snprintf(title, sizeof title, "%s", SDL_GetWindowTitle(s_win));
+    }
+    const Uint32 full = was & SDL_WINDOW_FULLSCREEN_DESKTOP;
     int x, y, w = 1280, h = 800;
     const int d = SDL_GetWindowDisplayIndex(s_win);
     x = y = SDL_WINDOWPOS_CENTERED_DISPLAY(d < 0 ? 0 : d);
-    if (!full) {
+    if (!full && s_win) {
         SDL_GetWindowPosition(s_win, &x, &y);
         SDL_GetWindowSize(s_win, &w, &h);
     }
-    if (!gl) shade_close();
+    if (!gl || SHADE_ONE) shade_close();
+    if (SHADE_ONE) shade_gone();
     shade_attributes(gl == 1);
-    SDL_Window *made = SDL_CreateWindow(SDL_GetWindowTitle(s_win), x, y, w, h,
+    SDL_Window *made = SDL_CreateWindow(title, x, y, w, h,
         full | (was & (SDL_WINDOW_RESIZABLE | SDL_WINDOW_HIDDEN | SDL_WINDOW_MAXIMIZED)) |
             (gl == 1 ? SDL_WINDOW_OPENGL : 0));
     SDL_Renderer *ren = NULL;
@@ -287,16 +313,13 @@ static int shade_window(int gl) {
     if (!fine) {
         if (ren) SDL_DestroyRenderer(ren);
         if (made) SDL_DestroyWindow(made);
+        if (SHADE_ONE) {
+            s_gl = 0;
+            if (gl) shade_window(0);
+        }
         return 0;
     }
-    if (s_menu_tex) SDL_DestroyTexture(s_menu_tex);
-    s_menu_tex = NULL;
-    if (s_layer_tex) SDL_DestroyTexture(s_layer_tex);
-    if (s_words_tex) SDL_DestroyTexture(s_words_tex);
-    s_layer_tex = s_words_tex = NULL;
-    if (s_tex) SDL_DestroyTexture(s_tex);
-    if (s_ren) SDL_DestroyRenderer(s_ren);
-    SDL_DestroyWindow(s_win);
+    shade_gone();
     s_win = made;
     s_ren = ren;
     s_tex = tex;

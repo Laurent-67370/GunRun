@@ -56,6 +56,8 @@ namespace {
             const char *name = "librashader.dll";
 #elif defined(__APPLE__)
             const char *name = "librashader.dylib";
+#elif defined(__ANDROID__)
+            const char *name = "liblibrashader.so"; // An app's libraries begin with lib
 #else
             const char *name = "librashader.so";
 #endif
@@ -92,7 +94,11 @@ namespace {
                 const char *base = SDL_GetBasePath();
                 why = slug::WhyNoShaderLibrary(std::filesystem::u8path(base ? base : "").wstring());
 #else
+#ifdef __ANDROID__
+                why = std::string("this phone can't load the shader library (") + failed + ")";
+#else
                 why = std::string("no ") + name + " beside the game (" + failed + ")";
+#endif
 #endif
                 return false;
             }
@@ -1249,7 +1255,7 @@ void Shading::Lay(uint32_t texture, int x, int y, int w, int h, int turn, bool b
     if (!m_program) {
         // The whole rectangle from three corners, the texture's first row at its top, turned
 #ifdef __ANDROID__
-        const char *version = "#version 300 es\nprecision mediump float;\n";
+        const char *version = "#version 300 es\nprecision highp float;\nprecision highp sampler2D;\n";
 #else
         const char *version = "#version 330 core\n";
 #endif
@@ -1315,7 +1321,7 @@ void Shading::BackdropPass(uint32_t from, int frameIndex, int w, int h, int turn
     }
     if (!m_bdProgram) {
 #ifdef __ANDROID__
-        const char *version = "#version 300 es\nprecision mediump float;\n";
+        const char *version = "#version 300 es\nprecision highp float;\nprecision highp sampler2D;\n";
 #else
         const char *version = "#version 330 core\n";
 #endif

@@ -142,10 +142,9 @@ void Finger(int what, long long finger, float x, float y) {
     return 0;
   });
 }
-// The rows that mean nothing on a phone: the app always fills the screen, Android stops the game when another app is in front, and
-// librashader is not built for it
+// The rows that mean nothing on a phone: the app always fills the screen, and Android stops the game when another app is in front
 bool NotHere(const std::string& title) {
-  for (const char* one : {"Full screen", "V-Sync", "Shader", "Pause when you switch away", "Mute in the background", "Esc closes the game"}) if (title == one) return true;
+  for (const char* one : {"Full screen", "V-Sync", "Pause when you switch away", "Mute in the background", "Esc closes the game"}) if (title == one) return true;
   return false;
 }
 }  // namespace
