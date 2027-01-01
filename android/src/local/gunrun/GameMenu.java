@@ -3,11 +3,13 @@
 // fingers reach the menu itself. Android's Back opens it, then goes back in it.
 package local.gunrun;
 
+import android.app.Activity;
 import android.view.KeyEvent;
 
 final class GameMenu {
-    // From the game (SDL's COMMAND_USER): 1 the menu opened, 0 it closed; the training tools that are on
-    static final int MESSAGE = 0x8000, TOOLS = MESSAGE + 2;
+    // From the game (SDL's COMMAND_USER): 1 the menu opened, 0 it closed; the training tools that are on; Open
+    // the folder; Add a border
+    static final int MESSAGE = 0x8000, TOOLS = MESSAGE + 2, GALLERY = MESSAGE + 3, BORDER = MESSAGE + 4;
     private static final int HOLD = 80; // ms: the games look at their keys once for each picture
     private final TouchPad pad;
     private final TouchPad.Keys keys;
@@ -19,15 +21,24 @@ final class GameMenu {
     }
 
     boolean told(int message, Object value) {
-        if (!(value instanceof Integer) || message != MESSAGE && message != TOOLS)
+        if (!(value instanceof Integer))
             return false;
-        if (message == TOOLS) {
-            pad.tools((Integer) value);
-            return true;
+        switch (message) {
+            case MESSAGE:
+                open = (Integer) value != 0;
+                pad.show(!open);
+                return true;
+            case TOOLS:
+                pad.tools((Integer) value);
+                return true;
+            case GALLERY:
+                Media.show((Activity) pad.getContext());
+                return true;
+            case BORDER:
+                Media.askBorder((Activity) pad.getContext());
+                return true;
         }
-        open = (Integer) value != 0;
-        pad.show(!open);
-        return true;
+        return false;
     }
 
     boolean back(KeyEvent event) {

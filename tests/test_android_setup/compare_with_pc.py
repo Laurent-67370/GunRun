@@ -32,8 +32,8 @@ PARTS = {
     'mslugx': ' '.join(f'250-{n}.bin' for n in 'c1 c2 c3 c4 c5 c6 m1 p1 p2 s1 v1 v2 v3'.split()),
     'mslug3': '', 'mslug4': '', 'mslug5': ''}
 BIOS = '000-lo.lo sfix.sfix sm1.sm1 sp-s2.sp1'
-# Not the phone's: the window, the folder for videos, a gamepad's buttons (the app's own controls)
-NOT_HERE = {'SLUG_WINDOW', 'SLUG_WINDOW_SHAPE', 'SLUG_CAPTURES', 'SLUG_PADS', 'SLUG_QUIET', 'SLUG_ALONE', 'SLUG_PC',
+# Not the phone's: the window, the folder for videos
+NOT_HERE = {'SLUG_WINDOW', 'SLUG_WINDOW_SHAPE', 'SLUG_CAPTURES', 'SLUG_QUIET', 'SLUG_ALONE', 'SLUG_PC',
             # GameActivity gives it
             'SLUG_SETTINGS'}
 CHOICES = {'shape': 3, 'area': 2, 'speed': 2, 'picture': 2, 'difficulty': 8, 'lives': 9, 'volume': 11, 'blood': 2,
@@ -68,6 +68,8 @@ def main():
             folder = made / f'{game}-{number}'
             text = '[features]\n' + ''.join(f'{k}={v}\n' for k, v in settings.items() if k != 'console')
             text += 'system_mode_id=' + ('aes' if settings['console'] else 'mvs') + '\n'
+            # (without a word about the coin the launcher gives it Select, for who had it there before the menu was)
+            text += '\n[gamepad1]\ncoin=none\n[gamepad2]\ncoin = back\n' + ('b1=leftshoulder\n' if number % 2 else '')
             for place in (folder, phone / 'saves' if game == 'mslug6' else phone):
                 place.mkdir(parents=True)
                 (place / 'settings.ini').write_text(text)

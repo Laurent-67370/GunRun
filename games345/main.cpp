@@ -1711,6 +1711,9 @@ int main(int argc, char **argv) {
     Border border;
     border.Read(settingsPath);
     shaders.border = &border;
+#ifdef __ANDROID__
+    shaders.addBorder = [] { slug_app_tell(SLUG_APP_BORDER, 0); };
+#endif
     bool borderCut = false; // The menu is open, in the picture's place: nothing over it
     features[shaderAt] = shaders.Value();
     // HDR: the same way into the window, with or without a shader, but through a plain window: slug_hdr_menu.h
@@ -4060,6 +4063,9 @@ int main(int argc, char **argv) {
     // (the Scene export page's Show scenes folder: made if there is none yet, and opened in the file manager, as a
     // file:// link SDL hands the system)
     auto showFolder = [&](const std::string &folder) {
+#ifdef __ANDROID__
+        return slug_app_tell(SLUG_APP_GALLERY, 0); // (what is in it is put there: Media.java)
+#endif
         std::error_code error;
         std::filesystem::create_directories(std::filesystem::path(std::u8string(folder.begin(), folder.end())), error);
         std::string url = "file://";
@@ -6071,7 +6077,9 @@ int main(int argc, char **argv) {
         case SDL_EVENT_KEY_DOWN: case SDL_EVENT_KEY_UP: case SDL_EVENT_TEXT_INPUT:
         case SDL_EVENT_GAMEPAD_BUTTON_DOWN: case SDL_EVENT_GAMEPAD_BUTTON_UP: case SDL_EVENT_GAMEPAD_AXIS_MOTION:
         case SDL_EVENT_MOUSE_MOTION: case SDL_EVENT_MOUSE_BUTTON_DOWN: case SDL_EVENT_MOUSE_BUTTON_UP: case SDL_EVENT_MOUSE_WHEEL:
+            break;
         case SDL_EVENT_FINGER_DOWN: case SDL_EVENT_FINGER_MOTION: case SDL_EVENT_FINGER_UP:
+            if (!slug::OnPhone()) return false;
             break;
         default:
             return false; // (a window's, a gamepad coming or going, quitting: as always)

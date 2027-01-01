@@ -120,6 +120,8 @@ def make_apk(tools, android_jar, games):
         file.write(APP / 'assets/rows.txt', 'assets/rows.txt')  # (tools/android_rows.py)
         for picture in make_pictures(WORK / 'intro'):
             file.write(picture, f'assets/intro/{picture.name}', compress_type=zipfile.ZIP_STORED)
+        for border in sorted((slugbuild.P / 'parts/engine/borders').glob('*.png')):
+            file.write(border, f'assets/borders/{border.name}')
         more = [slugbuild.OUT / name for game in games for name in MORE.get(game, ())]
         # Not compressed, and aligned below: Android loads a library from the APK as it lies there
         for library in (SDL / 'lib/libSDL2.so', SDL3 / 'lib/libSDL3.so', *games.values(), *more):
