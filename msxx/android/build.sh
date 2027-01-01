@@ -18,7 +18,7 @@ runtime() {	# one C++ library for the engine and the game. The NDK's own is the 
 	cp "$B/rt/libc++_shared.so" "$OUT/"
 }
 configure() {	# (a plain char has a sign, as on the PC: the project says so for all but the translated files, which have none that matters)
-	local F="-I$HERE/compat -I$S/xx/engine/include -I$ROOT/shared -ffile-prefix-map=$S/=/ -ffile-prefix-map=$ROOT/=/"
+	local F="-I$HERE/compat -I$S/xx/engine/include -I$ROOT/shared -ffile-prefix-map=$S/=/ -ffile-prefix-map=$ROOT/=/ -ffile-prefix-map=$B/=/"
 	"${CMAKE:-cmake}" -S "$S/metalslugxx" -B "$B" -G Ninja ${NINJA:+-DCMAKE_MAKE_PROGRAM="$NINJA"} -DCMAKE_BUILD_TYPE=Release -DCMAKE_TOOLCHAIN_FILE="$HERE/toolchain.cmake" \
 		${PYTHON:+-DPython3_EXECUTABLE="$PYTHON"} "-DCMAKE_C_FLAGS=$F" "-DCMAKE_ASM_FLAGS=$F" \
 		"-DCMAKE_CXX_FLAGS=$F -include $HERE/compat/android_cxx.h -include $S/xx/linux/first.h -DREXGLUE_ENABLE_PERF_COUNTERS" \
