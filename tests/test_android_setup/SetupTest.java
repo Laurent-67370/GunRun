@@ -1,11 +1,16 @@
 // SPDX-License-Identifier: GPL-3.0-only
 package local.gunrun;
 
+import java.io.ByteArrayOutputStream;
 import java.io.File;
+import java.nio.ByteBuffer;
+import java.nio.ByteOrder;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
+import java.util.zip.DeflaterOutputStream;
 
 public final class SetupTest {
     private static int failed;
@@ -36,6 +41,7 @@ public final class SetupTest {
         startedAgain();
         byName();
         savesOfTheirOwn();
+        savesOfTheFirstSix();
         volume();
         away();
         System.exit(failed == 0 ? 0 : 1);
@@ -143,6 +149,33 @@ public final class SetupTest {
         write(Setup.choices(home), "area=0\n");
         Setup.leaveAgain(home, "mslug2", Setup.AGAIN, 0);
         same("back again", Setup.takeAgain(home)[1], 1);
+    }
+
+    // Metal Slug 6 had a player of its own in the app before 1.0.7: its saves were compressed, and its
+    // settings had no section
+    private static void savesOfTheFirstSix() throws Exception {
+        File home = new File(folder(), "mslug6"), all = new File(home, "saves"), full = new File(all, "full");
+        all.mkdirs();
+        ByteArrayOutputStream packed = new ByteArrayOutputStream();
+        ByteBuffer head = ByteBuffer.allocate(12).order(ByteOrder.LITTLE_ENDIAN);
+        packed.write(head.put("MS6Z".getBytes()).putInt(1).putInt(9).array());
+        try (DeflaterOutputStream out = new DeflaterOutputStream(packed)) {
+            out.write(new byte[] {1, 2, 3, 0, 5, 0, 0, 0, 0});
+        }
+        Files.write(new File(all, "slot12.state").toPath(), packed.toByteArray());
+        write(new File(all, "slot12.state.info"), "when=1\n");
+        write(new File(all, "slot3.state"), "not a save at all");
+        write(new File(all, "settings.ini"), "difficulty=2\nfps60=1\n");
+        same("6's settings", new Setup(home, "mslug6").saves(), full);
+        same("their choices", Setup.read(home), Map.of("difficulty", 2, "fps60", 1));
+        ByteBuffer wanted = ByteBuffer.allocate(21).order(ByteOrder.LITTLE_ENDIAN);
+        wanted.put("MS6S".getBytes()).putInt(1).putInt(2).putInt(9).put(new byte[] {1, 2, 3, 0, 5});
+        byte[] made = Files.readAllBytes(new File(full, "mslug6-12.slot").toPath());
+        same("6's save", Arrays.equals(made, wanted.array()), true);
+        same("what lies beside it", read(new File(full, "mslug6-12.slot.info")), "when=1\n");
+        same("taken once", new File(all, "slot12.state").exists(), false);
+        same("no save", new File(all, "slot3.state").exists(), true);
+        same("not taken", new File(full, "mslug6-3.slot").exists(), false);
     }
 
     // Taken away by Android in the middle of a game

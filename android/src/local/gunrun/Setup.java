@@ -5,7 +5,10 @@
 package local.gunrun;
 
 import java.io.File;
+import java.io.FileOutputStream;
 import java.io.IOException;
+import java.nio.ByteBuffer;
+import java.nio.ByteOrder;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.StandardCopyOption;
@@ -13,6 +16,8 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.zip.DataFormatException;
+import java.util.zip.Inflater;
 
 final class Setup {
     // How a game ends that wants to be started again
@@ -45,6 +50,8 @@ final class Setup {
     Setup(File home, String game) throws IOException {
         this.home = home;
         this.game = game;
+        if (game.equals("mslug6"))
+            takeFirstSettings(home);
         takeChoices(home);
         if (oldEngine())
             takeVolume();
@@ -318,12 +325,71 @@ final class Setup {
                 if (one.isFile() && one.getName().matches(kept))
                     one.renameTo(new File(full, game.equals("mslug6")
                             ? "mslug6-" + one.getName().replaceAll("\\D", "") + ".slot" : one.getName()));
+            if (game.equals("mslug6"))
+                takeFirstSaves(all, full);
             File scores = new File(old, "score_attack.txt"), table = new File(all, "score_attack.txt");
             if (scores.isFile() && !table.exists())
                 scores.renameTo(table);
         }
         Files.createDirectories(folder.toPath());
         return folder;
+    }
+
+    // The saves of the app's own first player of 6, from before 1.0.7: slotN.state beside the board's memory, all of
+    // the full play area. They were compressed; now they begin as in ms6/player/ms6play.cpp (StateHead). One that can't
+    // be read stays where it is
+    private static void takeFirstSaves(File from, File full) throws IOException {
+        final int oldHead = 12, newHead = 16, fullArea = 2, largest = 256 << 20;
+        for (File one : list(from)) {
+            if (!one.getName().matches("slot\\d+\\.state"))
+                continue;
+            File to = new File(full, "mslug6-" + one.getName().replaceAll("\\D", "") + ".slot");
+            byte[] old = Files.readAllBytes(one.toPath());
+            ByteBuffer head = ByteBuffer.wrap(old).order(ByteOrder.LITTLE_ENDIAN);
+            if (to.exists() || old.length < oldHead || !new String(old, 0, 4, StandardCharsets.US_ASCII).equals("MS6Z")
+                || head.getInt(4) != 1 || head.getInt(8) <= 0 || head.getInt(8) > largest)
+                continue;
+            int size = head.getInt(8), done = 0;
+            byte[] made = new byte[newHead + size];
+            Inflater packed = new Inflater();
+            packed.setInput(old, oldHead, old.length - oldHead);
+            try {
+                while (done < size && !packed.finished()) {
+                    int more = packed.inflate(made, newHead + done, size - done);
+                    if (more == 0)
+                        break;
+                    done += more;
+                }
+            } catch (DataFormatException e) {
+                done = 0;
+            } finally {
+                packed.end();
+            }
+            if (done != size)
+                continue;
+            ByteBuffer.wrap(made).order(ByteOrder.LITTLE_ENDIAN)
+                .put("MS6S".getBytes(StandardCharsets.US_ASCII)).putInt(1).putInt(fullArea).putInt(size);
+            int used = made.length;
+            while (used > newHead + 1 && made[used - 1] == 0) // (most of it is empty; the player fills it up again)
+                used--;
+            File part = new File(to.getPath() + ".part");
+            try (FileOutputStream out = new FileOutputStream(part)) {
+                out.write(made, 0, used);
+            }
+            Files.move(part.toPath(), to.toPath(), StandardCopyOption.REPLACE_EXISTING);
+            for (String beside : new String[] {".info", ".thumb"})
+                new File(one.getPath() + beside).renameTo(new File(to.getPath() + beside));
+            one.delete();
+        }
+    }
+
+    // That player's settings had the same names, but no section
+    private static void takeFirstSettings(File home) throws IOException {
+        List<String> all = lines(settings(home));
+        if (all.isEmpty() || all.stream().anyMatch(line -> line.startsWith("[")))
+            return;
+        all.add(0, SECTION);
+        Files.write(settings(home).toPath(), all, StandardCharsets.UTF_8);
     }
 
     // Where the saves are now, nothing made or moved
