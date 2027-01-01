@@ -4,8 +4,10 @@ package local.gunrun;
 
 import android.app.Activity;
 import android.app.AlertDialog;
+import android.content.Context;
 import android.graphics.Bitmap;
 import android.graphics.Rect;
+import android.hardware.display.DisplayManager;
 import android.os.Build;
 import android.os.Handler;
 import android.os.HandlerThread;
@@ -116,9 +118,10 @@ final class GameScreen {
         variable("RECOMP_LANGUAGE", language.isEmpty() ? Locale.getDefault().toLanguageTag() : language);
     }
 
-    // Whether the phone's screen takes HDR10, for the row HDR of the game's menu
-    private static boolean hdr(Activity activity) {
-        Display.HdrCapabilities can = activity.getWindowManager().getDefaultDisplay().getHdrCapabilities();
+    // Whether the phone's screen takes HDR10, for the row HDR here and in the game's menu
+    static boolean hdr(Context context) {
+        Display screen = context.getSystemService(DisplayManager.class).getDisplay(Display.DEFAULT_DISPLAY);
+        Display.HdrCapabilities can = screen == null ? null : screen.getHdrCapabilities();
         for (int type : can == null ? new int[0] : can.getSupportedHdrTypes())
             if (type == Display.HdrCapabilities.HDR_TYPE_HDR10)
                 return true;

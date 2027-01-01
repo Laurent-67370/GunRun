@@ -71,6 +71,9 @@ abstract class Look extends Activity {
     static Rows rows(Context c) {
         try (Reader from = new InputStreamReader(c.getAssets().open("rows.txt"), StandardCharsets.UTF_8)) {
             Rows rows = new Rows(from);
+            if (!GameScreen.hdr(c))
+                for (Rows.Page page : rows.pages.values())
+                    page.rows.removeIf(row -> row.name.equals("hdr"));
             rows.inFrench = c.getResources().getConfiguration().getLocales().get(0).getLanguage().equals("fr");
             return rows;
         } catch (IOException e) {
