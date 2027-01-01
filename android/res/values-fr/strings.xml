@@ -195,4 +195,6 @@
     <string name="xx_version">C’est une autre version de Metal Slug XX. GunRun a besoin de celle du 22 février 2010, appelée d’habitude Metal Slug XX (World) (XBLA).</string>
     <string name="xx_other">%1$s est un fichier Xbox 360 d’un autre jeu.</string>
     <string name="xx_full">Impossible d’écrire Metal Slug XX. Le stockage du téléphone est-il plein ?</string>
+    <string name="log_share">Partager le journal</string>
+    <string name="log_words">Le journal du dernier jeu, en cas de problème. Il contient ce que le jeu a noté, le modèle de ton téléphone et sa version d’Android. Rien n’est envoyé sans que tu le partages.</string>
 </resources>

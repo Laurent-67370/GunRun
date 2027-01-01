@@ -57,7 +57,8 @@ public class LauncherActivity extends Look {
     private TextView status, state, saved;
     private Saves.Save newest;
     private int reached; // Metal Slug XX saves by itself: the mission to go on at
-    private View title;
+    private View title, logRow;
+    private Thread logging; // Writes the last start's log
     private ProgressBar working;
     private boolean busy;
     private String shownIn; // The app's language
@@ -156,11 +157,58 @@ public class LauncherActivity extends Look {
         ScrollView scroll = new ScrollView(this);
         scroll.setFillViewport(true); // The strips take the height there is; on a low screen they keep theirs
         scroll.setVerticalScrollBarEnabled(false);
-        scroll.addView(main);
+        LinearLayout all = column();
+        all.addView(main, new LinearLayout.LayoutParams(full, 0, 1));
+        all.addView(logRow = logRow());
+        scroll.addView(all);
         setScreen(header(screen.screenWidthDp >= 640), scroll);
         refresh();
         if (!games.isEmpty())
             slots.get(games.indexOf(picked)).requestFocus(); // (for a gamepad: a finger leaves nothing in focus)
+    }
+
+    // There once a game was started
+    private View logRow() {
+        LinearLayout row = new LinearLayout(this);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setPadding(dp(12), 0, dp(12), dp(8));
+        TextView what = words(12, Arcade.QUIET, getString(R.string.log_words));
+        what.setPadding(0, 0, dp(12), 0);
+        row.addView(what, new LinearLayout.LayoutParams(0, OWN, 1));
+        row.addView(button(false, R.string.log_share, v -> shareLog()));
+        row.setVisibility(LastLog.file(this).isFile() ? View.VISIBLE : View.GONE);
+        return row;
+    }
+
+    private void writeLog(String ended) {
+        logging = new Thread(() -> {
+            try {
+                LastLog.write(this, ended);
+                runOnUiThread(() -> logRow.setVisibility(View.VISIBLE));
+            } catch (IOException | RuntimeException e) {
+                android.util.Log.e("GunRun", "last-log.txt", e);
+            }
+        });
+        logging.start();
+    }
+
+    // Through Android's own list of apps: the player picks where it goes, and sees the text there first
+    private void shareLog() {
+        Thread before = logging;
+        new Thread(() -> {
+            try {
+                if (before != null)
+                    before.join();
+                Intent send = new Intent(Intent.ACTION_SEND);
+                send.setType("text/plain");
+                send.putExtra(Intent.EXTRA_SUBJECT, "GunRun log");
+                send.putExtra(Intent.EXTRA_TEXT,
+                    new String(Files.readAllBytes(LastLog.file(this).toPath()), StandardCharsets.UTF_8));
+                runOnUiThread(() -> startActivity(Intent.createChooser(send, getString(R.string.log_share))));
+            } catch (IOException | InterruptedException e) {
+                android.util.Log.e("GunRun", "share", e);
+            }
+        }).start();
     }
 
     // roomy: all in one row with their full words; else the buttons are in a row of their own
@@ -374,7 +422,10 @@ public class LauncherActivity extends Look {
         }
         refresh();
         loadPictures();
+        boolean played = LastLog.old(this);
         String ended = howItEnded();
+        if (played || ended != null)
+            writeLog(ended);
         if (ended == null) {
             startAgain();
             return;
@@ -383,6 +434,7 @@ public class LauncherActivity extends Look {
             .setTitle(R.string.stopped)
             .setMessage(ended)
             .setPositiveButton(android.R.string.ok, null)
+            .setNegativeButton(R.string.log_share, (dialog, which) -> shareLog())
             .setNeutralButton(R.string.copy_text,
                 (dialog, which) -> getSystemService(ClipboardManager.class)
                     .setPrimaryClip(ClipData.newPlainText("GunRun", ended)))
