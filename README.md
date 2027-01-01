@@ -14,7 +14,10 @@ shaders, training tools and Score attack.</b></p>
 </p>
 
 <p align="center">
-<a href="https://decompbuddy.com"><img src="https://decompbuddy.com/get-it-on.svg" alt="Get It On Decomp Buddy" width="198" height="28"></a>
+<a href="https://quiverlauncher.com/apps/metal-slug-gunrun">
+  <img src="https://quiverlauncher.com/badges/available-on-quiver-shield.png" alt="Available on Quiver Launcher" height="26" />
+</a>
+  <a href="https://decompbuddy.com"><img src="https://decompbuddy.com/get-it-on.svg" alt="Get It On Decomp Buddy" width="198" height="28"></a>
 </p>
 
 <p align="center">
