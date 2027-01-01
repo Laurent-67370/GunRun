@@ -265,9 +265,15 @@ own copy in the `roms` folder and GunRun adds it when you start XX, or choose it
 
 | Area | State |
 | --- | --- |
-| Metal Slug 1, 2, 2 Turbo, X, 3, 4, 5 | Working |
-| Metal Slug 6 | Working |
-| Metal Slug XX | Working |
+| Metal Slug 1 | Perfect: playable from start to finish |
+| Metal Slug 2 | Perfect: playable from start to finish |
+| Metal Slug 2 Turbo | Perfect: playable from start to finish |
+| Metal Slug X | Perfect: playable from start to finish |
+| Metal Slug 3 | Perfect: playable from start to finish |
+| Metal Slug 4 | Perfect: playable from start to finish |
+| Metal Slug 5 | Perfect: playable from start to finish |
+| Metal Slug 6 | Perfect: playable from start to finish |
+| Metal Slug XX | Perfect: playable from start to finish |
 | Widescreen, 16:9 and 16:10 | Working in every game. You may still see small faults at the sides |
 | Walking and shooting across the whole wide picture | Working in every game |
 | 60fps | Working in every game. Short stretches can still run without the extra pictures |
