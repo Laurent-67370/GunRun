@@ -107,7 +107,7 @@ CHOICES = {'xx_difficulty': 3, 'xx_lives': 10, 'blood': 2, 'play_time': 4, 'cont
 STARTS = [(0, []), (78, ['--start', 'attack']), (80, ['--start', 'speedrun']), (81, ['--start', 'bossrush']),
           (84, ['--start', 'bossrush3']), (1302, ['--start', '3', '--from', '2']), (1500, ['--start', '5', '--from', '0'])]
 # Not the phone's: the window, the keys; and the log, which the phone keeps elsewhere
-NOT_HERE = ('--window_', '--pause_key', '--step_key', '--fast_forward_key', '--screenshot_key', '--log_file')
+NOT_HERE = ('--window_', '--pause_key', '--step_key', '--fast_forward_key', '--screenshot_key', '--debug_key', '--log_file')
 failed = 0
 
 

@@ -328,7 +328,7 @@ unsigned Held(bool* opener) {
       if (b & X_INPUT_GAMEPAD_LEFT_SHOULDER) pads |= recomp::kMenuTabPrev;
       if (b & X_INPUT_GAMEPAD_RIGHT_SHOULDER) pads |= recomp::kMenuTabNext;
       const uint16_t chord = X_INPUT_GAMEPAD_START | X_INPUT_GAMEPAD_BACK;
-      *opener |= (b & chord) == chord && rex::cvar::GetFlagByName("select_menu") == "true";  // (the keyboard's; a pad's: PadsChord)
+      *opener |= (b & chord) == chord;  // (the keyboard's; a pad's: PadsChord)
     }
   }
   *opener |= !rex::options::away && PadsChord();

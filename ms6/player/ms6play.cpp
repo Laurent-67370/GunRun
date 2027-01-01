@@ -723,6 +723,7 @@ static void stateDo(unsigned press) {	// Save state 1, Load state 2, the slot be
 	else if (press & 3) { if (slugattack::Timed()) tell(slugattack::NotHere()); else stateAsk = press & 1 ? 1 : 2; }
 	else if (press & 12) slot = press & 4 ? slot > 1 ? slot - 1 : 99 : slot < 99 ? slot + 1 : 1, tell("SLOT " + std::to_string(slot));
 }
+static bool makersAsked = false;	// the Debug menu hotkey
 static void events() {
 	askForFront();
 	SDL_Event e; if (padTest) { padStep(false); if (padStop) padStop = false, paused = !paused; }
@@ -739,6 +740,7 @@ static void events() {
 				SDL_SetWindowFullscreen(window, !(SDL_GetWindowFlags(window) & SDL_WINDOW_FULLSCREEN));
 			switch (buttons6hot(e.key.scancode)) {
 			case recomp::kHotPause: if (slugattack::Timed()) tell(slugattack::NotHere()); else paused = !paused; break;
+			case recomp::kHotDebug: makersAsked = true; break;
 			case recomp::kHotRecord: runs::wanted = e.key.mod & SDL_KMOD_SHIFT ? runs::kPlays : runs::kRecords; break;
 			case recomp::kHotShot:
 				if (e.key.mod & SDL_KMOD_ALT) { if (e.key.mod & SDL_KMOD_SHIFT) cap_last(); else cap_video(); }
@@ -1796,7 +1798,7 @@ int main(int argc, char **argv) {
 			case M_RESET: slugattack::Leave(); resetAsked = true; driving = toTitle = titleFirst; driveFrom = frameNo; break;
 			case M_COIN: if (!slugattack::On() || slugattack::Timed()) coinFor = 8; break;
 			case M_TEST: if (!slugattack::On()) testFor = 8, tell("GUNRUN'S SETTINGS OVERRIDE THIS MENU", 5000); break;
-			case M_MAKERS: if (slugattack::On()) tell(slugattack::NotHere()); else if (!set6(S_DEBUGMENU)) tell(slugdebug::kOpenOff); else opener6.Ask(); break;
+			case M_MAKERS: makersAsked = true; break;
 			case M_ADVANCE: if (slugattack::On()) tell(slugattack::NotHere()); else paused = true; break;
 			case M_ATTACK: case M_SPEEDRUN: case M_BOSSRUSH: case M_BOSSRUSH + 1: case M_BOSSRUSH + 2: case M_BOSSRUSH + 3: case M_BOSSRUSH + 4: case M_BOSSRUSH + 5: if (slugattack::On()) slugattack::Leave(); attackBegin(shared ? shared : save, chose >= M_BOSSRUSH ? slugattack::kBossRush + chose - M_BOSSRUSH : chose == M_SPEEDRUN ? slugattack::kSpeedrun : slugattack::kScoreRun); runFrom = frameNo + 300; resetAsked = true; driving = true; toTitle = false; driveFrom = frameNo; break;
 			case 100: runs::save(); runs::stop(true); if (!onCrt() || waiting() < 0) saveState(0); again = quit = true; break;	// (the place here is kept for when the player switches back)
@@ -1909,6 +1911,7 @@ int main(int argc, char **argv) {
 		if (!hidden || padTest) readInput(), readAt = SDL_GetTicksNS(), pressedBefore[0] = buttons[0], pressedBefore[1] = buttons[1]; else buttons[0] = buttons[1] = 0;
 		if (backHeld) buttons[0] = buttons[1] = 0;	// (what is pressed meanwhile is not the game's)
 		if (makers6.ram) {	// (the presses that open the makers' menu, and end their pause after it)
+			if (makersAsked) { makersAsked = false; if (slugattack::On()) tell(slugattack::NotHere()); else if (!set6(S_DEBUGMENU)) tell(slugdebug::kOpenOff); else opener6.Ask(); }
 			const auto step = opener6.Step(makers6, '6'); if (step != slugdebug::Opener::kAsIs) buttons[0] = step == slugdebug::Opener::kPress ? 1u << B_R | 1u << B_X : 0;
 			if (step == slugdebug::Opener::kNotNow) tell(slugdebug::kOpenNot);
 		}

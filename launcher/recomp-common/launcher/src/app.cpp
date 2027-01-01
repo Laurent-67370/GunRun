@@ -10839,7 +10839,7 @@ static std::string slug_group(const recomp::FeatureInfo& f) {
              "crt_output", "crt_monitor", "crt_display"})
         if (f.name == n) return "Display";
     for (const char* n : {"volume", "music_volume", "effects_volume"}) if (f.name == n) return "Audio";
-    for (const char* n : {"speed", "boot", "system_mode", "xx_select_menu"}) if (f.name == n) return "System";
+    for (const char* n : {"speed", "boot", "system_mode"}) if (f.name == n) return "System";
     return "Game"; // What changes how it plays: difficulty, lives, Vulcan Fix, blood...
 }
 // Its tab, whether it is under Advanced there, and its place: slug_layout.h, as in the games' menus

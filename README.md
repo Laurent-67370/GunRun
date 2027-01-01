@@ -428,6 +428,7 @@ is left without a key, and the page tells you so.
 | <kbd>F8</kbd> (1 to 6 and X) | Record a run. With <kbd>Shift</kbd>, play it back |
 | <kbd>-</kbd> / <kbd>=</kbd> (3, 4 and 5) | Slower / faster |
 | <kbd>F2</kbd> / <kbd>F3</kbd> (1 to 6 and X) | The arcade machine's test and service buttons |
+| Debug menu (2 to 6, X and XX), no key until you choose one | The makers' debug menu. Turn on Enable debug page under Training first |
 
 ## Menu
 

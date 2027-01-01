@@ -137,12 +137,9 @@ static void Rows(const std::string &game, const std::string &folder) {
                 tab = at < slug::kSpotCount ? slug::TabOf(slug::kSpots[at].tab) : slug::TabOf(tab);
                 if (tab.empty() || tab == "Play") tab = row.category == "Debug" ? "Training" : "Game";
             }
-            if (row.name == "xx_select_menu") tab = "System"; // (slug_group in its app.cpp)
             if (tab != wanted) continue;
             const Texts &choices = shown.count(row.name) ? shown[row.name] : row.choices;
-            std::string words = slug::HelpFor(row.title, row.description);
-            if (const size_t keys = words.find(" Esc and F1 still open this menu."); keys != std::string::npos)
-                words = words.substr(0, keys) + " The pause button still opens this menu."; // (no keyboard)
+            const std::string words = slug::HelpFor(row.title, row.description);
             if (!tab.empty()) {
                 Say(row.title), Say(words);
                 for (const std::string &choice : choices) Say(choice);

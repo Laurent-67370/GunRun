@@ -26,7 +26,6 @@
 #endif
 
 REXCVAR_DEFINE_BOOL(pause_unfocused, false, "Options", "Pause when you switch away");
-REXCVAR_DEFINE_BOOL(select_menu, true, "Options", "Select opens the menu; off: Select and Start are the game's");
 REXCVAR_DEFINE_BOOL(esc_quits, false, "Options", "Esc closes the game");
 REXCVAR_DEFINE_BOOL(rapid_fire, false, "Options", "Rapid fire");
 REXCVAR_DEFINE_BOOL(frontal_attack, false, "Options", "Frontal attack with shoot and jump together, the game's own setting");
@@ -37,6 +36,7 @@ REXCVAR_DEFINE_INT32(fast_forward_key, 9, "Options", "Fast forward: Windows key 
 REXCVAR_DEFINE_INT32(pause_key, 80, "Options", "Pause: Windows key code, 0 = none");
 REXCVAR_DEFINE_INT32(step_key, 79, "Options", "Frame advance: Windows key code, 0 = none");
 REXCVAR_DEFINE_INT32(screenshot_key, 123, "Options", "Screenshot: Windows key code, 0 = none");
+REXCVAR_DEFINE_INT32(debug_key, 0, "Options", "Debug menu: Windows key code, 0 = none");
 REXCVAR_DEFINE_INT32(start_mission, 0, "Options", "Mission: 1 to 7, 0 = off").range(0, 7);
 REXCVAR_DEFINE_INT32(start_area, 0, "Options", "Part of the mission: area, 0 = its beginning").range(0, 9);
 REXCVAR_DEFINE_INT32(lives, 0, "Options", "Lives at the start and after a continue, 0 = the game's own").range(0, 99);

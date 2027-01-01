@@ -209,7 +209,7 @@ inline int Run(const std::string &id, const fs::path &engine, const fs::path &ro
         for (size_t i = 9; i < logs.size(); i++) fs::remove(logs[i], error);
         std::vector<std::wstring> arguments = {L"--game_data_root=" + folders.game.wstring()};
         static const char *const hot[][3] = {{"pause", "P", "pause_key"}, {"step", "O", "step_key"},
-            {"fast_forward", "Tab", "fast_forward_key"}, {"screenshot", "F12", "screenshot_key"}};
+            {"fast_forward", "Tab", "fast_forward_key"}, {"screenshot", "F12", "screenshot_key"}, {"debug_menu", "", "debug_key"}};
         for (const auto &one : hot) {
             const std::string key = ini.get("keyboard1", one[0]);
             const std::string name = one[2];

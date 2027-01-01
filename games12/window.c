@@ -1884,6 +1884,8 @@ static void capture_event(const SDL_Event *e, const uint32_t *fb) {
                 cap_video();
             else if (!shift && !(e->key.keysym.mod & KMOD_CTRL))
                 cap12_shot(fb);
+        } else if (slug_hot(SLUG_BIND_DEBUG, e->key.keysym.scancode)) {
+            slug_train_makers();
         } else if (slug_hot(SLUG_BIND_RECORD, e->key.keysym.scancode)) {
             if (shift)
                 cap12_play();

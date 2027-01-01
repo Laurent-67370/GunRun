@@ -6693,6 +6693,15 @@ int main(int argc, char **argv) {
                 steps += paused; // (only while it stands. Held: frame after frame)
             } else if (e.type == SDL_EVENT_KEY_DOWN && !e.key.repeat && hot == recomp::kHotRecord) {
                 replayAsk(e.key.mod & SDL_KMOD_SHIFT ? 2 : 1); // (F8: Record replay or its end; Shift+F8: Play replay)
+            } else if (e.type == SDL_EVENT_KEY_DOWN && !e.key.repeat && hot == recomp::kHotDebug) {
+                // (as the menu's Open debug menu, or why not)
+                if (slugattack::On()) {
+                    say(slugattack::NotHere());
+                } else if (!featureOn("debug_menu")) {
+                    say(slugdebug::kOpenOff);
+                } else {
+                    controls.makers.Ask();
+                }
             } else if (e.type == SDL_EVENT_KEY_DOWN && (hot == recomp::kHotSlower || hot == recomp::kHotFaster)) {
                 // (slower, faster: the menu's Speed row's speeds)
                 if (slugattack::On()) {
